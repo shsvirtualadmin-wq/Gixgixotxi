@@ -1,3 +1,4 @@
+import { authorizeUserDirectory } from '../../_utils/adminAccessStore';
 import { readBoardlyPlanTrial, transferBoardlyPlanTrial } from '../../_utils/planTrialStore';
 import { resolveRegisteredTrialEligibility } from '../../_utils/planTrialEligibility';
 /**
@@ -4907,14 +4908,22 @@ export async function handleAuthApiRequest(
 
   // ─── H. GET /api/auth/guests (Admin Users List: Active & Abandoned Guest Accounts Until Purged) ───
   if (subPath === 'guests' && request.method === 'GET') {
-    await purgeExpiredGuestAccounts(db, nowMs).catch(() => {});
-
-    const rowsRes = await db
-      .prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts ORDER BY created_at DESC LIMIT 500`)
-      .all<Record<string, any>>();
+    const caller = await resolveCurrentUser({ request, env, db, secret, tokenVerifierOverride: opts.tokenVerifierOverride });
+    if (!caller) return jsonResponse({ ok: false, error: 'Authentication required.' }, 401);
+    if (!caller.isAdminOrAbove || !caller.sessionVerified ||
+      (!caller.isSuperAdmin && !await authorizeUserDirectory(db, caller.uid, null, nowMs).catch(() => false))) {
+      return jsonResponse({ ok: false, error: 'Permission denied: users.view is required.' }, 403);
+    }
+    const filter = 'is_guest = 1 AND upgraded_to_uid IS NULL';
+    const count = await db.prepare(`SELECT COUNT(*) AS count FROM guest_accounts WHERE ${filter}`).first<{count:number}>();
+    if (url.searchParams.get('countOnly') === '1') return jsonResponse({ ok: true, total: Number(count?.count || 0) });
+    const parsedOffset = Number(url.searchParams.get('offset') || 0);
+    const offset = Number.isSafeInteger(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+    const pageSize = 200;
+    const rowsRes = await db.prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts WHERE ${filter} ORDER BY created_at DESC, uid ASC LIMIT ?1 OFFSET ?2`)
+      .bind(pageSize, offset).all<Record<string, any>>();
 
     const guests = (rowsRes.results || [])
-      .filter((r) => Number(r.is_guest) === 1 && !r.upgraded_to_uid)
       .map((r) => {
         const status =
           String(r.status || 'active') === 'abandoned' || r.abandoned_at ? 'abandoned' : 'active';
@@ -4938,14 +4947,16 @@ export async function handleAuthApiRequest(
           questionsSolved: Number(r.total_questions_solved || 0),
           streak: Number(r.streak || 0),
           isSuspended: Boolean(r.is_suspended),
-          createdAt: Number(r.created_at || nowMs),
-          lastActiveAt: Number(r.last_active_at || r.created_at || nowMs),
+          createdAt: r.created_at == null ? null : Number(r.created_at),
+          lastActiveAt: r.last_active_at == null ? null : Number(r.last_active_at),
         };
       });
 
     return jsonResponse({
       ok: true,
       guests,
+      total: Number(count?.count || 0),
+      nextOffset: offset + guests.length < Number(count?.count || 0) && guests.length === pageSize ? offset + guests.length : null,
     });
   }
 
@@ -7917,95 +7928,37 @@ export async function handleAuthApiRequest(
     }
 
     const targetUidFilter = (url.searchParams.get('uid') || '').trim();
-
-    // Load local D1 store to check temporary access grants and persisted user plan/role overrides
-    let d1JsonStore: any = null;
-    try {
-      const getBuiltin = (globalThis as any).process?.getBuiltinModule;
-      if (typeof getBuiltin === 'function') {
-        const fsMod = getBuiltin('fs');
-        const pathMod = getBuiltin('path');
-        const storePath = pathMod.resolve(process.cwd(), 'data/cloudflare_d1_posts.json');
-        if (fsMod.existsSync(storePath)) {
-          d1JsonStore = JSON.parse(fsMod.readFileSync(storePath, 'utf8'));
-        }
-      }
-    } catch {
-      // Non-fatal in edge worker
+    const rawUidsList = Array.from(new Set((url.searchParams.get('uids') || '').split(',').map(s => s.trim()).filter(Boolean)));
+    if (rawUidsList.length > 80 || (targetUidFilter && rawUidsList.some(uid => uid !== targetUidFilter))) {
+      return jsonResponse({ ok:false, error:'Invalid user scope.' },400);
     }
-
-    // If caller is a limited Admin (not Super Admin), require an active users.view or security.reset grant
-    // unless only querying their own UID
-    if (!caller.isSuperAdmin && targetUidFilter !== caller.uid) {
-      const activeGrants = Array.isArray(d1JsonStore?.accessGrants) ? d1JsonStore.accessGrants : [];
-      const hasViewGrant = activeGrants.some(
-        (g: any) =>
-          g.adminUid === caller.uid &&
-          (g.permission === 'users.view' || g.permission === 'security.reset') &&
-          !g.revokedAt &&
-          !g.usedAt &&
-          (g.expiresAt === null || g.expiresAt === undefined || Number(g.expiresAt) > nowMs)
-      );
-      if (!hasViewGrant) {
-        return jsonResponse(
-          {
-            ok: false,
-            error: 'Permission denied: users.view is required to view user accounts.',
-            code: 'PERMISSION_DENIED',
-            permission: 'users.view',
-          },
-          403
-        );
-      }
+    const requestedUids = targetUidFilter ? [targetUidFilter] : rawUidsList;
+    const scoped = requestedUids.length > 0;
+    const selfOnly = scoped && requestedUids.every(uid => uid === caller.uid);
+    if (!caller.isSuperAdmin && !selfOnly) {
+      // A targeted grant applies to a single UID; a whole-directory/batch request needs an unscoped grant.
+      const permitted = await authorizeUserDirectory(db, caller.uid, requestedUids.length === 1 ? requestedUids[0] : null, nowMs).catch(() => false);
+      if (!permitted) return jsonResponse({ ok:false, error:'Permission denied: users.view is required.', code:'PERMISSION_DENIED', permission:'users.view' },403);
     }
-
-    const rawUidsList = (url.searchParams.get('uids') || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const uidsToResolve = new Set<string>(rawUidsList);
-    if (targetUidFilter) {
-      uidsToResolve.add(targetUidFilter);
-    }
+    const uidsToResolve = new Set(requestedUids);
+    // Always return the caller's own security status, without expanding the directory scope.
     uidsToResolve.add(caller.uid);
-
-    const [statusByUid, d1UsernamesRes, d1RolesRes, d1ProBadgesRes] = await Promise.all([
+    const queryForScope = (sql: string, field: string) => {
+      if (!scoped) return db.prepare(sql);
+      return db.prepare(sql + ` WHERE ${field} IN (${requestedUids.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...requestedUids);
+    };
+    const directoryRows = await queryForScope(
+      'SELECT username_lower, username_display, uid, account_type, email, role, created_at, updated_at FROM user_usernames', 'uid'
+    ).all<{username_lower:string;username_display:string;uid:string;account_type:string;email?:string;role?:string;created_at:number;updated_at:number}>();
+    for (const row of directoryRows.results || []) if (row.uid) uidsToResolve.add(row.uid);
+    const d1UsernamesRes = directoryRows;
+    const [statusByUid, d1RolesRes, d1ProBadgesRes] = await Promise.all([
       getBatchUsersTwoFactorStatusFromD1(db, Array.from(uidsToResolve), nowMs),
-      db
-        .prepare(
-          'SELECT username_lower, username_display, uid, account_type, email, role, created_at, updated_at FROM user_usernames ORDER BY created_at DESC LIMIT 500'
-        )
-        .all<{
-          username_lower: string;
-          username_display: string;
-          uid: string;
-          account_type: string;
-          email?: string;
-          role?: string;
-          plan?: string;
-          plan_expires_at?: string | null;
-          is_premium?: number;
-          suspended?: number;
-          created_at: number;
-          updated_at: number;
-        }>()
+      queryForScope('SELECT uid, email, role, custom_role, is_posting_banned, updated_at FROM user_roles', 'uid')
+        .all<{uid:string;email:string;role:string;custom_role:string|null;is_posting_banned:number;updated_at:number}>()
         .catch(() => ({ results: [] })),
-      db
-        .prepare('SELECT uid, email, role, custom_role, is_posting_banned, updated_at FROM user_roles LIMIT 5000')
-        .all<{
-          uid: string;
-          email: string;
-          role: string;
-          custom_role: string | null;
-          is_posting_banned: number;
-          updated_at: number;
-        }>()
-        .catch(() => ({ results: [] })),
-      db
-        .prepare('SELECT user_id, design, visible FROM user_pro_badge LIMIT 5000')
-        .all<{ user_id: string; design: string; visible: number }>()
-        .catch(() => ({ results: [] })),
+      queryForScope('SELECT user_id, design, visible FROM user_pro_badge', 'user_id')
+        .all<{user_id:string;design:string;visible:number}>().catch(() => ({results:[]})),
     ]);
 
     const [
@@ -8014,50 +7967,17 @@ export async function handleAuthApiRequest(
       d1DailyUsageRes,
       d1GuestsActivityRes,
     ] = await Promise.all([
-      db
-        .prepare('SELECT user_id, plus_badge_design, plus_badge_visible FROM user_plus_badge LIMIT 5000')
-        .all<{ user_id: string; plus_badge_design: number | null; plus_badge_visible: number }>()
-        .catch(() => ({ results: [] })),
-      db
-        .prepare(
-          `SELECT
-             ta.user_uid AS uid,
-             ta.id AS attempt_id,
-             ta.total_questions AS total_questions,
-             ta.created_at AS created_at,
-             COUNT(CASE WHEN aa.selected_index >= 0 THEN 1 END) AS answered_rows,
-             COUNT(aa.id) AS total_answer_rows
-           FROM test_attempts ta
-           LEFT JOIN attempt_answers aa ON aa.attempt_id = ta.id
-           GROUP BY ta.id
-           ORDER BY ta.created_at DESC
-           LIMIT 5000`
-        )
-        .all<{
-          uid: string;
-          attempt_id: string;
-          total_questions: number;
-          created_at: number | string;
-          answered_rows: number;
-          total_answer_rows: number;
-        }>()
-        .catch(() => ({ results: [] })),
-      db
-        .prepare(
-          'SELECT uid, pkt_date, tests_started, practice_attempts, questions_solved FROM daily_starter_usage ORDER BY pkt_date DESC LIMIT 5000'
-        )
-        .all<{
-          uid: string;
-          pkt_date: string;
-          tests_started: number;
-          practice_attempts: number;
-          questions_solved: number;
-        }>()
-        .catch(() => ({ results: [] })),
-      db
-        .prepare('SELECT uid, total_questions_solved, streak FROM guest_accounts ORDER BY last_active_at DESC LIMIT 2000')
-        .all<{ uid: string; total_questions_solved: number; streak: number }>()
-        .catch(() => ({ results: [] })),
+      queryForScope('SELECT user_id, plus_badge_design, plus_badge_visible FROM user_plus_badge', 'user_id')
+        .all<{user_id:string;plus_badge_design:number|null;plus_badge_visible:number}>().catch(() => ({results:[]})),
+      scoped ? db.prepare(`SELECT ta.user_uid AS uid, ta.id AS attempt_id, ta.total_questions, ta.created_at,
+           COUNT(CASE WHEN aa.selected_index >= 0 THEN 1 END) AS answered_rows, COUNT(aa.id) AS total_answer_rows
+           FROM test_attempts ta LEFT JOIN attempt_answers aa ON aa.attempt_id = ta.id
+           WHERE ta.user_uid IN (${requestedUids.map((_, i) => '?' + (i + 1)).join(',')}) GROUP BY ta.id`)
+        .bind(...requestedUids).all<{uid:string;attempt_id:string;total_questions:number;created_at:number|string;answered_rows:number;total_answer_rows:number}>().catch(() => ({results:[]})) : Promise.resolve({results:[]}),
+      scoped ? queryForScope('SELECT uid, pkt_date, tests_started, practice_attempts, questions_solved FROM daily_starter_usage', 'uid')
+        .all<{uid:string;pkt_date:string;tests_started:number;practice_attempts:number;questions_solved:number}>().catch(() => ({results:[]})) : Promise.resolve({results:[]}),
+      queryForScope('SELECT uid, total_questions_solved, streak FROM guest_accounts', 'uid')
+        .all<{uid:string;total_questions_solved:number;streak:number}>().catch(() => ({results:[]})),
     ]);
 
     const pktKeyFromMs = (ms: number): string => {
@@ -8239,22 +8159,6 @@ export async function handleAuthApiRequest(
         });
       }
     }
-    if (Array.isArray(d1JsonStore?.userRoles)) {
-      for (const r of d1JsonStore.userRoles) {
-        if (r?.uid) {
-          const prev = rolesByUid.get(String(r.uid));
-          rolesByUid.set(String(r.uid), {
-            role: String(r.role || prev?.role || 'student'),
-            customRole: r.custom_role ?? prev?.customRole ?? null,
-            isPostingBanned: Boolean(r.is_posting_banned ?? prev?.isPostingBanned),
-            plan: r.plan || prev?.plan,
-            planExpiresAt: r.plan_expires_at ?? prev?.planExpiresAt ?? null,
-            suspended: Boolean(r.suspended ?? r.is_posting_banned ?? prev?.suspended),
-          });
-        }
-      }
-    }
-
     // Ensure every D1 registered account also has a resolved 2FA summary in statusByUid
     const d1Users: Array<{
       uid: string;
@@ -8365,7 +8269,7 @@ export async function handleAuthApiRequest(
       });
     }
 
-    const auditLogsRes = targetUidFilter
+    const auditLogsRes = !caller.isSuperAdmin && (!selfOnly || !targetUidFilter) ? { results: [] } : targetUidFilter
       ? await db
           .prepare(
             'SELECT id, user_id, actor_id, event_type, ip_hash, details_json, created_at FROM security_audit_logs WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 50'

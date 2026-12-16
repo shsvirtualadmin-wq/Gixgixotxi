@@ -30,6 +30,8 @@ import {
   type VerifiedFirebaseToken,
 } from './firestoreRestAdmin';
 
+import { handleAdminAccessStore } from './adminAccessStore';
+
 export type AdminDeniedReason = 'email_not_verified' | 'role_not_found' | 'superadmin_required';
 
 export interface VerifiedRoleCaller {
@@ -421,8 +423,6 @@ export async function enforceAdminOrSuperAdminGate(params: {
 }
 
 // In-memory fallback stores for Cloudflare edge when D1 tables for access requests / activity logs are queried
-const edgeAccessRequestsStore: Array<Record<string, any>> = [];
-const edgeAccessGrantsStore: Array<Record<string, any>> = [];
 const edgeAdminActivityLogsStore: Array<Record<string, any>> = [];
 
 export function getEdgeAdminActivityLogs(): Array<Record<string, any>> {
@@ -1546,89 +1546,9 @@ export async function handleSuperAdminAndExtraAdminRoutes(params: {
     return jsonGateResponse(res.body, res.status);
   }
 
-  // GET /api/admin/access-requests/mine
-  if (path === '/api/admin/access-requests/mine' && method === 'GET') {
-    const now = Date.now();
-    const activeGrants = edgeAccessGrantsStore.filter(
-      (g) =>
-        g.adminUid === caller.uid &&
-        !g.revokedAt &&
-        !g.usedAt &&
-        (g.expiresAt === null || g.expiresAt === undefined || Number(g.expiresAt) > now)
-    );
-    const myRequests = edgeAccessRequestsStore
-      .filter((r) => r.requesterUid === caller.uid)
-      .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-    return jsonGateResponse(
-      {
-        ok: true,
-        grants: activeGrants,
-        requests: myRequests,
-      },
-      200
-    );
-  }
-
-  // GET /api/admin/access-requests
-  if (path === '/api/admin/access-requests' && method === 'GET') {
-    const statusFilter = (url.searchParams.get('status') || '').trim().toLowerCase();
-    let list = [...edgeAccessRequestsStore];
-    if (!caller.superAdmin) {
-      list = list.filter((r) => r.requesterUid === caller.uid);
-    }
-    if (statusFilter && statusFilter !== 'all') {
-      list = list.filter((r) => String(r.status || '').toLowerCase() === statusFilter);
-    }
-    list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-    return jsonGateResponse(
-      {
-        ok: true,
-        requests: list,
-        activeGrants: edgeAccessGrantsStore,
-        grants: edgeAccessGrantsStore,
-      },
-      200
-    );
-  }
-
-  // POST /api/admin/access-requests
-  if (path === '/api/admin/access-requests' && method === 'POST') {
-    const body = (await request.json().catch(() => ({}))) as Record<string, any>;
-    const permission = String(body.permission || '').trim();
-    const reason = String(body.reason || '').trim();
-    if (!permission || !reason) {
-      return jsonGateResponse(
-        { ok: false, error: 'Permission and reason are required.' },
-        400
-      );
-    }
-    const now = Date.now();
-    const newReq = {
-      id: `areq_${now}_${Math.random().toString(36).slice(2, 7)}`,
-      requesterUid: caller.uid,
-      requesterEmail: caller.email,
-      requesterName: caller.name,
-      permission,
-      targetType: body.targetType ? String(body.targetType) : null,
-      targetId: body.targetId ? String(body.targetId) : null,
-      targetLabel: body.targetLabel ? String(body.targetLabel) : null,
-      reason,
-      requestedDuration: String(body.requestedDuration || '1h'),
-      status: 'pending',
-      createdAt: now,
-    };
-    edgeAccessRequestsStore.unshift(newReq);
-    return jsonGateResponse({ ok: true, request: newReq }, 200);
-  }
-
-  // GET /api/admin/access-grants
-  if (path === '/api/admin/access-grants' && method === 'GET') {
-    let grants = [...edgeAccessGrantsStore];
-    if (!caller.superAdmin) {
-      grants = grants.filter((g) => g.adminUid === caller.uid);
-    }
-    return jsonGateResponse({ ok: true, grants }, 200);
-  }
+  // The same durable D1 store is used by requests, approvals, and authorization.
+  const accessResponse = await handleAdminAccessStore(request, db, caller);
+  if (accessResponse) return accessResponse;
 
   // GET /api/admin/roles/audit
   if (path === '/api/admin/roles/audit' && method === 'GET') {

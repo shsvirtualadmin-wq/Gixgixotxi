@@ -108,6 +108,10 @@ export function GrandLineTestRunnerPage() {
   } | null>(null);
   const [timeLeftSec, setTimeLeftSec] = useState(0);
   const startTimeRef = useRef<number>(Date.now());
+  const deadlineRef = useRef<number | null>(null);
+  const loadedIdentityRef = useRef('');
+  const attemptIdentity = `${testId}:${user?.uid || ''}:${isResultMode ? 'result' : 'attempt'}`;
+  const authReady = !authLoading || loadedIdentityRef.current === attemptIdentity;
 
   const isActivelyRunning = Boolean(
     !loading &&
@@ -146,6 +150,8 @@ export function GrandLineTestRunnerPage() {
     if (fromEmail) return fromEmail;
     return fromProfile || fromAuth || 'Student';
   }, [profile, user]);
+  const studentNameRef = useRef(resolveStudentProfileName);
+  studentNameRef.current = resolveStudentProfileName;
 
   const resolveStudentAvatar = useCallback((): string | null => {
     const pAny = profile as any;
@@ -172,7 +178,7 @@ export function GrandLineTestRunnerPage() {
           subject: attempt.subject || testMeta?.subject || test?.subject || 'General',
           captainName: attempt.captainName || testMeta?.captainName || test?.captainName || 'Captain',
           crewName: testMeta?.crewName || test?.crewName || 'Boardly Arena Crew',
-          studentName: attempt.userName || attempt.studentName || resolveStudentProfileName(),
+          studentName: attempt.userName || attempt.studentName || studentNameRef.current(),
           date: attempt.date,
           score: attempt.score,
           totalQuestions:
@@ -215,7 +221,7 @@ export function GrandLineTestRunnerPage() {
       setLoading(false);
       return;
     }
-    if (authLoading) {
+    if (!authReady) {
       setLoading(true);
       return;
     }
@@ -223,6 +229,8 @@ export function GrandLineTestRunnerPage() {
     // Reset ALL test states so switching from Test A to Test B never retains stale answers/results
     setLoading(true);
     setTest(null);
+    deadlineRef.current = null;
+    setTimeLeftSec(0);
     setCurrentIndex(0);
     setAnswers({});
     setSubmitting(false);
@@ -246,7 +254,7 @@ export function GrandLineTestRunnerPage() {
               subject: attempt.subject || testMeta?.subject || 'General',
               captainName: attempt.captainName || testMeta?.captainName || 'Captain',
               crewName: testMeta?.crewName || 'Boardly Arena Crew',
-              studentName: attempt.userName || attempt.studentName || resolveStudentProfileName(),
+              studentName: attempt.userName || attempt.studentName || studentNameRef.current(),
               date: attempt.date,
               score: attempt.score,
               totalQuestions:
@@ -289,13 +297,16 @@ export function GrandLineTestRunnerPage() {
           setNotFound(true);
           return;
         }
+        loadedIdentityRef.current = attemptIdentity;
         setTest(res);
-        setTimeLeftSec((res.durationMinutes || 20) * 60);
+        const durationSec = (res.durationMinutes || 20) * 60;
         startTimeRef.current = Date.now();
+        deadlineRef.current = startTimeRef.current + durationSec * 1000;
+        setTimeLeftSec(durationSec);
 
         notifyTestStarted({
           attemptId: res.id,
-          studentName: resolveStudentProfileName(),
+          studentName: studentNameRef.current(),
           testName: res.title || 'Boardly Arena Captain Drill',
           universityPattern: res.crewName || 'Boardly Arena Drill',
           subjectScope: res.subject || 'General',
@@ -349,7 +360,7 @@ export function GrandLineTestRunnerPage() {
     return () => {
       active = false;
     };
-  }, [testId, isResultMode, authLoading, user?.uid, resolveStudentProfileName, retryCount]);
+  }, [testId, isResultMode, authReady, attemptIdentity, retryCount]);
 
   // Automatically transition from Scheduled -> Live without page reload when startAt is reached
   useEffect(() => {
@@ -476,21 +487,30 @@ export function GrandLineTestRunnerPage() {
     }
   }, [test, submitted, submitting, answers, resolveStudentProfileName, resolveStudentAvatar, user?.uid]);
 
-  // Countdown timer
+  // Absolute deadline survives throttled background tabs. Do not submit inside a state updater.
+  const finishRef = useRef(handleFinish);
+  finishRef.current = handleFinish;
   useEffect(() => {
-    if (!test || submitted || alreadyAttemptedInfo || timeLeftSec <= 0) return;
-    const timer = setInterval(() => {
-      setTimeLeftSec((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleFinish();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [test, submitted, alreadyAttemptedInfo, timeLeftSec, handleFinish]);
+    if (!test || isResultMode || submitted || alreadyAttemptedInfo || deadlineRef.current === null) return;
+    let expired = false;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil(((deadlineRef.current ?? Date.now()) - Date.now()) / 1000));
+      setTimeLeftSec(remaining);
+      if (remaining === 0 && !expired) {
+        expired = true;
+        void finishRef.current();
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('focus', tick);
+    };
+  }, [test, isResultMode, submitted, alreadyAttemptedInfo]);
 
   if (loading) {
     return null;

@@ -30,6 +30,7 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '@/lib/firebase';
+import { getStoredTrustedDeviceToken } from '@/lib/api';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { getDisplayName } from '@/utils/displayName';
 import { resolveUserJoinedAtMs } from '@/utils/userDate';
@@ -429,6 +430,8 @@ async function enrichUsersWithRealActivity(
   for (const u of users) {
     if (!u.uid || u.isGuest || u.accountType === 'guest' || u.uid.startsWith('guest_')) continue;
     const cached = cachedUserFirestoreActivity.get(u.uid);
+    const hasCanonicalStats = typeof u.totalQuestionsSolved === 'number' && typeof u.streak === 'number';
+    if (hasCanonicalStats) continue;
     if (!force && cached && nowMs - cached.fetchedAt < USER_ACTIVITY_CACHE_TTL_MS) {
       continue;
     }
@@ -444,6 +447,7 @@ async function enrichUsersWithRealActivity(
 
     const pubProfileByUid = new Map<string, Record<string, unknown>>();
     const attemptsByUid = new Map<string, Map<string, FirestoreAttemptActivityItem>>();
+    const failedUids = new Set<string>();
 
     const recordAttemptDoc = (docId: string, data: Record<string, unknown>) => {
       const uid = String(data.userId || data.uid || '').trim();
@@ -498,6 +502,9 @@ async function enrichUsersWithRealActivity(
             ),
           ]);
 
+        if (!pubSnap || !attByUserIdSnap || !attByUidSnap || !testAttByUserIdSnap || !testAttByUidSnap) {
+          for (const uid of chunk) failedUids.add(uid);
+        }
         if (pubSnap) {
           for (const d of pubSnap.docs) {
             pubProfileByUid.set(d.id, d.data() as Record<string, unknown>);
@@ -514,6 +521,7 @@ async function enrichUsersWithRealActivity(
 
     const fetchedAt = Date.now();
     for (const uid of uidsToFetch) {
+      if (failedUids.has(uid)) continue;
       cachedUserFirestoreActivity.set(uid, {
         fetchedAt,
         publicProfile: pubProfileByUid.get(uid) ?? null,
@@ -815,9 +823,9 @@ export async function fetchAdminJsonWithRetry<T = any>(
     const headers: Record<string, string> = {
       ...(init?.headers as Record<string, string> | undefined),
     };
-    if (idToken) {
-      headers.Authorization = `Bearer ${idToken}`;
-    }
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    const trustedDevice = getStoredTrustedDeviceToken();
+    if (trustedDevice) headers['X-Trusted-Device'] = trustedDevice;
 
     const controller = new AbortController();
     const externalSignal = init?.signal;
@@ -1585,7 +1593,7 @@ async function fetchOverviewPreviewUsers(
     }
 
     const rawUsers = snap.docs
-      .map((d) => ({ uid: d.id, ...d.data() } as UserProfile))
+      .map((d) => ({ ...d.data(), uid: d.id } as UserProfile))
       .filter((u) => !u.uid.startsWith('bot_') && (u as any).role !== 'bot');
 
     if (rawUsers.length === 0) {
@@ -1598,7 +1606,7 @@ async function fetchOverviewPreviewUsers(
         statusByUid?: Record<string, Partial<UserTwoFactorSummary>>;
         users2fa?: Record<string, Partial<UserTwoFactorSummary>>;
         users?: Record<string, Partial<UserTwoFactorSummary>>;
-      }>('/api/auth/admin/2fa-status', undefined, 5000).catch(() => null);
+      }>(`/api/auth/admin/2fa-status?uids=${encodeURIComponent(rawUsers.map(u => u.uid).join(','))}`, undefined, 5000).catch(() => null);
       const rawMap =
         twoFaRes?.ok && twoFaRes.data
           ? twoFaRes.data.statusByUid || twoFaRes.data.users2fa || twoFaRes.data.users
@@ -1668,12 +1676,8 @@ export async function fetchOverviewUsersAndPlansSnapshot(options?: {
         })
       ),
       fetchOverviewPreviewUsers(registeredUsers, force),
-      fetchAdminJsonWithRetry<{ ok?: boolean; guests?: any[] }>('/api/auth/guests', undefined, 6000)
-        .then((res) =>
-          res.ok && Array.isArray(res.data?.guests)
-            ? res.data.guests.filter((g: any) => !g.upgradedToUid).length
-            : null
-        )
+      fetchAdminJsonWithRetry<{ ok?: boolean; total?: number }>('/api/auth/guests?countOnly=1', undefined, 6000)
+        .then((res) => res.ok && typeof res.data?.total === 'number' ? res.data.total : null)
         .catch(() => null),
       safeCountQuery(query(usersCol, where('role', 'in', ['examiner', 'captain'])), 5000),
     ]);
@@ -2271,9 +2275,17 @@ export async function fetchUsersPaginated(options?: {
 
     const fetchGuestAccounts = async (): Promise<UserProfile[]> => {
       if (!isFirstPage) return [];
-      const res = await fetchAdminJsonWithRetry<{ ok?: boolean; guests?: any[] }>('/api/auth/guests');
-      if (!res.ok || !res.data?.guests || !Array.isArray(res.data.guests)) return [];
-      return res.data.guests
+      const guests: any[] = [];
+      let offset: number | null = 0;
+      do {
+        const res = await fetchAdminJsonWithRetry<{ok?:boolean;guests?:any[];nextOffset?:number|null}>(`/api/auth/guests?offset=${offset}`);
+        if (!res.ok || !Array.isArray(res.data?.guests)) throw new Error(res.errorMessage || 'Guest directory could not be loaded.');
+        guests.push(...res.data.guests);
+        const next: number | null = res.data.nextOffset ?? null;
+        if (next !== null && next <= offset) throw new Error('Invalid guest directory cursor.');
+        offset = next;
+      } while (offset !== null);
+      return guests
         .filter((g: any) => !g.upgradedToUid)
         .map((g: any) => ({
           uid: g.uid,
@@ -2295,7 +2307,7 @@ export async function fetchUsersPaginated(options?: {
         } as unknown as UserProfile));
     };
 
-    const fetchD1TwoFactorAndUsers = async (includeDirectoryRows: boolean): Promise<{
+    const fetchD1TwoFactorAndUsers = async (includeDirectoryRows: boolean, pageUids: string[] = []): Promise<{
       user2faMap: Record<string, UserTwoFactorSummary>;
       proBadgesByUid: Record<string, { design: string; visible: boolean }>;
       plusBadgesByUid: Record<
@@ -2312,7 +2324,8 @@ export async function fetchUsersPaginated(options?: {
         !isFirstPage &&
         !options?.force &&
         cachedAdminUsersDirectory &&
-        Date.now() - cachedAdminUsersDirectory.loadedAt < 120_000
+        Date.now() - cachedAdminUsersDirectory.loadedAt < 120_000 &&
+        pageUids.every(uid => Object.prototype.hasOwnProperty.call(cachedAdminUsersDirectory!.user2faMap, uid))
       ) {
         return {
           user2faMap: { ...cachedAdminUsersDirectory.user2faMap },
@@ -2338,7 +2351,9 @@ export async function fetchUsersPaginated(options?: {
         d1Users?: any[];
         logs?: any[];
         auditLogs?: any[];
-      }>('/api/auth/admin/2fa-status');
+      }>(includeDirectoryRows || !pageUids.length
+        ? '/api/auth/admin/2fa-status'
+        : `/api/auth/admin/2fa-status?uids=${encodeURIComponent(pageUids.slice(0, 80).join(','))}`);
       if (!res.ok || !res.data) {
         if (res.errorMessage) {
           console.warn('[AdminService] /api/auth/admin/2fa-status warning:', res.errorMessage);
@@ -2482,7 +2497,7 @@ export async function fetchUsersPaginated(options?: {
       });
       const d1Result = isFirstPage
         ? fetchD1TwoFactorAndUsers(true)
-        : firestorePage.then((snap) => fetchD1TwoFactorAndUsers((snap?.docs.length ?? 0) <= count));
+        : firestorePage.then((snap) => fetchD1TwoFactorAndUsers((snap?.docs.length ?? 0) <= count, (snap?.docs || []).map(d => d.id)));
       const [snapResult, firestoreCount, guestUsers, d1Bundle] = await Promise.all([
         firestorePage,
         fetchFirestoreTotalCount(),
@@ -2509,8 +2524,18 @@ export async function fetchUsersPaginated(options?: {
       const lastDoc = pageSnapDocs.length > 0 ? pageSnapDocs[pageSnapDocs.length - 1] : null;
 
       const firestoreUsers = pageSnapDocs
-        .map((d) => ({ uid: d.id, ...d.data() } as UserProfile))
+        .map((d) => ({ ...d.data(), uid: d.id } as UserProfile))
         .filter((u) => !u.uid.startsWith('bot_') && (u as any).role !== 'bot');
+      if (!firestoreHasMore && snapResult && !hasSearch) {
+        const orderedCount = await safeCountQuery(query(ref, orderBy(orderField)), 5000);
+        if (orderedCount !== null && firestoreCount !== null && orderedCount < firestoreCount) {
+          const all = await fetchAllAdminDocs('users', [], 'firestore:legacy users');
+          for (const d of all.docs) {
+            if (d.data()[orderField] !== undefined || d.id.startsWith('bot_') || d.data().role === 'bot') continue;
+            if (!options?.loadedDirectoryUids?.has(d.id)) firestoreUsers.push({ ...d.data(), uid: d.id } as UserProfile);
+          }
+        }
+      }
 
       const byUid = new Map<string, UserProfile>();
       for (const u of firestoreUsers) {
@@ -3744,6 +3769,19 @@ export function getCachedPlanAnalyticsStats(): PlanAnalyticsStats | null {
   return null;
 }
 
+async function fetchAllAdminDocs(collectionName: string, filters: QueryConstraint[], label: string) {
+  const docs: QueryDocumentSnapshot<DocumentData>[] = [];
+  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+  const pageSize = 200;
+  for (;;) {
+    const constraints = [...filters, orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
+    const page = await getDocsWithTimeoutAndRetry(query(collection(db, collectionName), ...constraints), label, 8000);
+    docs.push(...page.docs);
+    if (page.size < pageSize) return {docs};
+    cursor = page.docs[page.docs.length - 1];
+  }
+}
+
 async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAnalyticsStats> {
   await ensureAdminAuthToken(false);
 
@@ -3759,50 +3797,12 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
     proUsersByFlagRes,
   ] = await Promise.allSettled([
     fetchPlansConfigOnce(),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'paymentRequests'), limit(500)),
-      'firestore:paymentRequests',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'planActivations'), limit(500)),
-      'firestore:planActivations',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(
-        collection(db, 'users'),
-        where('plan', 'in', [
-          'pro',
-          'pro_monthly',
-          'pro_annual',
-          'plus',
-          'plus_monthly',
-          'plus_annual',
-          'max',
-          'max_monthly',
-          'max_annual',
-        ]),
-        limit(500)
-      ),
-      'firestore:users (paid plans)',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'users'), where('isMax', '==', true), limit(200)),
-      'firestore:users (isMax)',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'users'), where('isPlus', '==', true), limit(200)),
-      'firestore:users (isPlus)',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'users'), where('isPro', '==', true), limit(200)),
-      'firestore:users (isPro)',
-      8000
-    ),
+    fetchAllAdminDocs('paymentRequests', [], 'firestore:paymentRequests'),
+    fetchAllAdminDocs('planActivations', [], 'firestore:planActivations'),
+    fetchAllAdminDocs('users', [where('plan','in',['pro','pro_monthly','pro_annual','plus','plus_monthly','plus_annual','max','max_monthly','max_annual'])], 'firestore:users (paid plans)'),
+    fetchAllAdminDocs('users', [where('isMax','==',true)], 'firestore:users (isMax)'),
+    fetchAllAdminDocs('users', [where('isPlus','==',true)], 'firestore:users (isPlus)'),
+    fetchAllAdminDocs('users', [where('isPro','==',true)], 'firestore:users (isPro)'),
   ]);
 
   if (
@@ -3934,54 +3934,22 @@ export async function deleteUserAccount(
   let cloudflareD1Deleted = false;
   let authWarning: string | undefined;
 
-  // 1. Try Firebase Callable Cloud Function (adminDeleteUserAccount) first
-  try {
-    const fn = httpsCallable<
-      { targetUid: string; targetEmail: string },
-      { success: boolean; firebaseAuthDeleted: boolean }
-    >(functions, 'adminDeleteUserAccount');
-    const res = await fn({ targetUid: cleanUid, targetEmail: cleanEmail });
-    if (res.data?.firebaseAuthDeleted) {
-      firebaseAuthDeleted = true;
-    }
-  } catch (fnErr: any) {
-    // Cloud Function might not be deployed yet; fallback to server Admin API below
-    console.warn('[AdminService] adminDeleteUserAccount callable fallback notice:', fnErr?.message);
+  // The protected production endpoint verifies Auth and D1 removal first.
+  // Never run destructive Firestore cleanup if the server denied or could not verify deletion.
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Super Admin authentication required.');
+  const trustedDevice = getStoredTrustedDeviceToken();
+  const delResp = await fetch('/api/admin/users/delete', {
+    method:'POST',
+    headers:{'Content-Type':'application/json',Authorization:`Bearer ${idToken}`, ...(trustedDevice ? {'X-Trusted-Device':trustedDevice}: {})},
+    body:JSON.stringify({targetUid:cleanUid,targetEmail:cleanEmail}),
+  });
+  const result = await delResp.json().catch(() => null);
+  if (!delResp.ok || result?.ok !== true || result.firebaseAuthDeleted !== true || result.cloudflareD1Deleted !== true) {
+    throw new Error(result?.error || 'Server account deletion could not be verified.');
   }
-
-  // 2. Call Server Admin API (/api/admin/users/delete & /api/admin/remove-student)
-  try {
-    const idToken = await auth.currentUser?.getIdToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-    };
-
-    const [delResp] = await Promise.all([
-      fetch('/api/admin/users/delete', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ targetUid: cleanUid, targetEmail: cleanEmail }),
-      }).catch(() => null),
-      fetch('/api/admin/remove-student', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ studentId: cleanUid, studentEmail: cleanEmail }),
-      }).catch(() => null),
-    ]);
-
-    if (delResp && delResp.ok) {
-      const data = await delResp.json().catch(() => ({}));
-      cloudflareD1Deleted = true;
-      if (data?.firebaseAuthDeleted) {
-        firebaseAuthDeleted = true;
-      } else if (!firebaseAuthDeleted && data?.firebaseAuthWarning) {
-        authWarning = data.firebaseAuthWarning;
-      }
-    }
-  } catch (srvErr: any) {
-    console.warn('[AdminService] Server deletion endpoint notice:', srvErr?.message);
-  }
+  firebaseAuthDeleted = true;
+  cloudflareD1Deleted = true;
 
   // 3. Delete all direct UID documents in Firestore
   const directCollections = [
@@ -3997,28 +3965,11 @@ export async function deleteUserAccount(
     'captains',
   ];
 
-  await Promise.all(
-    directCollections.map((collName) =>
-      deleteDoc(doc(db, collName, cleanUid)).catch(() => {})
-    )
-  );
+  await Promise.all(directCollections.map(collName => deleteDoc(doc(db, collName, cleanUid))));
+  const directChecks = await Promise.all(directCollections.map(collName => getDocFromServer(doc(db, collName, cleanUid))));
+  if (directChecks.some(snap => snap.exists())) throw new Error('Some account records could not be deleted. Retry account cleanup.');
 
-  // 4. Delete any duplicate / orphan records matching the same email in users & publicProfiles
-  if (cleanEmail) {
-    for (const collName of ['users', 'publicProfiles'] as const) {
-      try {
-        const emailSnap = await getDocs(
-          query(collection(db, collName), where('email', '==', cleanEmail))
-        );
-        for (const d of emailSnap.docs) {
-          await deleteDoc(doc(db, collName, d.id)).catch(() => {});
-        }
-      } catch {
-        // Continue cleaning other collections if one fails
-      }
-    }
-  }
-
+  // Delete only the selected account's UID. Email alone is not sufficient proof that another UID belongs to this account.
   // 5. Delete queried child documents (attempts, paymentRequests, reviews, crew_requests)
   const childQueries = [
     { coll: 'attempts', field: 'userId' },
@@ -4028,22 +3979,19 @@ export async function deleteUserAccount(
   ];
 
   for (const cq of childQueries) {
-    try {
-      const qSnap = await getDocs(
-        query(collection(db, cq.coll), where(cq.field, '==', cleanUid), limit(200))
-      );
-      await Promise.all(qSnap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
-    } catch {
-      // Continue cleaning child collections
+    for (;;) {
+      const qSnap = await getDocsFromServer(query(collection(db, cq.coll), where(cq.field, '==', cleanUid), limit(200)));
+      if (qSnap.empty) break;
+      const batch = writeBatch(db);
+      qSnap.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
     }
   }
 
-  // 6. Verify primary Firestore user document is gone
-  const checkUserSnap = await getDocFromServer(doc(db, 'users', cleanUid)).catch(() => null);
-  if (checkUserSnap && checkUserSnap.exists()) {
-    throw new Error(
-      `Failed to delete Firestore document users/${cleanUid}. Check Firestore security rules.`
-    );
+  const checkUserSnap = await getDocFromServer(doc(db, 'users', cleanUid));
+  if (checkUserSnap.exists()) throw new Error('Account document is still present. Retry account cleanup.');
+  if (!firebaseAuthDeleted || !cloudflareD1Deleted) {
+    throw new Error(authWarning || 'Firestore cleanup completed, but Firebase Auth or D1 deletion could not be verified. Retry server-side account cleanup.');
   }
 
   await logAdminAction(

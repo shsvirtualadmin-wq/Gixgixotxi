@@ -52,7 +52,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
     if (reason === 'free') {
       setLimitDialog({
         headline: 'PDF downloads are locked on Free',
-        message: `Your Free plan includes 0 PDF downloads/hour. Upgrade to Plus (${HOURLY_PDF_LIMITS.pro}/hr), Pro (${HOURLY_PDF_LIMITS.plus}/hr), or Max (${HOURLY_PDF_LIMITS.max}/hr) to download PDFs.`,
+        message: `Your Free plan includes 0 PDF downloads/hour. Upgrade to Pro (${HOURLY_PDF_LIMITS.pro}/hr), Plus (${HOURLY_PDF_LIMITS.plus}/hr), or Max (${HOURLY_PDF_LIMITS.max}/hr) to download PDFs.`,
         targetHash: '/dashboard/plan#boardly-pro-card',
         canUpgrade: true,
       });
@@ -62,7 +62,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
     const tierLabel = BOARDLY_PLANS[effectiveTier].name;
     const upgradeHint =
       effectiveTier === 'pro'
-        ? `Upgrade to Pro (${HOURLY_PDF_LIMITS.plus}/hr) or Max (${HOURLY_PDF_LIMITS.max}/hr).`
+        ? `Upgrade to Plus (${HOURLY_PDF_LIMITS.plus}/hr) or Max (${HOURLY_PDF_LIMITS.max}/hr).`
         : effectiveTier === 'plus'
           ? `Upgrade to Max (${HOURLY_PDF_LIMITS.max}/hr).`
           : `Next download available in ${nextInMin} min.`;

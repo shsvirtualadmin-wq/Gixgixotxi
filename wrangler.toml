@@ -50,14 +50,8 @@ OWNER_EMAIL = "shsvirtualadmin@gmail.com"
 [env.preview.placement]
 mode = "smart"
 
-[[env.preview.d1_databases]]
-binding = "DB"
-database_name = "boardly-posts-db"
-database_id = "e37a41ff-c73c-4ab7-9784-6e635205cdf7"
-
-[[env.preview.r2_buckets]]
-binding = "R2_BUCKET"
-bucket_name = "boardly-commons-r2"
+# Deliberately leave preview D1/R2 unbound until isolated preview resources
+# are provisioned in Cloudflare. Never bind a preview to the live database/bucket.
 
 [env.preview.vars]
 FIREBASE_PROJECT_ID = "gen-lang-client-0365509316"
