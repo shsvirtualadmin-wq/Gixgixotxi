@@ -1786,7 +1786,11 @@ export function AdminUsersPage() {
       'Plan Expiry',
       'Status',
     ];
-    const escapeCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const escapeCell = (val: unknown) => {
+      const raw = String(val ?? '');
+      const safe = /^[\s\uFEFF]*[=+\-@]/.test(raw) || /^[\t\r\n]/.test(raw) ? "'" + raw : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const rows = filteredUsers.map((u) => {
       const isGuestUser = Boolean(
         u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
@@ -1808,7 +1812,7 @@ export function AdminUsersPage() {
         formatPktJoinedDate(joinedMs) || 'Unknown',
         u.role || 'student',
         tier,
-        expMs ? new Date(expMs).toISOString().slice(0, 10) : '',
+        expMs ? new Date(expMs + 5 * 3600000).toISOString().slice(0, 10) : '',
         u.suspended || u.isSuspended ? 'suspended' : 'active',
       ]
         .map(escapeCell)

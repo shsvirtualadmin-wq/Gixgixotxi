@@ -733,7 +733,7 @@ export async function fetchAdminPaymentsSWR(options?: {
   const runFetch = async (): Promise<AdminPaymentsCacheData> => {
     const [payments, kobanRequests] = await Promise.all([
       fetchPaymentRequests('all'),
-      fetchKobanRequests('all').catch(() => paymentsCache?.kobanRequests || []),
+      fetchKobanRequests('all'),
     ]);
     const next: AdminPaymentsCacheData = {
       payments: Array.isArray(payments) ? payments : [],
@@ -1063,8 +1063,8 @@ export function prefetchAdminTabData(rawPath: string): void {
 }
 
 export function prefetchAdminRouteOnInteraction(rawPath: string): void {
+  // Hovering/tapping navigation must not compete with the active page's data fetch.
   prefetchAdminTabChunk(rawPath);
-  prefetchAdminTabData(rawPath);
 }
 
 /** Warm only two tool bundles on desktop, without starting admin data requests. */
