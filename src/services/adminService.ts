@@ -57,7 +57,6 @@ import {
   getChaptersForSubject,
 } from '@/constants/taxonomy';
 import { normalizeCorrectAnswer } from './testEngine';
-import { recordCrewPaymentActionServer } from './crewBackend';
 import { formatPaymentMethodLabel } from '@/constants/branding';
 import { calculatePlanExpiryPkt, getProPlanById, buildPlansCatalog } from '@/config/plans';
 import {
@@ -96,7 +95,6 @@ import {
   notifyProActivated,
   notifyProRequestRejected,
 } from './emailNotificationService';
-import { adminAdjustKobans } from './kobanService';
 import {
   ENABLE_MULTI_SOURCE_BANK,
   USE_FIRESTORE_QUESTION_READER,
@@ -3420,6 +3418,7 @@ export async function updateUserOverride(
 
   // 1. Persist to D1 / backend override endpoint first (enforces permissions & last super_admin safeguard)
   const currentUser = auth?.currentUser;
+  if (!currentUser) throw new Error('Admin authentication required.');
   let serverUser: Record<string, any> | null = null;
   if (currentUser) {
     const idToken = await currentUser.getIdToken();
@@ -3458,9 +3457,8 @@ export async function updateUserOverride(
       err.status = overrideRes.status;
       throw err;
     }
-    if (overrideJson?.user) {
-      serverUser = overrideJson.user;
-    }
+    if (!overrideJson?.user) throw new Error('Server did not verify the account update.');
+    serverUser = overrideJson.user;
   }
 
   // 2. Sync to Firestore `users/{targetUid}` & `publicProfiles/{targetUid}`
@@ -3482,12 +3480,10 @@ export async function updateUserOverride(
       verifiedProfile = { ...(verifiedSnap.data() as UserProfile), uid: targetUid };
     }
   } catch (fsErr) {
-    console.warn('[AdminService] Firestore user doc sync notice (D1 persisted):', fsErr);
+    throw new Error('Server updated the account, but Firestore synchronization failed. Refresh before retrying.', { cause: fsErr });
   }
 
-  const finalPlan: PlanTier = normalizePlanTier(
-    serverUser?.plan ?? updates.plan ?? (updates as any).planTier ?? previous.plan
-  );
+  const finalPlan: PlanTier = getSubscriptionPlan(verifiedProfile ?? previous);
   const finalRole = (serverUser?.role ?? updates.role ?? previous.role ?? 'student') as UserProfile['role'];
   const finalExpTimestamp =
     serverUser?.planExpiresAtMs && Number(serverUser.planExpiresAtMs) > 0
@@ -3502,25 +3498,13 @@ export async function updateUserOverride(
 
   try {
     const pubRef = doc(db, 'publicProfiles', targetUid);
-    const pubPatch: Record<string, unknown> = {
-      uid: targetUid,
-      plan: finalPlan,
-      planTier: finalPlan,
-      isPro: finalPlan === 'pro',
-      isPlus: finalPlan === 'plus',
-      isMax: finalPlan === 'max',
-      proUntil: finalPlan === 'pro' ? finalExpTimestamp : null,
-      plusUntil: finalPlan === 'plus' ? finalExpTimestamp : null,
-      maxUntil: finalPlan === 'max' ? finalExpTimestamp : null,
-      planExpiresAt: finalExpTimestamp,
-      isExaminer: finalIsExaminer,
-      isCaptain: finalIsExaminer,
-    };
+    const pubPatch: Record<string, unknown> = { uid: targetUid };
+    if (updates.role !== undefined) Object.assign(pubPatch, {isExaminer:finalIsExaminer, isCaptain:finalIsExaminer});
     if (updates.role !== undefined) pubPatch.role = finalRole;
     if (updates.customRole !== undefined) pubPatch.customRole = updates.customRole;
     await setDoc(pubRef, pubPatch, { merge: true });
   } catch {
-    // Non-fatal
+    throw new Error('Account update was saved, but public profile synchronization failed. Refresh before retrying.');
   }
 
   await logAdminAction(
@@ -3533,8 +3517,8 @@ export async function updateUserOverride(
 
   const mergedResult: UserProfile = {
     ...(previous as UserProfile),
-    ...(verifiedProfile || {}),
     ...(updates as Partial<UserProfile>),
+    ...(verifiedProfile || {}),
     uid: targetUid,
     email: targetEmail || previous.email || '',
     role: finalRole,
@@ -4992,12 +4976,14 @@ export async function approvePaymentRequest(
   const userSnap = await tx.get(userRef);
   if (!userSnap.exists()) throw new Error('Student account no longer exists.');
   const userData = userSnap.data();
+  if (['admin','superadmin','super_admin'].includes(String(userData.role || '').toLowerCase()) || userData.isSuperAdmin || userData.superAdmin) throw new Error('Payment approval requires a student account.');
   const bonusKobans = Math.max(0, Math.floor(Number((req as any).bonusKobans) || 0));
   const walletRef = doc(db, 'wallets', req.userId);
   const walletSnap = bonusKobans > 0 ? await tx.get(walletRef) : null;
   const existingTier = getPlan(userData, nowMs);
 
-  const rawPlanId = String((req as any).planId || req.plan || 'pro_monthly');
+  const rawPlanId = String((req as any).planId || req.plan || '').trim().toLowerCase();
+  if (!/^(pro|plus|max)(_(monthly|annual))?$/.test(rawPlanId)) throw new Error('Unsupported subscription payment.');
   const parsedTier = getPlanTierFromPlanId(rawPlanId);
   const rawPlanTier = String((req as any).planTier || '').trim().toLowerCase();
   const targetTier: 'pro' | 'plus' | 'max' =
@@ -5034,6 +5020,7 @@ export async function approvePaymentRequest(
       : (req.durationMonths ?? 1) * 30;
   const planName = resolvedPlan.name;
   const pkrAmount = Number(req.amount_pkr ?? req.amount ?? resolvedPlan.price_pkr);
+  if (!Number.isFinite(pkrAmount) || pkrAmount < 0 || !Number.isSafeInteger(baseDurationDays) || baseDurationDays < 1 || baseDurationDays > 3650) throw new Error('Invalid payment amount or duration.');
 
   const currentExpiryRaw =
     targetTier === 'max'
