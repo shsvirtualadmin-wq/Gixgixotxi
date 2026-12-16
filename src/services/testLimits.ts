@@ -7,7 +7,6 @@ import {
   FREE_DAILY_TESTS,
   getDailyTestLimitForPlan,
 } from '@/constants/limits';
-import { isSuperAdminEmailOrRole } from '@/hooks/useEffectivePlan';
 import { normalizePlanTier, type PlanTier } from '@/lib/planTier';
 
 export { DAILY_TEST_LIMITS, FREE_DAILY_TESTS, getDailyTestLimitForPlan };
@@ -42,9 +41,9 @@ export function syncLocalDailyTestsUsed(
   }
 }
 
-function incrementLocalDailyTestsUsed(uid: string, dateKey: string): number {
-  const next = getLocalDailyTestsUsed(uid, dateKey) + 1;
-  return syncLocalDailyTestsUsed(uid, next, dateKey);
+function storeServerDailyTestsUsed(uid: string, count: number, dateKey: string): void {
+  if (typeof window === 'undefined' || !Number.isFinite(count)) return;
+  try { localStorage.setItem(`${LOCAL_DAILY_TESTS_PREFIX}${uid}:${dateKey}`, String(Math.max(0, Math.floor(count)))); } catch {}
 }
 
 export interface StartTestSessionResult {
@@ -81,9 +80,9 @@ export class DailyTestLimitError extends Error {
   ) {
     const upgradeHint =
       planTier === 'free'
-        ? `Upgrade to Plus (${DAILY_TEST_LIMITS.pro}/day), Pro (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for more daily tests.`
+        ? `Upgrade to Pro (${DAILY_TEST_LIMITS.pro}/day), Plus (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for more daily tests.`
         : planTier === 'pro'
-          ? `Upgrade to Pro (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
+          ? `Upgrade to Plus (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
           : planTier === 'plus'
             ? `Upgrade to Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
             : 'Your daily test quota resets at midnight PKT.';
@@ -122,7 +121,7 @@ export async function fetchDailyUsageFromServer(uid?: string): Promise<ServerDai
     if (!res.ok) return null;
     const data = (await res.json()) as ServerDailyUsage;
     if (uid && data && typeof data.testsStarted === 'number') {
-      syncLocalDailyTestsUsed(uid, data.testsStarted, data.dateKey || getPKTDateKey());
+      storeServerDailyTestsUsed(uid, data.testsStarted, data.dateKey || getPKTDateKey());
     }
     return data;
   } catch {
@@ -185,10 +184,7 @@ export async function startTestSessionWithLimit(params: {
 }): Promise<StartTestSessionResult> {
   const {
     uid,
-    userEmail,
-    userRole,
     planTier,
-    isSuperAdmin,
     isUnlimited,
     attemptPayload,
     customAttemptId,
@@ -197,10 +193,6 @@ export async function startTestSessionWithLimit(params: {
   const dateKey = getPKTDateKey();
   const isHealthcheck = Boolean(attemptPayload?.healthcheck);
 
-  const isSuper =
-    !isHealthcheck &&
-    Boolean(isSuperAdmin || isSuperAdminEmailOrRole(userEmail, userRole, uid));
-
   const resolvedTier: PlanTier = planTier
     ? normalizePlanTier(planTier)
     : isUnlimited
@@ -208,19 +200,9 @@ export async function startTestSessionWithLimit(params: {
       : 'free';
   const tierDailyLimit = getDailyTestLimitForPlan(resolvedTier);
 
-  // Enforce concrete per-tier daily limit for every non-superadmin, non-healthcheck user
-  if (!isSuper && !isHealthcheck) {
-    const localUsed = getLocalDailyTestsUsed(uid, dateKey);
-    if (localUsed >= tierDailyLimit) {
-      throw new DailyTestLimitError(localUsed, tierDailyLimit, resolvedTier);
-    }
-  }
-
-  // Server endpoint currently enforces Free (10/day) unless isUnlimited=true;
-  // for paid tiers (Pro/Plus/Max), let server accept >10 while client enforces 30/60/120.
-  const serverBypass = isHealthcheck
-    ? Boolean(isUnlimited)
-    : isSuper || resolvedTier !== 'free';
+  // Server verifies the actual plan and enforces the quota atomically.
+  // Only an authenticated super-admin test fixture can request an unlimited healthcheck.
+  const serverBypass = isHealthcheck && Boolean(isUnlimited);
 
   const attemptRef = customAttemptId
     ? doc(db, 'attempts', customAttemptId)
@@ -234,9 +216,7 @@ export async function startTestSessionWithLimit(params: {
     headers,
     body: JSON.stringify({
       uid,
-      planTier: resolvedTier,
-      dailyLimit: tierDailyLimit,
-      isUnlimited: serverBypass,
+      ...(isHealthcheck ? { isUnlimited: serverBypass } : {}),
       customAttemptId: attemptId,
       dateKey,
       healthcheck: isHealthcheck,
@@ -253,7 +233,7 @@ export async function startTestSessionWithLimit(params: {
     const used = Number(data?.testsStarted ?? tierDailyLimit);
     const limit = Number(data?.limit ?? tierDailyLimit);
     if (!isHealthcheck) {
-      syncLocalDailyTestsUsed(uid, used, dateKey);
+      storeServerDailyTestsUsed(uid, used, String(data?.dateKey || dateKey));
     }
     throw new DailyTestLimitError(used, limit, resolvedTier);
   }
@@ -272,9 +252,9 @@ export async function startTestSessionWithLimit(params: {
 
   const resolvedAttemptId = String(data?.attemptId || attemptId);
   const serverStarted = Number(data?.testsStarted ?? 0);
-  const effectiveTestsStarted = isHealthcheck
-    ? serverStarted
-    : Math.max(serverStarted, incrementLocalDailyTestsUsed(uid, dateKey));
+  const serverDateKey = String(data?.dateKey || dateKey);
+  const effectiveTestsStarted = serverStarted;
+  if (!isHealthcheck) storeServerDailyTestsUsed(uid, serverStarted, serverDateKey);
 
   // Create the student's attempt document:
   // - Registered Firebase users: in Firestore `attempts/{attemptId}`
@@ -323,7 +303,7 @@ export async function startTestSessionWithLimit(params: {
   return {
     attemptId: resolvedAttemptId,
     testsStarted: effectiveTestsStarted,
-    limit: tierDailyLimit,
+    limit: Number(data?.limit ?? tierDailyLimit),
     blocked: false,
     dateKey: String(data?.dateKey || dateKey),
   };

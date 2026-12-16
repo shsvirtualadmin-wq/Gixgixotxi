@@ -1,8 +1,9 @@
+import { authorizeUserDirectory } from '../functions/_utils/adminAccessStore';
 import { STORY_LIFETIME, STORY_SQL } from '../src/lib/storyLifetime';
 import { buildStudyMaterialFeedPredicate, STUDY_MATERIAL_FEED_TAB } from '../src/lib/studyMaterialFeed';
 import { escapeHtmlAttr, PUBLIC_POST_PREVIEW_FILTER } from '../functions/_utils/crawlerLinkPreview';
 import { getDailyTestLimitForPlan } from '../src/constants/limits';
-import { readBoardlyPlanTrial, withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
+import { withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
 import type { D1Database, D1PreparedStatement, ExecutionContext, R2Bucket, R2ObjectBody } from '@cloudflare/workers-types';
 /**
  * ============================================================================
@@ -1747,7 +1748,7 @@ async function fetchWorkerFirestoreDoc(
   const defaultDbId =
     (env as any).FIREBASE_DATABASE_ID ||
     'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712';
-  for (const dbId of [defaultDbId, '(default)']) {
+  for (const dbId of [defaultDbId]) {
     try {
       const resp = await fetch(
         `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
@@ -1778,7 +1779,7 @@ export async function resolveWorkerUserPlanTier(
   env: Env,
   user: { uid: string; role?: string; email?: string }
 ): Promise<PlanTier> {
-  if (user.role === 'superadmin') return 'plus';
+  if (user.role === 'superadmin') return 'max';
   if (!user.uid) return 'free';
   if (user.uid.startsWith('guest_')) return withBoardlyTrialTier(env.DB, user.uid, 'free');
 
@@ -1807,15 +1808,21 @@ export async function resolveWorkerUserPlanTier(
   if (d1Lock && d1Lock.state === 'active' && Number(d1Lock.expires_at || 0) > nowMs) {
     const lockPlanId = String(d1Lock.plan_id || '').toLowerCase();
     const lockIsPlus = lockPlanId.includes('plus');
+    const lockIsMax = lockPlanId.includes('max');
     if (
       userDoc === null ||
+      userDoc?.isMax === true ||
+      userDoc?.plan === 'max' ||
       userDoc?.isPlus === true ||
       userDoc?.isPro === true ||
       userDoc?.isPremium === true ||
       userDoc?.plan === 'pro' ||
       userDoc?.plan === 'plus'
     ) {
-      if (lockIsPlus) {
+      if (lockIsMax) {
+        userLike.isMax = true;
+        userLike.maxUntil = Number(d1Lock.expires_at);
+      } else if (lockIsPlus) {
         userLike.isPlus = true;
         userLike.plusUntil = Number(d1Lock.expires_at);
       } else {
@@ -1841,16 +1848,14 @@ export async function resolveWorkerUserPlanTier(
   return withBoardlyTrialTier(env.DB, user.uid, personalPlan, nowMs);
 }
 
-// Legacy worker exposes daily usage through Pages; only a persisted trial changes
-// its existing plan flow. Expired trial users use the underlying paid/free tier.
+// All daily limits use the authoritative effective plan, including active trials.
+// Retain the exported name for Pages and Worker compatibility.
 export async function resolveTrialDailyLimit(req: Request, env: Env, user: {
   uid: string;
   role?: string;
   email?: string;
-}): Promise<number | undefined> {
-  if (!env.DB || !user.uid) return undefined;
-  const row = await readBoardlyPlanTrial(env.DB, user.uid).catch(() => null);
-  if (!row) return undefined;
+}): Promise<number> {
+  if (!env.DB || !user.uid) throw new Error('Plan quota verification is unavailable.');
   return getDailyTestLimitForPlan(await resolveWorkerUserPlanTier(req, env, user));
 }
 
@@ -7407,6 +7412,10 @@ ${[...urls]
           403,
           cors
         );
+      }
+
+      if (!adminCheck.caller.superAdmin && !await authorizeUserDirectory(env.DB, adminCheck.caller.uid, null).catch(() => false)) {
+        return jsonResponse({ success:false, code:'FORBIDDEN', error:'Permission denied: users.view is required.', users:[] },403,cors);
       }
 
       const rawQ = String(

@@ -167,9 +167,9 @@ export function roleHasPermission(
     if (grant.revokedAt || grant.consumedAt) return false;
     if (grant.expiresAt) {
       const expMs = new Date(grant.expiresAt).getTime();
-      if (Number.isFinite(expMs) && expMs <= nowMs) return false;
+      if (!Number.isFinite(expMs) || expMs <= nowMs) return false;
     }
-    if (grant.targetId && targetId && grant.targetId !== targetId) {
+    if (grant.targetId && grant.targetId !== targetId) {
       return false;
     }
     return true;

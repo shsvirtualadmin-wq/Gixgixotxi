@@ -1,3 +1,4 @@
+import { handleAdminAccountDeletion } from '../_utils/adminAccountDeletion';
 import { handleTrialContactReview } from './admin/trial-contact-review';
 import { handleMockExamEmailAdmin } from './admin/mock-exam-email';
 import { handleMockEmailPreferences } from './mock-exam-email-preferences';
@@ -78,6 +79,8 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
       return d1BindingMissingResponse(request);
     }
   }
+
+  if (path === '/api/admin/users/delete') return handleAdminAccountDeletion(request, env);
 
   if (/^\/api\/admin\/users\/[^/]+\/plan$/.test(path)) {
     return handleAdminStudentPlan(request, env);
