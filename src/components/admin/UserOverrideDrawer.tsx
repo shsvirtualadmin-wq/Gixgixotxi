@@ -699,10 +699,20 @@ export function UserOverrideDrawer({
       refreshActiveGrants().catch(() => {});
 
       const resolvedPlan: PlanTier = getSubscriptionPlan(updatedProfile);
+      const emailReasons: Record<string, string> = {
+        unchanged_plan: 'No confirmation email: subscription is unchanged.',
+        account_not_found: 'No confirmation email: Firebase account was not found.',
+        account_disabled: 'No confirmation email: student account is disabled.',
+        invalid_email: 'No confirmation email: student email is invalid.',
+        email_unverified: 'No confirmation email: student must verify their email address.',
+        account_lookup_failed: 'Plan saved. Firebase email lookup failed.',
+        delivery_failed: 'Plan saved. Email provider did not accept the message.',
+        notification_check_failed: 'Plan saved. Email verification or notification service unavailable.',
+      };
       const grantEmailNote = !planResult ? '' : planResult.email === 'queued'
         ? ' Confirmation email queued.'
-        : planResult.email === 'failed' ? ' Plan saved. Email failed.'
-        : ' No email sent. Check for an unchanged plan or an unverified or disabled account.';
+        : ' ' + (emailReasons[planResult.emailReason || ''] ||
+          (planResult.email === 'failed' ? 'Plan saved. Email failed.' : 'No confirmation email sent.'));
       const resolvedRole = normalizeCanonicalRole(
         updatedProfile.isExaminer ? 'examiner' : updatedProfile.role
       );

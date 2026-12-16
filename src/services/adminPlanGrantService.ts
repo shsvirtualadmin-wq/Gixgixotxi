@@ -10,7 +10,7 @@ export async function saveVerifiedAdminPlan(input: {
   expectedPlan: PlanTier;
   expiresAtMs: number | null;
   billingCycle: 'monthly' | 'annual' | 'custom' | null;
-}): Promise<{ profile: UserProfile; email: 'queued' | 'failed' | 'skipped' }> {
+}): Promise<{ profile: UserProfile; email: 'queued' | 'failed' | 'skipped'; emailReason?: string }> {
   const actor = auth.currentUser;
   if (!actor) throw new Error('Sign in to change a student’s plan.');
   const token = await actor.getIdToken();
@@ -39,6 +39,7 @@ export async function saveVerifiedAdminPlan(input: {
   const id = paid ? `${plan}_${billingCycle === 'annual' ? 'annual' : 'monthly'}` : null;
   return {
     email:body.email === 'queued' || body.email === 'failed' ? body.email : 'skipped',
+    emailReason: typeof body.emailReason === 'string' ? body.emailReason : undefined,
     profile:{
       ...input.student, plan, planTier:plan, planId:id, billingCycle,
       planExpiresAt:expires, premiumExpiresAt:expires, premiumSource:paid ? 'admin_override' : null,
