@@ -7,3 +7,5 @@
 - Run `npm run audit:unused` to identify unused locals and parameters. This is an opt-in diagnostic until the existing warnings have been resolved. Keep active migrations, tests, and compatibility assets until reference and build checks prove removal safe.
 - This cleanup removes data from the branch tip, not Git history. Assess historical exposure, invalidate affected sessions and rotate affected secrets as appropriate. Coordinate history rewriting and private backups separately; do not force-push automatically.
 - Before merge: run npm ci, npm run typecheck, npm run build, relevant tests and preview smoke checks. Production data must remain in D1/Firebase, not the checkout.
+
+The generated Commons SQL import also contains internal author identifiers and must remain outside Git. Generate it locally for authorized migrations only.

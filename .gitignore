@@ -55,3 +55,4 @@ public/screenshots/phase_a_390px.png
 /data/r2-bucket/
 /scripts/migrate-questions/migration_report.json
 /scripts/migrate-questions/questions_needs_review.json
+/cloudflare/d1-seed-posts.sql
