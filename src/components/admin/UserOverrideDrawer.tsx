@@ -603,7 +603,7 @@ export function UserOverrideDrawer({
 
         let targetMillis: number;
         if (explicitExpiryDate && planTouched && isCustomPreset) {
-          const parsedExplicit = Date.parse(`${explicitExpiryDate}T23:59:59.000Z`);
+          const parsedExplicit = Date.parse(`${explicitExpiryDate}T23:59:59.999+05:00`);
           targetMillis =
             Number.isFinite(parsedExplicit) && parsedExplicit > Date.now()
               ? parsedExplicit
@@ -693,8 +693,11 @@ export function UserOverrideDrawer({
             billingCycle: (updates.billingCycle ?? null) as 'monthly' | 'annual' | 'custom' | null,
           })
         : null;
+      const roleUpdates: Partial<UserProfile> = {};
+      if (role !== baselineRole) Object.assign(roleUpdates, { role: updates.role, isExaminer: updates.isExaminer, isCaptain: updates.isCaptain, customRole: updates.customRole });
+      if (isSuspended !== baselineSuspended) Object.assign(roleUpdates, { suspended: updates.suspended, isSuspended: updates.isSuspended });
       const updatedProfile = planResult?.profile ?? await updateUserOverride(
-        adminEmail, user.uid, user.email, updates, previous
+        adminEmail, user.uid, user.email, roleUpdates, previous
       );
       refreshActiveGrants().catch(() => {});
 
@@ -896,15 +899,10 @@ export function UserOverrideDrawer({
       const result = await deleteUserAccount(adminEmail, user.uid, user.email);
       refreshActiveGrants().catch(() => {});
       setConfirmAction(null);
+      if (!result.firebaseAuthDeleted || !result.firestoreDeleted || !result.cloudflareD1Deleted) throw new Error('Account deletion is incomplete; review server records.');
       showApiToast(`Deleted account for ${displayName}.`, 'success');
       onSuccess();
-      if (result && !result.firebaseAuthDeleted && result.warning) {
-        setError(
-          `Account records removed. Authentication notice: ${result.warning}`
-        );
-      } else {
-        onClose();
-      }
+      onClose();
     } catch (err: unknown) {
       const msg = (err as Error).message || 'Failed to delete user';
       setError(msg);
