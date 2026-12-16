@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { handleAdminStudentPlan, parseStudentPlanGrant } from '../functions/_utils/adminStudentPlanGrant.ts';
 import { sendVerifiedProductEmail } from '../functions/_utils/verifiedProductEmail.ts';
 import { getSubscriptionPlan, parsePlanExpiryMs } from '../src/lib/planTier.ts';
+import { inspectServiceAccountForCustomToken } from '../functions/_utils/firestoreRestAdmin.ts';
 const now = Date.parse('2026-12-09T12:00:00Z');
 const uid = 'student_fixture';
 const origin = 'https://boardly.cfd';
@@ -174,4 +175,30 @@ test('missing or malformed storage credentials produce distinct safe errors', as
 test('serialized Firestore timestamps preserve millisecond expiry precision', () => {
   assert.equal(parsePlanExpiryMs({seconds:1760000000,nanoseconds:123000000}),1760000000123);
   assert.equal(parsePlanExpiryMs({_seconds:1760000000,_nanoseconds:987000000}),1760000000987);
+});
+
+test('a stale primary credential does not mask a valid project-aligned alias or split credential', () => {
+  const project='test-boardly-project';
+  // Format-only fixtures: no actual private key, OAuth exchange or network call.
+  const key='-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----';
+  const make=(id)=>JSON.stringify({project_id:id,client_email:'fixture@'+id+'.iam.gserviceaccount.com',private_key:key});
+  const stale=make('different-project');
+  const base={FIREBASE_PROJECT_ID:project,FIREBASE_SERVICE_ACCOUNT:stale};
+  const alias=inspectServiceAccountForCustomToken({...base,GOOGLE_SERVICE_ACCOUNT_KEY:make(project)});
+  assert.equal(alias.ok,true);
+  assert.equal(alias.secretSource,'GOOGLE_SERVICE_ACCOUNT_KEY');
+  const split=inspectServiceAccountForCustomToken({...base,GOOGLE_SERVICE_ACCOUNT_KEY:stale,
+    FIREBASE_CLIENT_EMAIL:'fixture@'+project+'.iam.gserviceaccount.com',FIREBASE_PRIVATE_KEY:key});
+  assert.equal(split.ok,true);
+  assert.equal(split.secretSource,'FIREBASE_CLIENT_EMAIL+FIREBASE_PRIVATE_KEY');
+  const wrong=inspectServiceAccountForCustomToken({...base,GOOGLE_SERVICE_ACCOUNT_KEY:stale});
+  assert.equal(wrong.ok,false);
+  assert.equal(wrong.code,'CUSTOM_TOKEN_PROJECT_MISMATCH');
+  const preferred=inspectServiceAccountForCustomToken({...base,FIREBASE_SERVICE_ACCOUNT:make(project),GOOGLE_SERVICE_ACCOUNT_KEY:stale});
+  assert.equal(preferred.ok,true);
+  assert.equal(preferred.secretSource,'FIREBASE_SERVICE_ACCOUNT');
+  const inconsistent=inspectServiceAccountForCustomToken({FIREBASE_PROJECT_ID:project,
+    FIREBASE_SERVICE_ACCOUNT:JSON.stringify({project_id:project,client_email:'fixture@different-project.iam.gserviceaccount.com',private_key:key})});
+  assert.equal(inconsistent.ok,false);
+  assert.equal(inconsistent.saProjectId,'different-project');
 });

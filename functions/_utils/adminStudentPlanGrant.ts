@@ -161,7 +161,8 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
         INVALID_PRIVATE_KEY_PEM: 'Subscription storage has an invalid Firebase private key format.',
         CUSTOM_TOKEN_PROJECT_MISMATCH: 'Subscription storage credentials belong to a different Firebase project.',
       } as const;
-      return denied(503, messages[inspection.code]);
+      const source = inspection.secretSource === 'none' ? '' : ` Credential source: ${inspection.secretSource}.`;
+      return denied(503, messages[inspection.code] + source);
     }
     const store = deps.firestore || new FirestoreRestAdapter(account!,
       resolveTargetFirestoreProjectId(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || account!.project_id),

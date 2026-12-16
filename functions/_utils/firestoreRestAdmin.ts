@@ -1138,7 +1138,7 @@ function decodeBase64JsonCandidate(raw: string): string {
   return new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '').trim();
 }
 
-export function inspectServiceAccountForCustomToken(
+function inspectFirstServiceAccountForCustomToken(
   env?: RewardsEnv
 ): ServiceAccountInspectionResult {
   const expectedProjectId = String(
@@ -1257,10 +1257,10 @@ export function inspectServiceAccountForCustomToken(
       ok: false,
       code: 'CUSTOM_TOKEN_PROJECT_MISMATCH',
       detail: `Service account in ${secretSource} belongs to Firebase project "${
-        explicitProjectId || emailProjectId || 'unknown'
+        (explicitMismatch ? explicitProjectId : emailProjectId) || 'unknown'
       }", but Boardly client & FIREBASE_PROJECT_ID use "${expectedProjectId}".`,
       expectedProjectId,
-      saProjectId: explicitProjectId || emailProjectId || null,
+      saProjectId: (explicitMismatch ? explicitProjectId : emailProjectId) || null,
       secretSource,
     };
   }
@@ -1277,6 +1277,34 @@ export function inspectServiceAccountForCustomToken(
     saProjectId: resolvedSaProjectId,
     secretSource,
   };
+}
+
+/**
+ * A stale primary Cloudflare secret must not mask a separately configured,
+ * project-aligned credential. Every candidate independently passes the same
+ * strict project and private-key format checks; no project mismatch is accepted.
+ */
+export function inspectServiceAccountForCustomToken(env?: RewardsEnv): ServiceAccountInspectionResult {
+  const first = inspectFirstServiceAccountForCustomToken(env);
+  if (first.ok || !env) return first;
+
+  const candidates: RewardsEnv[] = [];
+  if (first.secretSource === 'FIREBASE_SERVICE_ACCOUNT' &&
+      typeof env.GOOGLE_SERVICE_ACCOUNT_KEY === 'string' && env.GOOGLE_SERVICE_ACCOUNT_KEY.trim()) {
+    candidates.push({ ...env, FIREBASE_SERVICE_ACCOUNT: undefined,
+      FIREBASE_CLIENT_EMAIL: undefined, FIREBASE_PRIVATE_KEY: undefined });
+  }
+  if ((first.secretSource === 'FIREBASE_SERVICE_ACCOUNT' || first.secretSource === 'GOOGLE_SERVICE_ACCOUNT_KEY') &&
+      typeof env.FIREBASE_CLIENT_EMAIL === 'string' && env.FIREBASE_CLIENT_EMAIL.trim() &&
+      typeof env.FIREBASE_PRIVATE_KEY === 'string' && env.FIREBASE_PRIVATE_KEY.trim()) {
+    candidates.push({ ...env, FIREBASE_SERVICE_ACCOUNT: undefined, GOOGLE_SERVICE_ACCOUNT_KEY: undefined });
+  }
+  for (const candidate of candidates) {
+    const inspected = inspectFirstServiceAccountForCustomToken(candidate);
+    if (inspected.ok) return inspected;
+  }
+  // Keep the original diagnostic when none of the configured sources are valid.
+  return first;
 }
 
 export function parseServiceAccountFromEnv(env?: RewardsEnv): ServiceAccountCredentials | null {
