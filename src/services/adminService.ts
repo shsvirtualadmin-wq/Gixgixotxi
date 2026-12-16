@@ -3796,18 +3796,10 @@ export async function deleteUserAccount(
       ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
     };
 
-    const [delResp, removeResp] = await Promise.all([
-      fetch('/api/admin/users/delete', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ targetUid: cleanUid, targetEmail: cleanEmail }),
-      }).catch(() => null),
-      fetch('/api/admin/remove-student', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ studentId: cleanUid, studentEmail: cleanEmail }),
-      }).catch(() => null),
-    ]);
+    const delResp = await fetch('/api/admin/users/delete', {
+      method:'POST', headers,
+      body:JSON.stringify({targetUid:cleanUid,targetEmail:cleanEmail}),
+    }).catch(() => null);
 
     if (delResp && delResp.ok) {
       const data = await delResp.json().catch(() => ({}));
@@ -3818,6 +3810,10 @@ export async function deleteUserAccount(
         authWarning = data.firebaseAuthWarning;
       }
     }
+    const removeResp = !cloudflareD1Deleted ? await fetch('/api/admin/remove-student', {
+      method:'POST', headers,
+      body:JSON.stringify({studentId:cleanUid,studentEmail:cleanEmail}),
+    }).catch(() => null) : null;
     if (removeResp?.ok) {
       const removed = await removeResp.json().catch(() => null);
       cloudflareD1Deleted ||= removed?.ok === true || removed?.success === true || removed?.cloudflareD1Deleted === true;
@@ -5379,15 +5375,11 @@ export async function fetchAuditLogs(limitCount = 100): Promise<AuditLog[]> {
     const firestoreLogs = snap.docs.map(d => ({ id: d.id, ...d.data() } as AuditLog));
     return mergeLogs(firestoreLogs, serverRes.logs);
   } catch (err) {
-    // If index is not yet built, fall back to simple server limit without order
+    // Do not present an arbitrary limited subset as the latest audit log.
     console.warn('[AdminService] fetchAuditLogs fallback:', err);
     try {
       const [snap, serverRes] = await Promise.all([
-        getDocsWithTimeoutAndRetry(
-          query(collection(db, 'auditLogs'), limit(limitCount)),
-          'firestore:auditLogs',
-          8000
-        ),
+        fetchCompleteAdminCollection('auditLogs'),
         serverLogsPromise,
       ]);
       const firestoreLogs = snap.docs.map(d => ({ id: d.id, ...d.data() } as AuditLog));
