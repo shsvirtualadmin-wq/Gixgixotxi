@@ -33,8 +33,7 @@
       "biology": "Biology",
       "cs": "Computer Science",
       "statistics": "Statistics",
-      "account": "Accounting",
-      "business": "Economics"
+      "account": "Accounting"
     },
     "lums-lcat": {
       "advanced": "Mathematics",
@@ -130,8 +129,7 @@
       "biology": "Biology",
       "cs": "Computer Science",
       "statistics": "Statistics",
-      "account": "Accounting",
-      "business": "Economics"
+      "account": "Accounting"
     },
     "usat-hec": {
       "english": "Verbal Reasoning",
