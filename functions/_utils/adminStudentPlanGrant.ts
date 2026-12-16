@@ -1,7 +1,7 @@
 import {
   DEFAULT_FIREBASE_PROJECT_ID, DEFAULT_FIRESTORE_DATABASE_ID, FirestoreRestAdapter,
   lookupFirebaseAuthAccountViaIdentityToolkit,
-  parseServiceAccountFromEnv, resolveTargetFirestoreDatabaseId, resolveTargetFirestoreProjectId,
+  inspectServiceAccountForCustomToken, resolveTargetFirestoreDatabaseId, resolveTargetFirestoreProjectId,
   verifyFirebaseIdToken, type FirebaseAuthAccountLookupResult, type FirestoreStoreAdapter,
   type RewardsEnv, type VerifiedFirebaseToken,
 } from './firestoreRestAdmin';
@@ -90,7 +90,16 @@ export async function saveStudentPlan(
     const changed = previousPlan !== g.plan ||
       (g.plan !== 'free' && (parsePlanExpiryMs(student.planExpiresAt ?? student.premiumExpiresAt) !== g.expiresAtMs ||
         student.billingCycle !== g.billingCycle));
-    if (changed) {
+    // Explicitly saving Free must also clear an already expired paid plan.
+    // Do not send a duplicate downgrade email when the effective tier was Free.
+    const expiredPaidFields = g.plan === 'free' && (
+      student.isPremium === true || student.isPro === true ||
+      student.isPlus === true || student.isMax === true ||
+      Boolean(student.planId || student.proPlanId || student.plusPlanId || student.maxPlanId ||
+        student.planExpiresAt || student.premiumExpiresAt || student.proUntil ||
+        student.plusUntil || student.maxUntil || student.billingCycle)
+    );
+    if (changed || expiredPaidFields) {
       tx.setDoc(`users/${uid}`, { ...patch, updatedAt: new Date(now) }, true);
       tx.setDoc(`publicProfiles/${uid}`, { ...patch, uid, updatedAt: new Date(now) }, true);
     }
@@ -142,8 +151,18 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
   try {
     const verified = deps.verifiedSession ? await deps.verifiedSession(token) : await verifySessionStrict(env.DB!, token, request, env.OTP_HMAC_SECRET);
     if (!verified) return denied(403,'Verify your admin sign-in before changing a plan. Sign out, sign back in, and complete any security prompt. The student’s plan was not changed.');
-    const account = parseServiceAccountFromEnv(env);
-    if (!account && !deps.firestore) return denied(503,'Subscription storage is not configured.');
+    const inspection = inspectServiceAccountForCustomToken(env);
+    const account = inspection.ok ? inspection.sa : null;
+    if (!inspection.ok && !deps.firestore) {
+      // Never expose credential contents or raw provider errors.
+      const messages = {
+        MISSING_SERVICE_ACCOUNT: 'Subscription storage is missing Firebase server credentials in the production Cloudflare environment.',
+        INVALID_SERVICE_ACCOUNT_JSON: 'Subscription storage has an invalid Firebase service account JSON secret.',
+        INVALID_PRIVATE_KEY_PEM: 'Subscription storage has an invalid Firebase private key format.',
+        CUSTOM_TOKEN_PROJECT_MISMATCH: 'Subscription storage credentials belong to a different Firebase project.',
+      } as const;
+      return denied(503, messages[inspection.code]);
+    }
     const store = deps.firestore || new FirestoreRestAdapter(account!,
       resolveTargetFirestoreProjectId(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || account!.project_id),
       resolveTargetFirestoreDatabaseId(env.FIREBASE_DATABASE_ID || env.VITE_FIREBASE_DATABASE_ID ||

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { handleAdminStudentPlan, parseStudentPlanGrant } from '../functions/_utils/adminStudentPlanGrant.ts';
 import { sendVerifiedProductEmail } from '../functions/_utils/verifiedProductEmail.ts';
-import { getSubscriptionPlan } from '../src/lib/planTier.ts';
+import { getSubscriptionPlan, parsePlanExpiryMs } from '../src/lib/planTier.ts';
 const now = Date.parse('2026-12-09T12:00:00Z');
 const uid = 'student_fixture';
 const origin = 'https://boardly.cfd';
@@ -132,4 +132,46 @@ test('verification errors identify the admin session and do not change the stude
   assert.match((await res.json()).error, /Verify your admin sign-in/);
   assert.equal(f.data.get('users/' + uid).plan, 'free');
   assert.equal(f.sends, 0);
+});
+
+test('saving Free clears stale fields on an expired paid subscription without duplicate email', async () => {
+  const f = fixture();
+  const expired = { plan:'max', planTier:'max', isMax:true, isPremium:true,
+    maxPlanId:'max_monthly', planId:'max_monthly', maxUntil:new Date(now-1000),
+    planExpiresAt:new Date(now-1000), premiumExpiresAt:new Date(now-1000),
+    billingCycle:'monthly', role:'student' };
+  f.data.set('users/'+uid, expired);
+  f.data.set('publicProfiles/'+uid, expired);
+  const change = {...grant, plan:'free', expectedPlan:'free', billingCycle:null, expiresAtMs:null};
+  const response = await handleAdminStudentPlan(req(change),env,f.deps);
+  assert.equal(response.status,200);
+  for (const path of ['users/'+uid,'publicProfiles/'+uid]) {
+    const profile=f.data.get(path);
+    assert.equal(profile.plan,'free');
+    assert.equal(profile.isMax,false);
+    assert.equal(profile.planId,null);
+    assert.equal(profile.planExpiresAt,null);
+  }
+  assert.equal(f.sends,0);
+});
+
+test('missing or malformed storage credentials produce distinct safe errors', async () => {
+  const f=fixture();
+  const {firestore, ...deps}=f.deps;
+  for (const [credentials, pattern] of [
+    [{}, /missing Firebase server credentials/],
+    [{FIREBASE_SERVICE_ACCOUNT:'not-json-secret-fixture'}, /invalid Firebase service account JSON/],
+    [{FIREBASE_SERVICE_ACCOUNT:JSON.stringify({client_email:'fake@example.test',private_key:'invalid-secret-fixture'})}, /invalid Firebase private key format/],
+  ]) {
+    const response=await handleAdminStudentPlan(req(),{...env,...credentials},deps);
+    assert.equal(response.status,503);
+    const body=await response.json();
+    assert.match(body.error,pattern);
+    assert.doesNotMatch(body.error,/secret-fixture/);
+  }
+});
+
+test('serialized Firestore timestamps preserve millisecond expiry precision', () => {
+  assert.equal(parsePlanExpiryMs({seconds:1760000000,nanoseconds:123000000}),1760000000123);
+  assert.equal(parsePlanExpiryMs({_seconds:1760000000,_nanoseconds:987000000}),1760000000987);
 });

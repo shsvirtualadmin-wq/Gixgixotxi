@@ -386,10 +386,10 @@ export function parsePlanExpiryMs(raw: unknown): number | null {
       return Number.isFinite(ms) ? ms : null;
     }
     if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
-      return Math.round(obj.seconds * 1000);
+      return Math.round(obj.seconds * 1000 + (typeof obj.nanoseconds === 'number' && Number.isFinite(obj.nanoseconds) ? obj.nanoseconds / 1e6 : 0));
     }
     if (typeof obj._seconds === 'number' && Number.isFinite(obj._seconds)) {
-      return Math.round(obj._seconds * 1000);
+      return Math.round(obj._seconds * 1000 + (typeof obj._nanoseconds === 'number' && Number.isFinite(obj._nanoseconds) ? obj._nanoseconds / 1e6 : 0));
     }
     if (typeof obj.timestampValue === 'string') {
       const parsed = new Date(obj.timestampValue).getTime();
