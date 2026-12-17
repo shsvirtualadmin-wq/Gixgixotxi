@@ -1,3 +1,4 @@
+import { recordProductEmailOwnership } from '../../_utils/productEmailOwnership';
 import { authorizeUserDirectory } from '../../_utils/adminAccessStore';
 import { readBoardlyPlanTrial, transferBoardlyPlanTrial } from '../../_utils/planTrialStore';
 import { resolveRegisteredTrialEligibility } from '../../_utils/planTrialEligibility';
@@ -5016,6 +5017,9 @@ export async function handleAuthApiRequest(
       .bind(codeRow.user_id, codeRow.email_hash, 1, verifiedAuthTime, nowMs, nowMs)
       .run();
 
+    await recordProductEmailOwnership(db, codeRow.user_id, codeRow.email_hash, nowMs).catch(() => {
+      console.warn('[auth] Could not record verified product email ownership');
+    });
     await syncEmailVerifiedToFirebaseAndFirestore({
       uid: codeRow.user_id,
       env,
@@ -6804,6 +6808,10 @@ export async function handleAuthApiRequest(
       .bind(uid, emailHash, 1, verifiedAuthTime, nowMs, nowMs)
       .run();
 
+    // Record the address hash from the validated OTP challenge, not a mutable profile.
+    await recordProductEmailOwnership(db, uid, activeCode.email_hash, nowMs).catch(() => {
+      console.warn('[auth] Could not record verified product email ownership');
+    });
     if (activeCode.purpose === 'signup' || !verifiedToken.emailVerified) {
       await syncEmailVerifiedToFirebaseAndFirestore({
         uid,
