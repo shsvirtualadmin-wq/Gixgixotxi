@@ -157,4 +157,10 @@ assert.match(examinerResultsUxSource, /resultSort/, 'Examiner results must suppo
 assert.match(examinerResultsUxSource, /resultDateRange/, 'Examiner results must support date-range filtering');
 assert.match(examinerResultsUxSource, /SUBMISSION TREND/, 'Examiner analytics must display a date-wise submission trend');
 assert.match(examinerResultsUxSource, /getAttemptDateMs/, 'Examiner analytics must normalize supported timestamp formats');
+// 9. Examiner analytics normalize local calendar dates and filter the same rows shown in the report.
+const examinerAnalyticsUxSource = readSource('src/pages/dashboard/AmbassadorDashboardPage.tsx');
+assert.match(examinerAnalyticsUxSource, /function getLocalDateKey/, 'Daily trend buckets must use local calendar dates');
+assert.match(examinerAnalyticsUxSource, /filteredTestResults\.map/, 'Student list must render the filtered result set');
+assert.match(examinerAnalyticsUxSource, /filteredTestResults\.map\(\(row, index\)/, 'Student CSV must export the filtered result set');
+assert.match(examinerAnalyticsUxSource, /No matching submissions/, 'Empty search and date filters must show a useful empty state');
 console.log('captainQuizCardLayout tests passed!');
