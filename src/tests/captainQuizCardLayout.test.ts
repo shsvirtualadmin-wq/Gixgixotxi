@@ -143,4 +143,11 @@ assert.match(examinerDashboardSource, /resultsRequestIdRef/, 'Examiner results m
 assert.match(examinerDashboardSource, /Could not load student results/, 'Examiner results must distinguish request failures from a genuinely empty test');
 assert.match(examinerDashboardSource, /Refresh results/, 'Examiners must have a manual results refresh action');
 
+// 7. Examiner analytics use graded responses only and provide separate CSV exports.
+const examinerAnalyticsSource = readSource('src/pages/dashboard/AmbassadorDashboardPage.tsx');
+assert.match(examinerAnalyticsSource, /buildExaminerQuestionMetrics/, 'Examiner analytics must aggregate graded question responses');
+assert.match(examinerAnalyticsSource, /MOST DIFFICULT QUESTIONS/, 'Examiner analytics must show the lowest-accuracy questions');
+assert.match(examinerAnalyticsSource, /exportStudentResults/, 'Examiner analytics must export student results');
+assert.match(examinerAnalyticsSource, /exportQuestionAnalysis/, 'Examiner analytics must export question-level analysis');
+assert.match(examinerAnalyticsSource, /Question-level data/, 'Examiner analytics must disclose how many submissions include graded question detail');
 console.log('captainQuizCardLayout tests passed!');
