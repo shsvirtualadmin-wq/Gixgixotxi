@@ -852,10 +852,14 @@ html:not([data-bm-enabled]) .bm-answer[aria-hidden="true"] {
   color: var(--accent-text);
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* The public portal mounts already open, so transitions have no starting
+     frame. Animate the slot once on entry, independent of the sitewide flag. */
+  .boardly-nav-shell[data-boardly-mobile-menu="open"] .boardly-mobile-menu-panel-slot {
+    transform-origin: top center;
+    animation: boardly-public-menu-open 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
   :where(html[data-bm-enabled]) {
-    .boardly-mobile-menu-panel-slot > div {
-      animation: bm-menu var(--boardly-motion-panel) var(--bm);
-    }
     .bm-question button {
       scale: 1 !important;
     }
@@ -864,14 +868,14 @@ html:not([data-bm-enabled]) .bm-answer[aria-hidden="true"] {
     }
   }
 }
-@keyframes bm-menu {
+@keyframes boardly-public-menu-open {
   from {
     opacity: 0;
-    translate: 0 -24px;
+    transform: translateY(-28px) scale(0.97);
   }
   to {
     opacity: 1;
-    translate: 0 0;
+    transform: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
