@@ -846,45 +846,41 @@ export async function getTestLeaderboard(testId: string): Promise<AmbassadorTest
 export async function getGrandLineLeaderboard(maxCount = 50): Promise<GrandLineLeaderboardEntry[]> {
   const cacheKey = `gl_lb:${maxCount}`;
   return cachedFetch(cacheKey, async () => {
-    try {
-      const data = await api.get<{ leaderboard?: any[]; results?: any[] }>(
-        `/api/leaderboard/grand-line?limit=${maxCount}`,
-        { silentErrorToast: true, skipAuth: true, timeoutMs: 20000 }
+    const data = await api.get<{ leaderboard?: any[]; results?: any[] }>(
+      `/api/leaderboard/grand-line?limit=${maxCount}`,
+      { silentErrorToast: true, skipAuth: true, timeoutMs: 20000 }
+    );
+    const list = data.leaderboard || data.results || [];
+    return list.map((d: any, idx: number) => {
+      const uid = String(d.uid || d.userUid || '');
+      const displayName = String(
+        d.displayName || d.userName || d.studentName || d.name || 'Student'
+      ).trim() || 'Student';
+      const totalScore = Number(d.totalScore ?? d.score ?? 0);
+      const totalQuestions = Number(d.totalQuestions ?? 0);
+      const computedPct = computeScorePercentage(
+        totalScore,
+        totalQuestions,
+        Number(d.percentage ?? d.bestPercentage ?? 0)
       );
-      const list = data.leaderboard || data.results || [];
-      return list.map((d: any, idx: number) => {
-        const uid = String(d.uid || d.userUid || '');
-        const displayName = String(
-          d.displayName || d.userName || d.studentName || d.name || 'Student'
-        ).trim() || 'Student';
-        const totalScore = Number(d.totalScore ?? d.score ?? 0);
-        const totalQuestions = Number(d.totalQuestions ?? 0);
-        const computedPct = computeScorePercentage(
-          totalScore,
-          totalQuestions,
-          Number(d.percentage ?? d.bestPercentage ?? 0)
-        );
-        return {
-          uid,
-          userUid: uid,
-          displayName,
-          userName: displayName,
-          studentName: displayName,
-          name: displayName,
-          userAvatar: d.userAvatar ?? d.user_avatar ?? null,
-          testsCompleted: Number(d.testsCompleted || 1),
-          totalScore,
-          totalQuestions,
-          bestPercentage: computedPct,
-          timeTakenSeconds: Number(d.timeTakenSeconds ?? d.time_taken_seconds ?? 0),
-          rank: d.rank !== undefined ? Number(d.rank) : idx + 1,
-          lastTestTitle: formatMockCircuitTitle(String(d.lastTestTitle || d.testTitle || `${GRAND_LINE_NAME} Test`), d.testId),
-          updatedAt: toTimestampCompat(d.updatedAt || d.createdAt),
-        };
-      });
-    } catch {
-      return [];
-    }
+      return {
+        uid,
+        userUid: uid,
+        displayName,
+        userName: displayName,
+        studentName: displayName,
+        name: displayName,
+        userAvatar: d.userAvatar ?? d.user_avatar ?? null,
+        testsCompleted: Number(d.testsCompleted || 1),
+        totalScore,
+        totalQuestions,
+        bestPercentage: computedPct,
+        timeTakenSeconds: Number(d.timeTakenSeconds ?? d.time_taken_seconds ?? 0),
+        rank: d.rank !== undefined ? Number(d.rank) : idx + 1,
+        lastTestTitle: formatMockCircuitTitle(String(d.lastTestTitle || d.testTitle || `${GRAND_LINE_NAME} Test`), d.testId),
+        updatedAt: toTimestampCompat(d.updatedAt || d.createdAt),
+      };
+    });
   });
 }
 
