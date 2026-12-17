@@ -1514,6 +1514,43 @@ export function AmbassadorDashboardPage() {
                   </div>
                 )}
               </div>
+
+              {!loadingResults && !resultsError && testResults.length > 0 && (
+                <div className="ncd-card space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>TEST PERFORMANCE ANALYTICS</h3>
+                      <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>Calculated from submissions returned by the results service.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={exportStudentResults} className="ncd-btn ncd-glass min-h-[40px] px-3 py-2 text-xs"><Download size={13} /><span>Student CSV</span></button>
+                      <button type="button" onClick={exportQuestionAnalysis} disabled={resultQuestionMetrics.length === 0} className="ncd-btn ncd-glass min-h-[40px] px-3 py-2 text-xs disabled:opacity-50"><Download size={13} /><span>Question CSV</span></button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{testResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Completion coverage</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{testResults.length}</p></div>
+                  </div>
+                  <div className="space-y-3">
+                    <div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>MOST DIFFICULT QUESTIONS</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Ranked by lowest observed accuracy across graded responses.</p></div>
+                    {hardestQuestions.length === 0 ? (
+                      <div className="ncd-empty-box"><BarChart3 size={24} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} /><p className="text-xs font-semibold" style={{ color: 'var(--cw-text)' }}>Question-level analysis is not available yet</p><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>The results API must return graded question details. Student score summaries and CSV export remain available.</p></div>
+                    ) : (
+                      <div className="space-y-3">
+                        {hardestQuestions.map((question) => (
+                          <div key={question.key} className="space-y-1.5">
+                            <div className="flex items-start justify-between gap-3"><p className="text-xs font-medium min-w-0 flex-1" style={{ color: 'var(--cw-text)' }}>Q{question.position}. {question.question}</p><span className="text-xs font-bold tabular-nums shrink-0" style={{ color: 'var(--cw-red-text)' }}>{question.accuracy}%</span></div>
+                            <div className="h-2 rounded-full overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)]"><div className="h-full rounded-full bg-[var(--cw-red-text)] transition-[width] duration-300" style={{ width: `${question.accuracy}%` }} /></div>
+                            <p className="text-[10px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{question.correct} correct of {question.attempts} graded responses</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
