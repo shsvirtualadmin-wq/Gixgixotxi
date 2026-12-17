@@ -164,3 +164,119 @@
 .bah-standalone .bah-fullscreen video {
   max-height: 100%;
 }
+
+
+/* Compact, well-distributed navigation for the shared app-header drawer. */
+.bah-menu .bah-menu-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+.bah-menu .bah-menu-group {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--bah-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bah-bg) 55%, transparent);
+}
+.bah-menu .bah-menu-group h3 {
+  margin: 0 0 6px;
+  padding: 2px 4px 5px;
+  color: var(--bah-muted, var(--bah-ink));
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.bah-menu .bah-menu-group-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.bah-menu .bah-menu-group-links a {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: transparent;
+  color: var(--bah-ink);
+}
+.bah-menu .bah-menu-group-links a[aria-current="page"] {
+  color: var(--bah-red);
+  background: transparent;
+  font-weight: 750;
+  box-shadow: none;
+}
+.bah-menu .bah-menu-group-links a:hover {
+  background: color-mix(in srgb, var(--bah-ink) 5%, transparent);
+  color: var(--bah-ink);
+}
+.bah-menu .bah-menu-more {
+  grid-column: 1 / -1;
+  padding: 5px 10px;
+}
+.bah-menu .bah-menu-more-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--bah-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+.bah-menu .bah-menu-account {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bah-line);
+}
+.bah-menu .bah-menu-account a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--bah-line);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--bah-ink);
+}
+.bah-menu .bah-menu-account a:last-child {
+  border-color: var(--bah-red);
+  background: var(--bah-red);
+  color: white;
+}
+.bah-menu .bah-menu-account a[aria-current="page"] {
+  background: transparent;
+  color: var(--bah-red);
+}
+@media (max-width: 360px) {
+  .bah-menu .bah-menu-groups {
+    gap: 7px;
+  }
+  .bah-menu .bah-menu-group {
+    padding: 8px;
+  }
+  .bah-menu .bah-menu-group-links a {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
