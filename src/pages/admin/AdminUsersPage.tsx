@@ -1001,6 +1001,7 @@ export function AdminUsersPage() {
   const [twoFactorFilter, setTwoFactorFilter] = useState<TwoFactorFilterValue>('all');
   const [selectedUids, setSelectedUids] = useState<Set<string>>(() => new Set());
   const [bulkApplying, setBulkApplying] = useState(false);
+  const bulkInFlight = useRef(false);
 
   // Actions menu (⋯)
   const [menuState, setMenuState] = useState<ActionMenuState | null>(null);
@@ -1370,17 +1371,27 @@ export function AdminUsersPage() {
     [sortBy]
   );
 
+  const [searchFailed, setSearchFailed] = useState(false);
+  const searchVersion = useRef(0);
+  useEffect(() => {
+    setSearchingServer(false);
+    setSearchFailed(false);
+    return () => { searchVersion.current++; };
+  }, [search, sortBy, user?.uid]);
+
   const handleServerSearch = async () => {
     const q = search.trim();
     if (q.length < 2 || searchingServer) return;
+    const version = ++searchVersion.current;
     setSearchingServer(true);
-    setError(null);
+    setSearchFailed(false);
     try {
       const res = await fetchUsersPaginated({
         limitCount: PAGE_SIZE,
         sortBy,
         searchQuery: q,
       });
+      if (version !== searchVersion.current || !isMountedRef.current) return;
       setAllUsers((prev) => {
         const byUid = new Map<string, UserProfile>();
         for (const u of prev) byUid.set(u.uid, u);
@@ -1393,9 +1404,11 @@ export function AdminUsersPage() {
       setDebouncedSearch(q);
       setCurrentPage(1);
     } catch (err: unknown) {
+      if (version !== searchVersion.current || !isMountedRef.current) return;
+      setSearchFailed(true);
       console.error('[AdminUsersPage] Directory search failed:', err);
     } finally {
-      setSearchingServer(false);
+      if (version === searchVersion.current && isMountedRef.current) setSearchingServer(false);
     }
   };
 
@@ -1615,13 +1628,16 @@ export function AdminUsersPage() {
       // 5. Search Filter
       if (debouncedSearch.trim()) {
         const st = debouncedSearch.toLowerCase().trim();
+        if (st === '#' || st === '@') return false;
         const stNoHash = st.replace(/^#/, '');
         const name = getUserDisplayName(u).toLowerCase();
         const username = String(u.username || '').toLowerCase();
         const email = (u.email || '').toLowerCase();
         const uid = (u.uid || '').toLowerCase();
         const shortId = formatStudentId(u).toLowerCase();
-        const uni = (u.targetUniversity || '').toLowerCase();
+        const uni = String(u.targetUniversity || '').toLowerCase();
+        if (st.startsWith('#')) return shortId.replace(/^#/, '').startsWith(stNoHash);
+        if (st.startsWith('@')) return username.replace(/^@/, '').startsWith(st.slice(1));
         if (
           !name.includes(st) &&
           !username.includes(st.replace(/^@/, '')) &&
@@ -1714,6 +1730,12 @@ export function AdminUsersPage() {
     ]
   );
 
+  // Page changes preserve selection. Changing the result set starts a new selection.
+  useEffect(() => {
+    setSelectedUids(previous => previous.size ? new Set<string>() : previous);
+  }, [user?.uid, search, debouncedSearch, roleFilter, planFilter, statusFilter, accountTypeFilter, twoFactorFilter, sortBy]);
+
+  const searchPending = search.trim() !== debouncedSearch.trim();
   const selectablePageUids = useMemo(
     () =>
       paginatedUsers
@@ -1750,13 +1772,21 @@ export function AdminUsersPage() {
   }, []);
 
   const handleBulkPlanAction = async (targetPlan: 'free' | 'pro' | 'plus' | 'max') => {
-    if (!user?.email || selectedUids.size === 0) return;
+    if (!user?.email || !isSuperAdmin || bulkInFlight.current || searchPending || loading || !selectedUids.size) return;
+    const targets = filteredUsers
+      .filter(u => selectedUids.has(u.uid) && !u.isGuest && u.accountType !== 'guest' && !u.uid.startsWith('guest_'))
+      .map(u => ({ uid: u.uid, email: u.email, profile: u }));
+    if (targets.length !== selectedUids.size || new Set(targets.map(t => t.uid)).size !== targets.length) {
+      setSelectedUids(new Set());
+      setBackfillMessage('The user list changed. Select the accounts again.');
+      return;
+    }
+    const change = targetPlan === 'free' ? 'Switch to Free' : 'Grant ' + getPlanDisplayName(targetPlan) + ' for 30 days';
+    if (!window.confirm(change + ' for ' + targets.length + ' selected account(s) across all pages?')) return;
+    bulkInFlight.current = true;
     setBulkApplying(true);
     setBackfillMessage(null);
     try {
-      const targets = allUsers
-        .filter((u) => selectedUids.has(u.uid))
-        .map((u) => ({ uid: u.uid, email: u.email, profile: u }));
       const res = await bulkUpdateUsersPlan(user.email, targets, targetPlan, 30);
       setBackfillMessage(
         `Bulk plan update complete: ${res.updated} user(s) set to ${getPlanDisplayName(targetPlan)}${
@@ -1770,6 +1800,7 @@ export function AdminUsersPage() {
         'Bulk plan update failed: ' + (err instanceof Error ? err.message : String(err))
       );
     } finally {
+      bulkInFlight.current = false;
       setBulkApplying(false);
     }
   };
@@ -1783,16 +1814,20 @@ export function AdminUsersPage() {
       'Joined (PKT)',
       'Role',
       'Plan',
-      'Plan Expiry',
+      'Plan Expiry (PKT)',
       'Status',
     ];
-    const escapeCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const escapeCell = (val: unknown) => {
+      const raw = String(val ?? '');
+      const safe = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
     const rows = filteredUsers.map((u) => {
       const isGuestUser = Boolean(
         u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
       );
       const tier = isGuestUser ? 'guest' : getSubscriptionPlan(u);
-      const expMs = parsePlanExpiryMs(
+      const expMs = tier === 'free' || tier === 'guest' ? null : parsePlanExpiryMs(
         tier === 'max'
           ? (u as any).maxUntil ?? u.planExpiresAt ?? u.premiumExpiresAt
           : tier === 'plus'
@@ -1807,8 +1842,9 @@ export function AdminUsersPage() {
         isSuperAdmin ? u.email || '' : maskEmail(u.email),
         formatPktJoinedDate(joinedMs) || 'Unknown',
         u.role || 'student',
-        tier,
-        expMs ? new Date(expMs).toISOString().slice(0, 10) : '',
+        tier === 'guest' ? 'Guest' : getPlanDisplayName(tier),
+        expMs && Number.isFinite(new Date(expMs).getTime())
+          ? new Date(expMs + 5 * 3600000).toISOString().slice(0, 10) : '',
         u.suspended || u.isSuspended ? 'suspended' : 'active',
       ]
         .map(escapeCell)
@@ -2024,12 +2060,12 @@ export function AdminUsersPage() {
               type="button"
               data-pressable
               onClick={handleExportCsv}
-              disabled={filteredUsers.length === 0}
+              disabled={searchPending || loading || filteredUsers.length === 0}
               className="sa-bt sa-bg"
-              title="Export filtered users including joined date, plan & expiry to CSV"
+              title={hasMore ? 'Only loaded matches will be exported.' : 'Export matching users'}
             >
               <Download size={14} />
-              <span>Export CSV</span>
+              <span>Export {filteredUsers.length.toLocaleString()} {hasMore ? 'loaded ' : ''}rows (CSV)</span>
             </button>
 
             <button
@@ -2047,6 +2083,7 @@ export function AdminUsersPage() {
         }
       />
 
+      {searchFailed && <p role="alert">Directory search failed. Showing loaded accounts only. Retry Search all.</p>}
       <AdminDiagnosticBanner
         error={error}
         collectionName="users"
@@ -2429,7 +2466,7 @@ export function AdminUsersPage() {
                 <button
                   type="button"
                   data-pressable
-                  disabled={bulkApplying}
+                  disabled={bulkApplying || searchPending || loading}
                   onClick={() => void handleBulkPlanAction('pro')}
                   className="ag-ios-btn ag-ios-btn--primary !min-h-[40px] !py-1.5 !px-3.5 !rounded-full !text-xs"
                 >
@@ -2438,7 +2475,7 @@ export function AdminUsersPage() {
                 <button
                   type="button"
                   data-pressable
-                  disabled={bulkApplying}
+                  disabled={bulkApplying || searchPending || loading}
                   onClick={() => void handleBulkPlanAction('plus')}
                   className={
                     glassEnabled
@@ -2452,7 +2489,7 @@ export function AdminUsersPage() {
                 <button
                   type="button"
                   data-pressable
-                  disabled={bulkApplying}
+                  disabled={bulkApplying || searchPending || loading}
                   onClick={() => void handleBulkPlanAction('max')}
                   className={
                     glassEnabled
@@ -2466,7 +2503,7 @@ export function AdminUsersPage() {
                 <button
                   type="button"
                   data-pressable
-                  disabled={bulkApplying}
+                  disabled={bulkApplying || searchPending || loading}
                   onClick={() => void handleBulkPlanAction('free')}
                   className={
                     glassEnabled

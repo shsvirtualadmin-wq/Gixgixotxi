@@ -11,26 +11,20 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
-  Megaphone,
   Gift,
-  ShieldCheck,
   BellRing,
   Sparkles,
-  Radio,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { UserBadges } from '@/components/ui/UserBadges';
 import { Avatar } from '@/components/ui/UserMedia';
 import { AdminDiagnosticBanner, type AdminDiagnosticError } from '@/components/admin/AdminDiagnosticBanner';
-import { KobanIcon } from '@/components/koban/KobanIcon';
 import {
   getCachedOverviewUsersAndPlansSnapshot,
   getCachedOverviewAttemptsCard,
   getCachedOverviewApplications,
   getCachedOverviewPaymentsCard,
   getCachedOverviewReviewsCard,
-  getUserDisplayName,
   seedBalancedMCQPool,
   fetchAuditLogs,
   fetchOverviewUsersAndPlansSnapshot,
@@ -179,7 +173,13 @@ function isTransientCardError(parsed: { status: string | number; message: string
 }
 
 export function AdminOverviewPage() {
-  const { user, isAdmin, isSuperAdmin, profileLoading } = useAuth();
+  const { user, isAdmin, isSuperAdmin, profileLoading, hasPermission } = useAuth();
+  const canPay = isSuperAdmin || hasPermission('users.plan');
+  const canReviewApplications = isSuperAdmin || hasPermission('users.role');
+  const canModerate = isSuperAdmin || hasPermission('content.delete');
+  const canQuestions = isSuperAdmin || hasPermission('mcq.manage');
+  const hasQueue = canPay || canReviewApplications || canModerate;
+  const radarOpen = useRef(false);
   const initialOverview = getCachedAdminOverview();
   const initialUsersAndPlans = getCachedOverviewUsersAndPlansSnapshot();
   const initialLiveBank = getCachedLiveQuestionBankStats();
@@ -673,7 +673,7 @@ export function AdminOverviewPage() {
 
   const loadData = useCallback(
     async (options?: { force?: boolean }) => {
-      if (!userUid || !isAdmin) return;
+      if (!userUid || (!isAdmin && !isSuperAdmin)) return;
       const force = Boolean(options?.force);
       overviewRequestRef.current?.abort();
       const request = new AbortController();
@@ -685,13 +685,17 @@ export function AdminOverviewPage() {
       clearGenericErrorToasts();
 
       await runAdminOverviewBatches(
-        () => [loadApplicationsCard(force), loadPaymentsCard(force), loadReviewsCard(force)],
+        () => [
+          ...(canReviewApplications ? [loadApplicationsCard(force)] : []),
+          ...(canPay ? [loadPaymentsCard(force)] : []),
+          ...(canModerate ? [loadReviewsCard(force)] : []),
+        ],
         () => {
           const tasks: Promise<unknown>[] = [
             loadUsersAndPlansCard(force),
-            loadQuestionBankCard(force),
+            ...(canQuestions ? [loadQuestionBankCard(force)] : []),
             loadAttemptsCard(force),
-            loadWingmatesRadar(),
+            ...(radarOpen.current ? [loadWingmatesRadar()] : []),
           ];
           if (isSuperAdmin) {
             setRewardsModeLoading((prev) => prev || force);
@@ -744,6 +748,7 @@ export function AdminOverviewPage() {
     },
     [
       userUid,
+      canReviewApplications, canPay, canModerate, canQuestions,
       isAdmin,
       isSuperAdmin,
       loadUsersAndPlansCard,
@@ -761,11 +766,11 @@ export function AdminOverviewPage() {
 
   // Wait for auth AND admin-role check to finish before starting fetches
   useEffect(() => {
-    if (!profileLoading && userUid && isAdmin) {
+    if (!profileLoading && userUid && (isAdmin || isSuperAdmin)) {
       void loadData();
     }
     return () => overviewRequestRef.current?.abort();
-  }, [profileLoading, userUid, isAdmin, loadData]);
+  }, [profileLoading, userUid, isAdmin, isSuperAdmin, loadData]);
 
   const handleConfirmSeed = async () => {
     setIsConfirmSeedOpen(false);
@@ -834,6 +839,10 @@ export function AdminOverviewPage() {
         }
         const storedMode = verifiedState.mode;
         setRewardsMode(storedMode);
+        if (storedMode !== targetMode) {
+          setRewardsModeError('The saved mode differs from your selection. Refresh and check before retrying.');
+          return;
+        }
         const label =
           storedMode === 'everyone'
             ? 'Everyone (Live)'
@@ -907,20 +916,20 @@ export function AdminOverviewPage() {
     { count: paymentsCard.data?.pendingPayments, loading: paymentsCard.loading, error: paymentsCard.error },
     { count: applicationsCard.data?.totalPending, loading: applicationsCard.loading, error: applicationsCard.error },
     { count: reviewsCard.data?.pendingReviews, loading: reviewsCard.loading, error: reviewsCard.error },
-  ], profileLoading);
+  ].filter((_, index) => [canPay, canReviewApplications, canModerate][index]), profileLoading);
   const queueTotalLabel = {
-    complete: 'items across payments, applications & reviews',
-    loading: 'Loading payment, application, and review counts',
+    complete: 'pending items in your queues',
+    loading: 'Loading your queues…',
     partial: 'Total unavailable. Some queue counts could not be loaded.',
-    unavailable: 'Queue counts unavailable. Retry the cards below.',
+    unavailable: 'Queue counts unavailable. Use Refresh to try again.',
   }[queueTotal.status];
 
   return (
     <section data-admin-page="overview" className="sa-pg w-full max-w-full">
       {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
       <AdminPageHeader
-        title="Operations overview"
-        subtitle="Review pending work and monitor Boardly from one place."
+        title="Overview"
+        subtitle=""
         actions={
           <AdminButton
             variant="secondary"
@@ -940,25 +949,15 @@ export function AdminOverviewPage() {
         retrying={isRefreshing}
       />
 
-      <div className="bw-priority" data-queue-state={queueTotal.status}>
-        <div className="bw-priority-main">
-          <span className="bw-eyebrow"><BellRing size={15} aria-hidden="true" /> Review queue</span>
-          <b className="bw-queue-number" data-testid="admin-overview-total-attention">
-            {queueTotal.value?.toLocaleString() ?? '—'}
-          </b>
-          <span className="bw-queue-note" role="status">{queueTotalLabel}</span>
-        </div>
-        <div className="bw-priority-links">
-          <a href="#bw-admin-queues">See work queues <ArrowRight size={16} aria-hidden="true" /></a>
-          {isSuperAdmin && <Link to="/admin/health">System health <ArrowRight size={16} aria-hidden="true" /></Link>}
-        </div>
-      </div>
-
-      {/* ─── 5 QUICK QUEUE & METRIC TILES (.sa-qg) ──────────────────────────── */}
-      <section className="bw-board-section" id="bw-admin-queues" tabIndex={-1} aria-labelledby="bw-queue-heading">
-        <div className="bw-section-head"><h2 id="bw-queue-heading">Work queues &amp; key totals</h2><span>Choose a card to open its tool</span></div>
-        <div className="sa-qg">
-        <Link to="/admin/payments" className="sa-q">
+      {hasQueue && (
+        <section className="bw-inbox" id="bw-admin-queues" aria-labelledby="bw-queue-heading" data-queue-state={queueTotal.status}>
+          <div className="bw-inbox-title">
+            <BellRing size={18} aria-hidden="true"/>
+            <h2 id="bw-queue-heading">Pending review</h2>
+            <b data-testid="admin-overview-total-attention">{queueTotal.value?.toLocaleString() ?? '—'}</b>
+            <span className={queueTotal.status === 'complete' ? 'sr-only' : 'bw-feedback'} role="status">{queueTotalLabel}</span>
+          </div>
+        {canPay && (<Link to="/admin/payments" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <CreditCard size={18} />
           </span>
@@ -966,13 +965,13 @@ export function AdminOverviewPage() {
             {paymentsCard.loading && !paymentsCard.data
               ? '—'
               : paymentsCard.error
-                ? '!'
+                ? 'Error'
                 : paymentsCard.data?.pendingPayments?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Payments</span>
-        </Link>
-
-        <Link to="/admin/applications" className="sa-q">
+                  <ArrowRight size={16} aria-hidden="true" />
+        </Link>)}
+        {canReviewApplications && (<Link to="/admin/applications" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <Award size={18} />
           </span>
@@ -980,13 +979,13 @@ export function AdminOverviewPage() {
             {applicationsCard.loading && !applicationsCard.data
               ? '—'
               : applicationsCard.error
-                ? '!'
+                ? 'Error'
                 : applicationsCard.data?.totalPending?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Applications</span>
-        </Link>
-
-        <Link to="/admin/commons" className="sa-q">
+                  <ArrowRight size={16} aria-hidden="true" />
+        </Link>)}
+        {canModerate && (<Link to="/admin/commons" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <FileCheck2 size={18} />
           </span>
@@ -994,13 +993,17 @@ export function AdminOverviewPage() {
             {reviewsCard.loading && !reviewsCard.data
               ? '—'
               : reviewsCard.error
-                ? '!'
+                ? 'Error'
                 : reviewsCard.data?.pendingReviews?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Reviews &amp; flags</span>
-        </Link>
+                  <ArrowRight size={16} aria-hidden="true" />
+        </Link>)}
 
-        <Link to="/admin/questions" className="sa-q">
+        </section>
+      )}
+      {(canQuestions || isSuperAdmin) && <div className="bw-stats">
+        {canQuestions && (<Link to="/admin/questions" className="bw-stat">
           <span className="sa-ti sa-av">
             <Database size={18} />
           </span>
@@ -1008,13 +1011,12 @@ export function AdminOverviewPage() {
             {questionBankCard.loading && !questionBankCard.data
               ? '—'
               : questionBankCard.error
-                ? '!'
+                ? 'Error'
                 : (questionBankCard.data?.totalQuestions?.toLocaleString() ?? '—')}
           </b>
           <span className="sa-l">Questions</span>
-        </Link>
-
-        <Link to={isSuperAdmin ? '/admin/users' : '/admin/applications'} className="sa-q">
+        </Link>)}
+        {isSuperAdmin && (<Link to="/admin/users" className="bw-stat">
           <span className="sa-ti sa-av">
             <Users size={18} />
           </span>
@@ -1022,116 +1024,17 @@ export function AdminOverviewPage() {
             {usersAndPlansCard.loading && !usersAndPlansCard.data
               ? '—'
               : usersAndPlansCard.error
-                ? '!'
+                ? 'Error'
                 : (usersAndPlansCard.data?.users.totalUsers?.toLocaleString() ?? '—')}
           </b>
-          <span className="sa-l">Total accounts</span>
-        </Link>
-      </div>
+          <span className="sa-l">Accounts</span>
+        </Link>)}
 
-      </section>
-
-      {/* ─── TWO-COLUMN RECENT ACTIVITY + SHORTCUTS (.sa-two) ───────────────── */}
-      <div className="sa-two">
-        <div className="sa-cd">
-          <div className="flex items-center justify-between gap-2">
-            <h3>Recent activity</h3>
-            {isSuperAdmin && (
-              <Link
-                to="/admin/audit-logs"
-                className="text-[12px] font-semibold text-[var(--sa-a1)] hover:underline inline-flex items-center gap-1"
-              >
-                <span>View all logs</span>
-                <ArrowRight size={12} />
-              </Link>
-            )}
-          </div>
-
-          {(profileLoading || recentLogsCard.loading) && !recentLogsCard.data ? (
-            <div className="space-y-2.5" aria-label="Loading audit logs">
-              {[0, 1, 2, 3].map((idx) => (
-                <div key={idx} className="flex items-center gap-3">
-                  <Skeleton className="w-8 h-8 rounded-full shrink-0" />
-                  <div className="space-y-1.5 flex-1 min-w-0">
-                    <Skeleton className="h-3.5 w-40 max-w-full" />
-                    <Skeleton className="h-3 w-24 max-w-full" />
-                  </div>
-                  <Skeleton className="h-3 w-14" />
-                </div>
-              ))}
-            </div>
-          ) : recentLogsCard.error && !recentLogsCard.data ? (
-            <div className="ag-flat-card p-3 flex items-center justify-between gap-2 text-xs text-[var(--sa-bd)]">
-              <span>{recentLogsCard.error.message}</span>
-              <button
-                type="button"
-                onClick={() => void loadRecentLogs(true)}
-                className="font-semibold underline cursor-pointer shrink-0"
-              >
-                Retry
-              </button>
-            </div>
-          ) : !recentLogsCard.data || recentLogsCard.data.length === 0 ? (
-            <p className="text-[13px] text-[var(--sa-mu)] py-3 m-0">
-              No recent admin actions recorded yet.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {recentLogsCard.data.slice(0, 5).map((log, i) => {
-                const label = formatAuditActionLabel(log.action);
-                const actor = log.targetEmail || log.targetUid || log.adminEmail || 'Owner';
-                return (
-                  <div key={log.id || i} className="sa-ar">
-                    <span className="sa-av" aria-hidden="true">
-                      {(label[0] || 'A').toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">
-                      {label}
-                      <small className="truncate">{actor}</small>
-                    </span>
-                    <span className="sa-l">{formatLogTime(log)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="sa-cd">
-          <h3>Operator shortcuts</h3>
-          <Link to="/admin/ads" className="sa-bt sa-so !justify-start">
-            <Radio size={15} />
-            <span>Open ads controls</span>
-          </Link>
-          {isSuperAdmin && (
-            <Link to="/admin/plans" className="sa-bt sa-so !justify-start">
-              <Sparkles size={15} />
-              <span>Open plans &amp; pricing</span>
-            </Link>
-          )}
-          <Link to="/admin/payments" className="sa-bt sa-ac !justify-start">
-            <CreditCard size={15} />
-            <span>Open payment queue</span>
-          </Link>
-          <Link to="/admin/commons" className="sa-bt sa-so !justify-start">
-            <FileCheck2 size={15} />
-            <span>Open moderation queue</span>
-          </Link>
-          {isSuperAdmin && (
-            <>
-              <Link to="/admin/announcements" className="sa-bt sa-so !justify-start">
-                <Megaphone size={15} />
-                <span>Open announcements</span>
-              </Link>
-              <Link to="/admin/health" className="sa-bt sa-so !justify-start">
-                <Activity size={15} />
-                <span>Open system health</span>
-              </Link>
-            </>
-          )}
-        </div>
-      </div>
-
+      </div>}
+      {!hasQueue && !canQuestions && !isSuperAdmin && <p className="sa-cd">Use the menu to find your tools or request access.</p>}
+      <details className="bw-report" >
+        <summary className="bw-summary">Accounts &amp; plans</summary>
+        <div className="grid gap-3 min-w-0 mt-2">
       {/* ─── PLATFORM METRICS & ACCOUNT BREAKDOWN ───────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <GlassCard padding="md" className="flex flex-col justify-between gap-2">
@@ -1193,7 +1096,7 @@ export function AdminOverviewPage() {
           </span>
         </GlassCard>
 
-        <GlassCard padding="md" className="flex flex-col justify-between gap-2">
+{canQuestions && (        <GlassCard padding="md" className="flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[13px] text-[var(--sa-mu)] font-medium">University banks</span>
             <Database size={15} className="text-[var(--sa-mu)]" />
@@ -1210,7 +1113,7 @@ export function AdminOverviewPage() {
               ? `${questionBankCard.data.liveUniversities} of ${questionBankCard.data.totalUniversities} universities live`
               : 'Live D1 question banks'}
           </span>
-        </GlassCard>
+        </GlassCard>)}
       </div>
 
       {/* ─── SUBSCRIPTION ANALYTICS (FREE / PRO / PLUS / MAX) ────────────────── */}
@@ -1329,7 +1232,14 @@ export function AdminOverviewPage() {
           );
         })()}
       </GlassCard>
-
+        </div>
+      </details>
+      <details className="bw-report" onToggle={event => {
+          radarOpen.current = event.currentTarget.open;
+          if (radarOpen.current) void loadWingmatesRadar();
+        }}>
+        <summary className="bw-summary">Student activity &amp; reminders</summary>
+        <div className="grid gap-3 min-w-0 mt-2">
       {/* ─── WINGMATES RADAR (LIVE STUDENT FEED + SEND REMINDER) ────────────── */}
       <GlassCard
         padding="md"
@@ -1341,7 +1251,7 @@ export function AdminOverviewPage() {
           <div>
             <span className="ag-mono-label block">Live Feed · All Students</span>
             <DotHeading as="h2" size="section" className="mt-0.5">
-              <span id="wingmates-radar-heading">Wingmates Radar</span>
+              <span id="wingmates-radar-heading">Student activity</span>
             </DotHeading>
           </div>
 
@@ -1539,119 +1449,11 @@ export function AdminOverviewPage() {
           );
         })()}
       </GlassCard>
-
-      {/* ─── REGISTERED USERS PREVIEW (SUPER ADMIN ONLY) ────────────────────── */}
-      {isSuperAdmin && (
-        <GlassCard padding="md" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <Users size={16} className="text-[var(--sa-a1)] shrink-0" />
-              <DotHeading as="h2" size="section" className="flex items-center gap-1.5">
-                <span>Users directory</span>
-                {(profileLoading || usersAndPlansCard.loading) && !usersAndPlansCard.data ? (
-                  <Skeleton className="inline-block h-4 w-10" />
-                ) : usersAndPlansCard.error || !usersAndPlansCard.data ? (
-                  <span className="text-xs text-[var(--sa-bd)]">(Error)</span>
-                ) : (
-                  <span className="ag-tabular">
-                    ({usersAndPlansCard.data.users.totalUsers.toLocaleString()})
-                  </span>
-                )}
-              </DotHeading>
-            </div>
-            <Link
-              to="/admin/users"
-              className="text-[12.5px] font-semibold text-[var(--sa-a1)] hover:underline flex items-center gap-1"
-            >
-              <span>Open full users directory</span>
-              <ArrowRight size={13} />
-            </Link>
-          </div>
-
-          {(profileLoading || usersAndPlansCard.loading) && !usersAndPlansCard.data ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {Array.from({ length: 6 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="ag-flat-card p-3 flex items-center justify-between gap-3"
-                >
-                  <div className="flex flex-col gap-1.5 flex-1">
-                    <Skeleton className="h-3.5 w-28 max-w-full" />
-                    <Skeleton className="h-2.5 w-20" />
-                  </div>
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                </div>
-              ))}
-            </div>
-          ) : usersAndPlansCard.error || !usersAndPlansCard.data ? (
-            <div className="ag-flat-card p-3 text-[var(--sa-bd)] text-xs flex items-center justify-between">
-              <span>
-                {usersAndPlansCard.error?.source} ({usersAndPlansCard.error?.status}):{' '}
-                {usersAndPlansCard.error?.message}
-              </span>
-              <button
-                type="button"
-                onClick={() => void loadUsersAndPlansCard(true)}
-                className="underline font-bold ml-3 cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
-          ) : usersAndPlansCard.data.users.previewUsers === null ? (
-            <div className="ag-flat-card p-3 text-[var(--sa-bd)] text-xs flex items-center justify-between">
-              <span>Could not load users directory preview.</span>
-              <button
-                type="button"
-                onClick={() => void loadUsersAndPlansCard(true)}
-                className="underline font-bold ml-3 cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
-          ) : usersAndPlansCard.data.users.previewUsers.length === 0 ? (
-            <p className="text-xs text-[var(--sa-mu)] py-2">No users found in directory.</p>
-          ) : (
-            <div
-              data-testid="admin-overview-users-list"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"
-            >
-              {usersAndPlansCard.data.users.previewUsers.slice(0, 6).map((u) => {
-                const badge = u.twoFactorStatus?.badgeLabel || 'Off';
-                const tone =
-                  badge === 'Recovery pending'
-                    ? 'warning'
-                    : badge === 'Off'
-                      ? 'neutral'
-                      : 'success';
-                return (
-                  <Link
-                    key={u.uid}
-                    to="/admin/users"
-                    className="ag-list-row p-3.5 flex items-center justify-between gap-3 no-underline"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-semibold text-[13px] text-[var(--sa-ink)] truncate">
-                          {getUserDisplayName(u)}
-                        </span>
-                        <UserBadges user={u as any} size={13} />
-                      </div>
-                      <div className="text-[11.5px] text-[var(--sa-mu)] truncate">
-                        {u.username ? `@${u.username}` : u.email || u.uid}
-                      </div>
-                    </div>
-                    <Pill tone={tone} className="shrink-0">
-                      <ShieldCheck size={11} className="mr-1" />
-                      2FA: {badge}
-                    </Pill>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </GlassCard>
-      )}
-
+        </div>
+      </details>
+      {canQuestions && (<details className="bw-report" >
+        <summary className="bw-summary">Questions by subject</summary>
+        <div className="grid gap-3 min-w-0 mt-2">
       {/* ─── QUESTIONS PER SUBJECT BREAKDOWN ────────────────────────────────── */}
       <GlassCard padding="md" className="flex flex-col gap-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1735,10 +1537,79 @@ export function AdminOverviewPage() {
           </div>
         )}
       </GlassCard>
+        </div>
+      </details>)}
+      {isSuperAdmin && (<details className="bw-report" >
+        <summary className="bw-summary">Audit history</summary>
+        <div className="grid gap-3 min-w-0 mt-2">
+        <div className="sa-cd">
+          <div className="flex items-center justify-between gap-2">
+            <h3>Recent activity</h3>
+            {isSuperAdmin && (
+              <Link
+                to="/admin/audit-logs"
+                className="text-[12px] font-semibold text-[var(--sa-a1)] hover:underline inline-flex items-center gap-1"
+              >
+                <span>View all logs</span>
+                <ArrowRight size={12} />
+              </Link>
+            )}
+          </div>
 
-      {/* ─── SUPERADMIN-ONLY CONTROLS (Rewards Mode + Seed Balanced Pool) ───── */}
-      {isSuperAdmin && (
-        <>
+          {(profileLoading || recentLogsCard.loading) && !recentLogsCard.data ? (
+            <div className="space-y-2.5" aria-label="Loading audit logs">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="flex items-center gap-3">
+                  <Skeleton className="w-8 h-8 rounded-full shrink-0" />
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <Skeleton className="h-3.5 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-24 max-w-full" />
+                  </div>
+                  <Skeleton className="h-3 w-14" />
+                </div>
+              ))}
+            </div>
+          ) : recentLogsCard.error && !recentLogsCard.data ? (
+            <div className="ag-flat-card p-3 flex items-center justify-between gap-2 text-xs text-[var(--sa-bd)]">
+              <span>{recentLogsCard.error.message}</span>
+              <button
+                type="button"
+                onClick={() => void loadRecentLogs(true)}
+                className="font-semibold underline cursor-pointer shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          ) : !recentLogsCard.data || recentLogsCard.data.length === 0 ? (
+            <p className="text-[13px] text-[var(--sa-mu)] py-3 m-0">
+              No recent admin actions recorded yet.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {recentLogsCard.data.slice(0, 5).map((log, i) => {
+                const label = formatAuditActionLabel(log.action);
+                const actor = log.targetEmail || log.targetUid || log.adminEmail || 'Owner';
+                return (
+                  <div key={log.id || i} className="sa-ar">
+                    <span className="sa-av" aria-hidden="true">
+                      {(label[0] || 'A').toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {label}
+                      <small className="truncate">{actor}</small>
+                    </span>
+                    <span className="sa-l">{formatLogTime(log)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        </div>
+      </details>)}
+      {isSuperAdmin && (<details className="bw-report" >
+        <summary className="bw-summary">Maintenance &amp; rewards</summary>
+        <div className="grid gap-3 min-w-0 mt-2">
           {/* Boardly Rewards Mode Switch */}
           <GlassCard
             padding="md"
@@ -1936,9 +1807,8 @@ export function AdminOverviewPage() {
               </div>
             )}
           </GlassCard>
-        </>
-      )}
-
+        </div>
+      </details>)}
       {/* ─── CONFIRMATION DIALOG FOR SEEDING ────────────────────────────────── */}
       <AdminConfirmDialog
         open={isConfirmSeedOpen}

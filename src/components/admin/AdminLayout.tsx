@@ -73,13 +73,13 @@ interface AdminNavItem {
 
 const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   // Overview
-  { to: '/admin', label: 'Overview', group: 'Workspace', icon: Home, end: true },
+  { to: '/admin', label: 'Overview', group: 'Daily work', icon: Home, end: true },
 
   // People
   {
     to: '/admin/users',
     label: 'Users',
-    group: 'People',
+    group: 'Daily work',
     icon: Users,
     permission: 'users.view',
     superAdminOnly: true,
@@ -87,7 +87,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/examiners',
     label: 'Examiners',
-    group: 'People',
+    group: 'Learning',
     icon: Award,
     permission: 'tests.manage',
     superAdminOnly: true,
@@ -95,14 +95,14 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/applications',
     label: 'Applications',
-    group: 'People',
+    group: 'Daily work',
     icon: FileCheck2,
     permission: 'users.role',
   },
   {
     to: '/admin/access-requests',
     label: 'Access requests',
-    group: 'People',
+    group: 'Daily work',
     icon: KeyRound,
     permission: 'audit.view',
     superAdminOnly: true,
@@ -113,14 +113,14 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/payments',
     label: 'Payments',
-    group: 'Billing',
+    group: 'Daily work',
     icon: CreditCard,
     permission: 'users.plan',
   },
   {
     to: '/admin/kobans',
     label: 'Wallets',
-    group: 'Billing',
+    group: 'Business',
     icon: Wallet,
     permission: 'coupons.grant',
     superAdminOnly: true,
@@ -128,7 +128,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/plans',
     label: 'Plans',
-    group: 'Billing',
+    group: 'Business',
     icon: Sparkles,
     permission: 'users.plan',
     superAdminOnly: true,
@@ -138,21 +138,21 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/questions',
     label: 'Questions',
-    group: 'Content',
+    group: 'Learning',
     icon: Database,
     permission: 'mcq.manage',
   },
   {
     to: '/admin/formulas',
     label: 'Formulas',
-    group: 'Content',
+    group: 'Learning',
     icon: BookOpen,
     permission: 'mcq.manage',
   },
   {
     to: '/admin/commons',
     label: 'Commons',
-    group: 'Content',
+    group: 'Learning',
     icon: MessageSquare,
     permission: 'content.delete',
     badgeKey: 'moderation',
@@ -162,7 +162,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/announcements',
     label: 'Announcements',
-    group: 'Growth',
+    group: 'Business',
     icon: Megaphone,
     permission: 'announcements.manage',
     superAdminOnly: true,
@@ -170,7 +170,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/ads',
     label: 'Ads',
-    group: 'Growth',
+    group: 'Business',
     icon: Radio,
   },
 
@@ -240,16 +240,20 @@ function AdminLayoutInner() {
       return;
     }
     let cancelled = false;
+    let generation = 0;
+    let moderationVersion = 0;
     const loadBadges = async (force = false) => {
+      const current = ++generation;
+      const version = moderationVersion;
       try {
         const res = await fetchAdminNavBadgesSWR({
           includeAccessRequests: isSuperAdmin,
           includeModeration: canModerateCommons,
           force,
         });
-        if (!cancelled) {
+        if (!cancelled && current === generation) {
           setPendingRequestsCount(res.pendingRequestsCount);
-          setPendingModerationCount(res.pendingModerationCount);
+          if (version === moderationVersion) setPendingModerationCount(res.pendingModerationCount);
         }
       } catch {
         // non-fatal
@@ -264,6 +268,7 @@ function AdminLayoutInner() {
       const detailCount = (ev as CustomEvent<{ count?: number }>).detail?.count;
       if (typeof detailCount === 'number' && Number.isFinite(detailCount)) {
         const nextCount = Math.max(0, Math.floor(detailCount));
+        moderationVersion++;
         patchCachedModerationBadge(nextCount);
         setPendingModerationCount(nextCount);
       } else {
@@ -307,8 +312,14 @@ function AdminLayoutInner() {
   const groupedNav = useMemo(() => {
     const groups: Array<{ name: string; items: AdminNavItem[] }> = [];
     const terms = navQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const aliases: Record<string, string> = {
+      Users: 'students accounts profiles', Questions: 'mcqs bank import',
+      Payments: 'fees receipts billing', Plans: 'subscriptions pricing',
+      Commons: 'reports moderation posts', Examiners: 'teachers captains',
+      Wallets: 'kobans coins', Health: 'diagnostics errors',
+    };
     for (const item of visibleNavItems) {
-      if (!terms.every((term) => `${item.label} ${item.group}`.toLowerCase().includes(term))) continue;
+      if (!terms.every((term) => `${item.label} ${item.group} ${aliases[item.label] || ''}`.toLowerCase().includes(term))) continue;
       const existing = groups.find((g) => g.name === item.group);
       if (existing) {
         existing.items.push(item);
@@ -316,7 +327,9 @@ function AdminLayoutInner() {
         groups.push({ name: item.group, items: [item] });
       }
     }
-    return groups;
+    const priority = ['/admin','/admin/users','/admin/payments','/admin/applications','/admin/access-requests','/admin/questions','/admin/examiners','/admin/formulas','/admin/commons','/admin/plans','/admin/kobans','/admin/announcements','/admin/ads','/admin/health','/admin/audit-logs'];
+    for (const group of groups) group.items.sort((a,b) => priority.indexOf(a.to) - priority.indexOf(b.to));
+    return groups.sort((a,b) => priority.indexOf(a.items[0].to) - priority.indexOf(b.items[0].to));
   }, [visibleNavItems, navQuery]);
 
   const activeNavItem = useMemo(() => {
@@ -411,7 +424,7 @@ function AdminLayoutInner() {
         >
           <div className="sa-nav-top">
             <div className="sa-nav-head">
-              <Link to="/admin" className="sa-lg" aria-label="Boardly admin overview">
+              <Link to="/admin" onClick={() => { setMobileNavOpen(false); setNavQuery(''); }} className="sa-lg" aria-label="Boardly admin overview">
                 <Logo compact height={25} aria-hidden="true" />
               </Link>
             </div>
@@ -451,7 +464,7 @@ function AdminLayoutInner() {
           <div id="sa-nav-links-panel" className="sa-nav-links">
             <label className="bw-nav-search">
               <Search size={16} aria-hidden="true" />
-              <input type="search" aria-label="Find admin tools" placeholder="Find a tool…" value={navQuery} onChange={(event) => setNavQuery(event.target.value)} />
+              <input type="search" aria-label="Find admin tools" placeholder="Search tools" value={navQuery} onChange={(event) => setNavQuery(event.target.value)} />
             </label>
             {groupedNav.length === 0 && <p className="bw-nav-empty" role="status">No matching tools.</p>}
             {groupedNav.map((group) => (
@@ -470,7 +483,7 @@ function AdminLayoutInner() {
                         // A mobile tap should navigate, not start speculative admin reads first.
                         if (event.pointerType === 'mouse' && !locked) prefetchAdminTabChunk(item.to);
                       }}
-                      onClick={() => setMobileNavOpen(false)}
+                      onClick={() => { setMobileNavOpen(false); setNavQuery(''); }}
                       className={({ isActive }) =>
                         `sa-ni ${isActive ? 'on' : ''} ${locked ? 'opacity-65' : ''}`
                       }
@@ -519,7 +532,6 @@ function AdminLayoutInner() {
 
         {/* ─── MAIN CONTENT VIEWPORT ─────────────────────────────────────────── */}
         <main className="sa-main" id="bw-admin-main" tabIndex={-1} data-boardly-motion-route>
-          <div className="bw-crumb"><Link to="/admin">Workspace</Link><span aria-hidden="true">/</span><span>{activeNavItem?.label ?? 'Admin'}</span></div>
           {!isAdmin && !isSuperAdmin ? (
             <div className="flex items-center justify-center py-12 px-4">
               <div className="sa-cd max-w-[460px] w-full text-center items-center p-6 sm:p-8">
