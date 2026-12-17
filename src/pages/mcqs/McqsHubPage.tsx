@@ -201,6 +201,14 @@ export const McqsHubPage: React.FC = () => {
   const isSubjectsRoute = normalizedPathname.startsWith('/subjects');
   const isAliasRoute = normalizedPathname !== '/mcqs';
   const baseSubjectPrefix = '/mcqs';
+  const [query, setQuery] = React.useState('');
+  const [category, setCategory] = React.useState('All');
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const matches = (value: string) => terms.every(term => value.toLowerCase().includes(term));
+  const tracks = category === 'Subjects' ? [] : UNIVERSITY_TRACKS.filter(u =>
+    matches([u.name, u.fullName, ...u.subjects.map(s => s.name)].join(' ')));
+  const subjects = category === 'Entrance exams' ? [] : SUBJECT_DEFS.filter(s =>
+    matches([s.name, ...s.sampleChapters.map(c => c.title)].join(' ')));
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -225,23 +233,42 @@ export const McqsHubPage: React.FC = () => {
         <Breadcrumbs items={[{ label: isSubjectsRoute ? 'Subjects' : 'Subject MCQs' }]} />
 
         {/* Header */}
-        <section className="glass-panel p-8 sm:p-10 mb-10">
+        <section className="glass-panel p-4 sm:p-7 mb-6">
           <div className="section-chip-red mb-4">
             <BookOpen size={13} />
-            <span>Public Question Bank · Chapter-Wise Practice</span>
+              <span>Free chapter practice</span>
           </div>
           <h1 className="font-dot text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text)] mb-4">
             {isSubjectsRoute
               ? 'Explore All Subjects & Chapters'
-              : 'Practice MCQs by Subject, University & Chapter'}
+                : 'Practice MCQs'}
           </h1>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-3xl leading-relaxed">
-            Explore Boardly’s structured question bank for Pakistani Class 11 (HSSC-I) and Class 12 (HSSC-II) board exams alongside MDCAT, NUST NET, FAST, UET ECAT, and GIKI admission tests. Every chapter includes sample questions with full KaTeX mathematical and scientific explanations.
+            Pick a subject or entrance exam. Try sample questions before signing in.
           </p>
+          <input type="search" aria-label="Search subjects and exams" placeholder="Search Physics, NET, MDCAT…"
+            value={query} onChange={event => setQuery(event.target.value)}
+            className="mt-4 w-full min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base" />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {['All', 'Subjects', 'Entrance exams'].map(label => (
+              <button key={label} type="button" aria-pressed={category === label}
+                onClick={() => setCategory(label)}
+                className="min-h-11 rounded-full border border-[var(--border)] px-3 text-sm font-semibold aria-pressed:bg-[#bc1420] aria-pressed:text-white">
+                {label}
+              </button>
+            ))}
+          </div>
+          <div role="status" className="mt-3 text-sm">
+            {tracks.length + subjects.length === 0 ? (
+              <button type="button" className="underline min-h-11" onClick={() => { setQuery(''); setCategory('All'); }}>
+                No matches. Show all subjects and exams
+              </button>
+            ) : `${subjects.length} subjects · ${tracks.length} exams`}
+          </div>
         </section>
 
         {/* University Entrance Exam Tracks */}
-        <section className="mb-10">
+        {tracks.length > 0 && (<section className="mb-10">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
               <GraduationCap size={20} className="text-[var(--accent-text)]" />
@@ -253,7 +280,7 @@ export const McqsHubPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {UNIVERSITY_TRACKS.map((uni) => (
+            {tracks.map((uni) => (
               <div
                 key={uni.slug}
                 className="glass-panel p-5 flex flex-col justify-between gap-4 border border-[var(--border)] hover:border-[var(--border-strong)] transition-all"
@@ -293,11 +320,11 @@ export const McqsHubPage: React.FC = () => {
               </div>
             ))}
           </div>
-        </section>
+        </section>)}
 
         {/* Subject Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {SUBJECT_DEFS.map((subj, idx) => (
+          {subjects.map((subj, idx) => (
             <React.Fragment key={subj.slug}>
               <article
                 className="glass-panel p-6 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:border-[var(--border-strong)]"
@@ -330,7 +357,7 @@ export const McqsHubPage: React.FC = () => {
                 </p>
 
                 {/* Sample Chapter Quick Links */}
-                <div className="space-y-2 mb-4">
+              {subj.sampleChapters.length > 0 && (<div className="space-y-2 mb-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                     Popular Chapters
                   </p>
@@ -345,10 +372,10 @@ export const McqsHubPage: React.FC = () => {
                       </Link>
                     ))}
                   </div>
-                </div>
+                </div>)}
               </div>
 
-              <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between">
+              <div className="pt-4 border-t border-[var(--border)] flex flex-wrap gap-3 items-center justify-between">
                 <Link
                   to={`/material/subject/${subj.slug}`}
                   className="text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors"

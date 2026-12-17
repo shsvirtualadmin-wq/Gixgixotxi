@@ -409,7 +409,7 @@ export const PRO_HIGHLIGHT_BULLETS: ReadonlyArray<{
     description: `Scale from ${BOARDLY_PLANS.pro.limits.testsPerDay} to ${BOARDLY_PLANS.max.limits.testsPerDay} timed MDCAT, NUST NET, FAST, ECAT & FSc tests every day.`,
   },
   {
-    title: `Up to ${BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()} Monthly AI Credits`,
+    title: 'Monthly AI credits by plan',
     description: 'Get instant KaTeX formula walkthroughs and trap analysis from Boardly AI Mentors.',
   },
   {

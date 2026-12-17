@@ -469,12 +469,12 @@ export const BOARDLY_ADS_CATALOG: BoardlyCatalogAd[] = [
   // ── NAKAMA CAPTAINS & GRAND LINE (42–44) ──
   {
     id: 'nakama_captains_apply',
-    chip: 'NAKAMA CAPTAINS',
-    headline: 'Become a Nakama Captain at your college or academy',
-    shortHeadline: 'Lead your campus: apply to become a Nakama Captain',
-    description: 'Publish public Boardly Arena tests, lead study squads, and climb the national Captain leaderboard.',
-    ctaLabel: 'Apply as Captain',
-    link: '/captains',
+    chip: 'BOARDLY EXAMINERS',
+    headline: 'Become a Boardly Examiner at your college or academy',
+    shortHeadline: 'Apply to become a Boardly Examiner',
+    description: 'Create practice tests and publish them in Boardly Arena.',
+    ctaLabel: 'Apply as an Examiner',
+    link: '/examiners',
     accent: 'magenta-orange',
     illustrationId: 'girl-trophy',
     posterSeal: 'CAMPUS LEAD',
@@ -483,7 +483,7 @@ export const BOARDLY_ADS_CATALOG: BoardlyCatalogAd[] = [
   {
     id: 'grand_line_public_tests',
     chip: 'BOARDLY ARENA',
-    headline: 'Take public tests published by Nakama Captains',
+    headline: 'Take public tests published by Boardly Examiners',
     shortHeadline: 'Compete in public Boardly Arena tests with live leaderboards',
     description: 'Join open tests created by student leaders across Pakistan and check your live rank.',
     ctaLabel: 'Browse Boardly Arena',

@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { Logo } from '@/components/ui/Logo';
-import { buildLoginRedirectUrl } from '@/utils/routeGuards';
+import { buildLoginRedirectUrl, buildSignupRedirectUrl } from '@/utils/routeGuards';
 import './mobileMenu.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -146,7 +146,7 @@ export function MobileMenu({ triggerClass, member = false, warmMaterial }: {
             })}
             {!member && <div className="bm-actions">
               <Link to={buildLoginRedirectUrl(location.pathname, location.search, location.hash)} onClick={close}>Sign In</Link>
-              <Link to="/signup" onClick={close}>Get Started</Link>
+              <Link to={buildSignupRedirectUrl(location.pathname, location.search, location.hash)} onClick={close}>Get Started</Link>
               <button type="button" onClick={close}>Continue without an account</button>
             </div>}
             {canChangeTheme && <div className="bm-theme" role="group" aria-label="Appearance">

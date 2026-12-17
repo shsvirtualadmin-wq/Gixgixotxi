@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Navbar } from './Navbar';
 import './siteHeader.css';
 import './studyUI.css';
-import { buildLoginRedirectUrl } from '@/utils/routeGuards';
+import { buildLoginRedirectUrl, buildSignupRedirectUrl } from '@/utils/routeGuards';
 import { Logo } from '@/components/ui/Logo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -57,7 +57,7 @@ function VisitorControls() {
       <Link className="bah-signin" to={signInUrl}>
         Sign In
       </Link>
-      <Link className="bah-start" to="/signup">
+      <Link className="bah-start" to={buildSignupRedirectUrl(pathname, search, hash)}>
         Get Started
       </Link>
       {canChangeTheme && (<button type="button" className="bah-rb" aria-label="Toggle theme" onClick={() => toggle()}>

@@ -26,7 +26,8 @@ export function ProgramReport({
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState(false);
   const saved = interests(subjects);
-  const results = programsFor(trackId, route, points, saved);
+  const [interest, setInterest] = useState('');
+  const saved = interests(interest ? [interest] : subjects);
   const filtered = results.filter(
     (r) =>
       (!focus || !saved.length || r.related.length) &&
@@ -103,6 +104,15 @@ export function ProgramReport({
               using a target.
             </p>
           )}
+          <label className="block font-semibold">
+            Subject of interest
+            <select className="mt-2 block w-full min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-base"
+              value={interest} onChange={event => { setInterest(event.target.value); setFocus(false); }}>
+              <option value="">{interests(subjects).length ? 'Use my saved subjects' : 'Browse without a recommendation'}</option>
+              {['physics', 'mathematics', 'computer-science', 'chemistry', 'biology', 'english', 'statistics', 'analytical'].map(key =>
+                <option key={key} value={key}>{subjectName(key)}</option>)}
+            </select>
+          </label>
           <input
             className="w-full min-w-0 rounded-xl border border-[var(--border)] px-3 min-h-11 bg-[var(--surface)] text-base"
             type="search"
@@ -134,15 +144,12 @@ export function ProgramReport({
                     .join(' · ')}
                 </p>
               )}
-              <div className="rounded-xl bg-[var(--accent-soft)] p-4 space-y-2">
+            {first.related.length > 0 && !first.block && (<div className="rounded-xl bg-[var(--accent-soft)] p-4 space-y-2">
                 <h3 className="font-bold">
-                  {first.related.length
-                    ? 'Your subject match'
-                    : 'Suggested focus'}{' '}
-                  · {first.name}
+                Your subject match · {first.name}
                 </h3>
                 <Detail item={first} />
-              </div>
+              </div>)}
               {groups.map(
                 (rows, i) =>
                   rows.length > 0 && (

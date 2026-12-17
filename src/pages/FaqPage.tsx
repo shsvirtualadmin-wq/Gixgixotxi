@@ -30,7 +30,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Do I need an account to browse study material and syllabus chapters?",
-    a: "No. Visitors can freely explore our public Subject MCQs directory, chapter syllabi, Formula Vault, Study Material Library, and Boardly Commons discussions without creating an account. Signing in for free unlocks saved attempt history, personalized weak-topic analytics, PDF downloads, posting in Commons, and full timed mock sessions.",
+    a: "No. Visitors can freely explore our public Subject MCQs directory, chapter syllabi, Formula Vault, Study Material Library, and Boardly Commons discussions without creating an account. Signing in for free unlocks saved attempt history, personalized weak-topic analytics, posting in Commons, and full timed mock sessions. Free members can read notes online. PDF downloads require Plus, Pro, or Max.",
   },
   {
     q: "What is Boardly Commons and how does peer note sharing work?",

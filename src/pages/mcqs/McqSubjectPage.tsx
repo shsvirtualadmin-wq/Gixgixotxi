@@ -220,9 +220,12 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
               <h1 className="font-dot text-3xl sm:text-5xl font-bold text-[var(--text)] mb-3">
                 {uni.name} MCQs &amp; Subject Bank
               </h1>
+            <details className="mt-2">
+              <summary className="cursor-pointer py-2 text-sm font-semibold">Syllabus overview</summary>
               <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                 {UNIVERSITY_OVERVIEW_COPY[uniKey] || `${uni.description} Select any subject or chapter below to open its dedicated ${uni.name} practice page.`}
               </p>
+            </details>
               {officialGuidance && (
                 <a className="mt-2 inline-block text-sm text-[var(--accent-text)] underline" href={officialGuidance.source}>
                   Official {uni.name} test format
@@ -426,9 +429,12 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             <h1 className="font-dot text-3xl sm:text-5xl font-bold text-[var(--text)] mb-3">
               {uniMeta ? `${uniMeta.name} ${subjectName}` : subjectName} Chapters &amp; MCQs
             </h1>
+            <details className="mt-2">
+              <summary className="cursor-pointer py-2 text-sm font-semibold">Syllabus overview</summary>
             <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-2xl leading-relaxed">
               {subjectOverviewParagraph}
             </p>
+            </details>
           </div>
 
           <div className="flex flex-wrap gap-3 shrink-0">

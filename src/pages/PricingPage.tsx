@@ -71,6 +71,7 @@ export function PricingPage() {
   const trial = useTrialStatus();
   const { config: plansConfig } = usePlansConfig();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
   const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
@@ -185,7 +186,7 @@ export function PricingPage() {
             Choose your plan
           </h1>
           <p data-boardly-motion-lead className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
-            Four plans: Free, Plus, Pro, and Max. Every limit is a real number.
+            Compare monthly limits and choose how much practice you need.
           </p>
 
           {/* Monthly / Yearly Toggle */}
@@ -305,7 +306,7 @@ export function PricingPage() {
                 </Link>
 
                 <ul className="space-y-1.5 text-left">
-                  {basePlans.free.features.map((feat) => (
+                  {(basePlans.free.features).filter((feature, index) => expanded['free'] || index < 3 || /PDF/i.test(feature)).map((feat) => (
                     <li
                       key={feat}
                       className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--text)]"
@@ -332,6 +333,11 @@ export function PricingPage() {
                     </li>
                   ))}
                 </ul>
+                <button type="button" aria-expanded={!!expanded['free']}
+                  className="min-h-11 w-full text-sm font-semibold underline underline-offset-4"
+                  onClick={() => setExpanded(old => ({ ...old, ['free']: !old['free'] }))}>
+                  {expanded['free'] ? 'Show fewer features' : 'Show all features'}
+                </button>
               </div>
             </div>
 
@@ -426,7 +432,7 @@ export function PricingPage() {
                     </div>
 
                     <ul className="space-y-1.5 text-left">
-                      {activeOption.features.map((feat) => (
+                      {(activeOption.features).filter((feature, index) => expanded[tier] || index < 3 || /PDF/i.test(feature)).map((feat) => (
                         <li
                           key={feat}
                           className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--text)]"
@@ -440,6 +446,11 @@ export function PricingPage() {
                         </li>
                       ))}
                     </ul>
+                <button type="button" aria-expanded={!!expanded[tier]}
+                  className="min-h-11 w-full text-sm font-semibold underline underline-offset-4"
+                  onClick={() => setExpanded(old => ({ ...old, [tier]: !old[tier] }))}>
+                  {expanded[tier] ? 'Show fewer features' : 'Show all features'}
+                </button>
                   </div>
                 </div>
               );

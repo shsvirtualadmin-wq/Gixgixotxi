@@ -293,7 +293,17 @@ export const McqChapterPage: React.FC = () => {
 
         {/* Interactive Guest Sample MCQs */}
         <section className="space-y-6 mb-10">
-          <div className="flex items-center justify-between">
+          {sampleQuestions.length > 0 && (chapterQuestions || generalVisible) && (
+            <div className="rounded-2xl border border-[var(--border)] p-4">
+              <p role="status" className="flex justify-between gap-2 text-sm font-semibold">
+                <span>{Object.keys(selectedAnswers).length} of {sampleQuestions.length} answered</span>
+                <span>{sampleQuestions.filter(q => q.correctIndex >= 0 && selectedAnswers[q.id] === q.correctIndex).length} correct</span>
+              </p>
+              <progress aria-label="Sample practice progress" max={sampleQuestions.length}
+                value={Object.keys(selectedAnswers).length} className="mt-2 w-full accent-[#bc1420]" />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 items-center justify-between">
             <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
               {chapterQuestions ? 'Chapter Sample Questions' : `General ${subjectName} Sample Questions`}
             </h2>
@@ -400,15 +410,15 @@ export const McqChapterPage: React.FC = () => {
 
                 {/* Step-by-step Explanation (only shown if explanation exists in stored data) */}
                 {hasAnswered && (
-                  <div className="mt-5 pt-4 border-t border-[var(--border)] boardly-motion-panel">
+                  <div role="status" className="mt-5 pt-4 border-t border-[var(--border)] boardly-motion-panel">
                     <div className="flex items-center gap-2 mb-2">
                       {isCorrect ? (
                         <span className="text-xs font-bold text-[var(--success)] uppercase tracking-wider">
                           Correct Answer
                         </span>
-                      ) : mcq.correctIndex >= 0 ? (
+                      ) : mcq.correctIndex >= 0 && mcq.correctIndex < mcq.options.length ? (
                         <span className="text-xs font-bold text-[var(--danger)] uppercase tracking-wider">
-                          Incorrect — Correct Option is {String.fromCharCode(65 + mcq.correctIndex)}
+                            Correct option: {String.fromCharCode(65 + mcq.correctIndex)} · <MathText text={mcq.options[mcq.correctIndex]} />
                         </span>
                       ) : (
                         <span className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">

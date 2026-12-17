@@ -44,7 +44,7 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
   return (
     <div className="grid gap-4 md:grid-cols-[3fr_2fr] md:items-start">
       <section className={panel}>
-        <h2 className="text-xl font-bold">Your scores</h2>
+        <h2 className="text-xl font-bold">Enter your scores</h2>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Enter your school marks and totals as printed. Entrance tests use the
           score scale shown.
@@ -149,7 +149,7 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
         })}
       </section>
       <section className={panel} aria-label="Calculation result">
-        <h2 className="font-semibold">Estimated aggregate</h2>
+        <h2 className="font-semibold">Your estimated aggregate</h2>
         <output
           aria-live="polite"
           className="my-3 block text-4xl font-bold tabular-nums text-[var(--accent-text)]"
@@ -482,11 +482,12 @@ export default function AggregateCalculatorPage() {
         )}
         <div hidden={merit}>
           <div className="space-y-4">
+              <div hidden={merit}>
             <section className={panel}>
               <div className="grid min-w-0 gap-4">
                 {track.routes && (
                   <label className="min-w-0 font-semibold">
-                    Admission route
+                    1. Choose your admission route
                     <select
                       className={control}
                       value={routeIndex}
@@ -530,6 +531,7 @@ export default function AggregateCalculatorPage() {
               Free, no account required. Your marks stay in this browser tab.
               Estimates don’t check admission eligibility or guarantee a seat.
             </p>
+              </div>
           </div>
         </div>
       </article>
