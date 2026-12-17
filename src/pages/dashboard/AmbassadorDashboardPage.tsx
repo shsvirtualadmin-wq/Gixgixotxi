@@ -96,6 +96,39 @@ function getRankSquareClass(rank: number): string {
   return 'ncd-rank-square';
 }
 
+type ExaminerQuestionMetric = { key: string; position: number; question: string; attempts: number; correct: number; accuracy: number };
+
+function buildExaminerQuestionMetrics(rows: AmbassadorTestAttempt[]): ExaminerQuestionMetric[] {
+  const metrics = new Map<string, ExaminerQuestionMetric>();
+  rows.forEach((attempt) => {
+    (attempt.gradedQuestions || []).forEach((graded, index) => {
+      const key = String(graded.id || `question-${graded.position ?? index + 1}`);
+      const current = metrics.get(key) || { key, position: Number(graded.position ?? index + 1), question: String(graded.question || `Question ${index + 1}`), attempts: 0, correct: 0, accuracy: 0 };
+      current.attempts += 1;
+      if (graded.isCorrect === true) current.correct += 1;
+      current.accuracy = Math.round((current.correct / current.attempts) * 100);
+      metrics.set(key, current);
+    });
+  });
+  return Array.from(metrics.values()).sort((a, b) => a.position - b.position);
+}
+
+function csvCell(value: unknown): string {
+  return '"' + String(value ?? '').replace(/"/g, '""') + '"';
+}
+
+function downloadCsv(filename: string, rows: unknown[][]): void {
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
 function getNcdPressHandlers(disabled?: boolean) {
   return {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
