@@ -529,6 +529,11 @@ function writeHtmlForRoute(routePath, html) {
   let outFile;
   if (clean === '/') {
     outFile = path.join(DIST_DIR, 'index.html');
+    // Pages also serves index.html for deep links. Suppress only the home
+    // article before first paint, leaving React's mount and public pages intact.
+    const guard = `<script data-cfasync="false">if(location.pathname!=="/"&&location.pathname!=="/index.html"){document.documentElement.setAttribute("data-boardly-fallback","")}</script>
+<style>html[data-boardly-fallback] #root > .boardly-prerender-shell{display:none}</style>`;
+    html = html.replace(/<\/head>/i, () => guard + '</head>');
   } else {
     const rel = clean.replace(/^\/+/, '');
     outFile = path.join(DIST_DIR, `${rel}.html`);
