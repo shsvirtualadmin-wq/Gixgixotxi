@@ -212,7 +212,7 @@ export function Navbar() {
               }}
             >
               {/* Navigation Links in the dot font with Staggered Transition & 48px+ tap target */}
-              <div className="flex flex-col gap-1.5 sm:gap-2 py-1 shrink-0">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3 py-1 shrink-0">
                 {ALL_NAV_LINKS.map((link, idx) => {
                   const active = isLinkActive(link.to);
                   const forwardDelay = Math.min(idx * 14, 70);
@@ -225,7 +225,7 @@ export function Navbar() {
               onFocus={link.to === '/material' ? warmMaterial : undefined}
                       to={link.to}
                       onClick={handleClose}
-                      className={`font-dot text-[20px] sm:text-[24px] leading-tight min-h-[48px] flex items-center px-3.5 py-2 rounded-2xl boardly-motion-drawer boardly-motion-press tracking-tight ${
+                      className={`font-dot text-[16px] sm:text-[19px] leading-snug min-h-[50px] flex items-center px-3 py-2 rounded-2xl boardly-motion-drawer boardly-motion-press tracking-tight ${
                         active
                           ? 'bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-extrabold'
                           : isDark
