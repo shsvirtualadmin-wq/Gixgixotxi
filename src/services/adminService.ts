@@ -3847,10 +3847,52 @@ export async function deleteUserAccount(
   const directChecks = await Promise.all(directCollections.map(collName => getDocFromServer(doc(db, collName, cleanUid))));
   if (directChecks.some(snap => snap.exists())) throw new Error('Some account records could not be deleted. Retry account cleanup.');
 
+  // Firestore does not cascade-delete subcollections when a parent document is deleted.
+  // Remove known account-owned subcollections explicitly, in bounded batches.
+  const deleteMatchingDocs = async (buildQuery: () => Query<DocumentData>) => {
+    for (;;) {
+      const snap = await getDocsFromServer(buildQuery());
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      snap.docs.forEach(item => batch.delete(item.ref));
+      await batch.commit();
+    }
+  };
+  const ownedSubcollections = [
+    () => query(collection(db, 'wallets', cleanUid, 'ledger'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'inventory'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'unlocked'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'following'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'readAnnouncements'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'activity'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'usage'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'chapterStats'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'settings'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'streak'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'aiChats'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'streakDays'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'crewGifs'), limit(200)),
+    () => query(collection(db, 'publicProfiles', cleanUid, 'following'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'followers'), limit(200)),
+    () => query(collection(db, 'publicProfiles', cleanUid, 'followers'), limit(200)),
+  ];
+  for (const buildQuery of ownedSubcollections) await deleteMatchingDocs(buildQuery);
+
+  // Remove top-level records that reference the deleted UID.
+  const ownedQueries = [
+    () => query(collection(db, 'notifications'), where('userId', '==', cleanUid), limit(200)),
+    () => query(collection(db, 'follows'), where('followerId', '==', cleanUid), limit(200)),
+    () => query(collection(db, 'follows'), where('followingId', '==', cleanUid), limit(200)),
+  ];
+  for (const buildQuery of ownedQueries) await deleteMatchingDocs(buildQuery);
+
   // Delete only the selected account's UID. Email alone is not sufficient proof that another UID belongs to this account.
   // 5. Delete queried child documents (attempts, paymentRequests, reviews, crew_requests)
   const childQueries = [
     { coll: 'attempts', field: 'userId' },
+    { coll: 'attempts', field: 'uid' },
+    { coll: 'testAttempts', field: 'userId' },
+    { coll: 'testAttempts', field: 'uid' },
     { coll: 'paymentRequests', field: 'userId' },
     { coll: 'reviews', field: 'userId' },
     { coll: 'crew_requests', field: 'userId' },
