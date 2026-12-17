@@ -970,3 +970,45 @@ html:not([data-bm-enabled]) .bm-answer[aria-hidden="true"] {
     transform: translate3d(0, 0, 0);
   }
 }
+
+
+/* Compact public hamburger layout: keep the complete navigation and account
+   actions visible together on a normal phone viewport, like the reference. */
+@media (max-width: 768px) {
+  .boardly-nav-shell[data-boardly-mobile-menu="open"] .boardly-mobile-menu-panel-slot > div {
+    gap: 10px !important;
+    padding: 14px 16px !important;
+    max-height: calc(100dvh - 150px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+  }
+
+  .boardly-nav-shell[data-boardly-mobile-menu="open"] .boardly-mobile-menu-panel-slot > div > div:first-child {
+    gap: 0 !important;
+    padding-block: 0 !important;
+  }
+
+  .boardly-nav-shell[data-boardly-mobile-menu="open"] .boardly-mobile-menu-panel-slot > div > div:first-child > a {
+    min-height: 34px !important;
+    height: 34px !important;
+    padding: 3px 10px !important;
+    font-size: 16px !important;
+    line-height: 1.15 !important;
+    border-radius: 10px !important;
+  }
+
+  .boardly-nav-shell[data-boardly-mobile-menu="open"] .boardly-mobile-menu-panel-slot > div > div:last-child {
+    gap: 8px !important;
+    padding-top: 10px !important;
+  }
+
+  .boardly-nav-shell[data-boardly-mobile-menu="open"] .boardly-mobile-menu-panel-slot > div > div:last-child > a {
+    height: 40px !important;
+    min-height: 40px !important;
+  }
+
+  .boardly-nav-shell[data-boardly-mobile-menu="open"] .boardly-mobile-menu-panel-slot > div > div:last-child > button {
+    min-height: 34px !important;
+    padding-block: 6px !important;
+  }
+}
