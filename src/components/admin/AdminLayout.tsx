@@ -310,26 +310,60 @@ function AdminLayoutInner() {
   );
 
   const groupedNav = useMemo(() => {
+    const groupFor: Record<string, string> = {
+      Overview: 'Workspace',
+      Users: 'People',
+      Applications: 'People',
+      'Access requests': 'People',
+      Questions: 'Academics',
+      Examiners: 'Academics',
+      Formulas: 'Academics',
+      Commons: 'Community',
+      Payments: 'Finance',
+      Plans: 'Finance',
+      Wallets: 'Finance',
+      Announcements: 'Growth',
+      Ads: 'Growth',
+      Health: 'System',
+      'Audit logs': 'System',
+    };
+    const aliases: Record<string, string> = {
+      Users: 'students accounts profiles',
+      Applications: 'student admissions approvals',
+      'Access requests': 'permissions approvals',
+      Questions: 'mcqs question bank import',
+      Examiners: 'teachers test management',
+      Formulas: 'formula sheets learning',
+      Commons: 'community reports moderation posts',
+      Payments: 'fees receipts billing',
+      Plans: 'subscriptions pricing',
+      Wallets: 'kobans coins credits',
+      Announcements: 'notices messages',
+      Ads: 'advertisements campaigns',
+      Health: 'diagnostics errors',
+      'Audit logs': 'security activity history',
+    };
     const groups: Array<{ name: string; items: AdminNavItem[] }> = [];
     const terms = navQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const aliases: Record<string, string> = {
-      Users: 'students accounts profiles', Questions: 'mcqs bank import',
-      Payments: 'fees receipts billing', Plans: 'subscriptions pricing',
-      Commons: 'reports moderation posts', Examiners: 'teachers captains',
-      Wallets: 'kobans coins', Health: 'diagnostics errors',
-    };
     for (const item of visibleNavItems) {
-      if (!terms.every((term) => `${item.label} ${item.group} ${aliases[item.label] || ''}`.toLowerCase().includes(term))) continue;
-      const existing = groups.find((g) => g.name === item.group);
-      if (existing) {
-        existing.items.push(item);
-      } else {
-        groups.push({ name: item.group, items: [item] });
-      }
+      const groupName = groupFor[item.label] || 'More';
+      const searchable = `${item.label} ${groupName} ${aliases[item.label] || ''}`.toLowerCase();
+      if (!terms.every((term) => searchable.includes(term))) continue;
+      const existing = groups.find((group) => group.name === groupName);
+      if (existing) existing.items.push(item);
+      else groups.push({ name: groupName, items: [item] });
     }
-    const priority = ['/admin','/admin/users','/admin/payments','/admin/applications','/admin/access-requests','/admin/questions','/admin/examiners','/admin/formulas','/admin/commons','/admin/plans','/admin/kobans','/admin/announcements','/admin/ads','/admin/health','/admin/audit-logs'];
-    for (const group of groups) group.items.sort((a,b) => priority.indexOf(a.to) - priority.indexOf(b.to));
-    return groups.sort((a,b) => priority.indexOf(a.items[0].to) - priority.indexOf(b.items[0].to));
+    const groupOrder = ['Workspace', 'People', 'Academics', 'Community', 'Finance', 'Growth', 'System', 'More'];
+    const itemOrder = [
+      '/admin', '/admin/users', '/admin/applications', '/admin/access-requests',
+      '/admin/questions', '/admin/examiners', '/admin/formulas', '/admin/commons',
+      '/admin/payments', '/admin/plans', '/admin/kobans',
+      '/admin/announcements', '/admin/ads', '/admin/health', '/admin/audit-logs',
+    ];
+    for (const group of groups) {
+      group.items.sort((a, b) => itemOrder.indexOf(a.to) - itemOrder.indexOf(b.to));
+    }
+    return groups.sort((a, b) => groupOrder.indexOf(a.name) - groupOrder.indexOf(b.name));
   }, [visibleNavItems, navQuery]);
 
   const activeNavItem = useMemo(() => {
@@ -468,7 +502,7 @@ function AdminLayoutInner() {
             </label>
             {groupedNav.length === 0 && <p className="bw-nav-empty" role="status">No matching tools.</p>}
             {groupedNav.map((group) => (
-              <div key={group.name} className="contents">
+              <div key={group.name} className="bw-nav-group">
                 <div className="sa-g">{group.name}</div>
                 {group.items.map((item) => {
                   const Icon = item.icon;
