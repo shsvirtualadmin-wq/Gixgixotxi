@@ -1,0 +1,111 @@
+/* Boardly Motion 2.0 — one coordinated, accessible motion language. */
+:root {
+  --b-motion-ease: cubic-bezier(.2,.8,.2,1);
+  --b-motion-spring: cubic-bezier(.22,1,.36,1);
+  --b-motion-fast: 160ms;
+  --b-motion-ui: 240ms;
+  --b-motion-enter: 420ms;
+  --b-motion-stagger: 48ms;
+}
+
+/* Route marker: animate only meaningful content, never the page shell. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-boardly-motion-route] [data-boardly-route-enter="a"],
+  [data-boardly-motion-route] [data-boardly-route-enter="b"] {
+    animation: b-motion-route-in var(--b-motion-enter) var(--b-motion-spring) both;
+  }
+  @keyframes b-motion-route-in {
+    from { opacity: 0; translate: 0 12px; filter: blur(2px); }
+    to { opacity: 1; translate: 0 0; filter: blur(0); }
+  }
+
+  /* Shared interactive surfaces: restrained lift, never scale the layout. */
+  :where(button, a, [role="button"], [role="tab"], [role="switch"],
+    input, textarea, select, summary) {
+    transition:
+      color var(--b-motion-ui) var(--b-motion-ease),
+      background-color var(--b-motion-ui) var(--b-motion-ease),
+      border-color var(--b-motion-ui) var(--b-motion-ease),
+      box-shadow var(--b-motion-ui) var(--b-motion-ease),
+      opacity var(--b-motion-ui) var(--b-motion-ease),
+      transform var(--b-motion-ui) var(--b-motion-spring);
+  }
+  :where(button, a, [role="button"]):active:not(:disabled,[aria-disabled="true"]) {
+    transform: translateY(1px) scale(.985);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :where(.glass-card-interactive, [data-motion-card], .sa-card):hover {
+      transform: translateY(-3px);
+    }
+  }
+
+  /* Panels and overlays enter with opacity + small movement; no giant travel. */
+  :where([role="dialog"], [role="menu"], [data-admin-sheet],
+    .avatar-dropdown-panel, .more-sheet-panel, .ag-popover-panel,
+    .boardly-motion-panel) {
+    animation: b-motion-panel-in 280ms var(--b-motion-spring) both;
+  }
+  @keyframes b-motion-panel-in {
+    from { opacity: 0; transform: translate3d(0,8px,0) scale(.99); }
+    to { opacity: 1; transform: translate3d(0,0,0) scale(1); }
+  }
+  :where(.modal-backdrop, .aqb-sheet-backdrop, [data-backdrop]) {
+    animation: b-motion-backdrop-in 200ms ease-out both;
+  }
+  @keyframes b-motion-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Expand/collapse affordances and selected states. */
+  :where([aria-expanded], [aria-selected], [aria-pressed]) svg {
+    transition: transform var(--b-motion-ui) var(--b-motion-spring),
+      color var(--b-motion-ui) var(--b-motion-ease);
+  }
+  :where([aria-expanded="true"]) > :where(svg) { transform: rotate(180deg); }
+  :where([role="tab"][aria-selected="true"], [aria-pressed="true"]) {
+    transition: background-color var(--b-motion-ui), color var(--b-motion-ui),
+      box-shadow var(--b-motion-ui), transform var(--b-motion-ui) var(--b-motion-spring);
+  }
+  :where(input, textarea, select):focus-visible,
+  :where(button, a, [role="button"], [role="tab"]):focus-visible {
+    transition: outline-offset var(--b-motion-fast), box-shadow var(--b-motion-fast);
+  }
+
+  /* Loading shimmer is subtle and never applied to the whole page. */
+  :where(.skeleton, [data-skeleton="true"])::after {
+    animation: b-motion-shimmer 1.8s ease-in-out infinite;
+  }
+  @keyframes b-motion-shimmer {
+    0% { transform: translateX(-110%); opacity: 0; }
+    35% { opacity: .35; }
+    100% { transform: translateX(110%); opacity: 0; }
+  }
+}
+
+/* Touch: preserve feedback without hover transforms or heavy continuous effects. */
+@media (hover: none), (pointer: coarse) {
+  :where(.glass-card-interactive, [data-motion-card], .sa-card):active {
+    transform: scale(.992);
+  }
+}
+
+/* Never animate exam question content, timers, live regions, or user typing. */
+:where([role="timer"], time, [aria-live], [contenteditable="true"],
+  .katex, pre, [data-motion-skip], [data-boardly-motion-static]) {
+  animation: none !important;
+  transition-property: color, background-color, border-color !important;
+}
+
+/* Respect accessibility and Boardly's own low-effects setting. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
+:where(html.smooth-mode, html[data-smooth-mode="true"],
+  html.low-fx, html[data-low-fx="true"]) {
+  --b-motion-fast: 0ms;
+  --b-motion-ui: 0ms;
+  --b-motion-enter: 0ms;
+}
