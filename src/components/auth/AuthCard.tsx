@@ -879,18 +879,6 @@ export function AuthCard({
   // 7. Continue as guest (ONE button only, secondary below main action)
   return (
     <div className="glass glass-panel w-full rounded-[32px] p-6 sm:p-8 flex flex-col gap-5">
-      {/* 1. Dot-matrix "Boardly" Wordmark + COMMONS / Student label */}
-      <div className="flex items-center justify-between">
-        <Logo compact height={26} className="text-[var(--text)]" />
-        <span
-          className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] uppercase tracking-[0.14em] text-[var(--text-primary)]"
-          style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shadow-[0_0_8px_#D71921]" />
-          COMMONS
-        </span>
-      </div>
-
       {/* 2. Segmented Tabs in a Glass Track with Shared Sliding Red Thumb */}
       <div
         role="tablist"
