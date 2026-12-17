@@ -241,7 +241,7 @@ const AccountBookmarks: React.FC = () => {
     (activeTab !== 'formulas' && postList.unavailable);
 
   return (
-    <div className="w-full pb-10 space-y-6">
+    <div className="saved-library w-full pb-10 space-y-6">
       <PageMeta
         title="Bookmarks — Boardly"
         description="Access your saved Formula Vault sheets and bookmarked Boardly Commons posts in one place."

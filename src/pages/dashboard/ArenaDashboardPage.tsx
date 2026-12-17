@@ -130,7 +130,7 @@ export function ArenaDashboardPage() {
   return (
     <div data-student-page="arena" className="w-full flex flex-col gap-6">
       {/* ── Segmented Control: "Leaderboard | Grand Line" ─────────────── */}
-      <div className="w-full max-w-[320px] mx-auto h-11 p-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid grid-cols-2 gap-1 items-center">
+      <div className="arena-switch">
         <Link
           data-boardly-motion-choice aria-current={activeTab === 'leaderboard' ? 'page' : undefined}
           to={tabLink('leaderboard')}
