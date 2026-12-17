@@ -1754,6 +1754,16 @@ export default {
           }
           await ensureCaptainScheduleColumns(db);
           const body = await request.json();
+          if (Array.isArray(body.questions)) {
+            await ensureArenaSessionTable(db);
+            const [startedSession, completedAttempt] = await Promise.all([
+              db.prepare('SELECT 1 AS found FROM arena_attempt_sessions WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+              db.prepare('SELECT 1 AS found FROM test_attempts WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+            ]);
+            if (startedSession || completedAttempt) {
+              return errorResponse(request, env, 'Questions cannot be changed after a student has started or submitted this test.', 'TEST_ALREADY_IN_PROGRESS', 409);
+            }
+          }
           const title = cleanStr(body.title ?? testRow.title, MAX_TITLE_LEN);
           const description = cleanStr(body.description ?? testRow.description, 1000);
           const subject = cleanStr(body.subject ?? testRow.subject, 80);
@@ -1902,6 +1912,14 @@ export default {
         const body = await request.json();
         const rows = Array.isArray(body.questions) ? body.questions : [];
         const replaceExisting = Boolean(body.replace);
+        await ensureArenaSessionTable(db);
+        const [startedSession, completedAttempt] = await Promise.all([
+          db.prepare('SELECT 1 AS found FROM arena_attempt_sessions WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+          db.prepare('SELECT 1 AS found FROM test_attempts WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+        ]);
+        if (startedSession || completedAttempt) {
+          return errorResponse(request, env, 'Questions cannot be changed after a student has started or submitted this test.', 'TEST_ALREADY_IN_PROGRESS', 409);
+        }
 
         if (rows.length === 0) {
           return errorResponse(request, env, 'No question rows provided.', 'EMPTY_QUESTIONS', 400);
