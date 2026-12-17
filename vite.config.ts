@@ -2102,7 +2102,6 @@ export default defineConfig({
             if (id.includes('/node_modules/jspdf/') || id.includes('/node_modules/fflate/') || id.includes('/node_modules/canvg/')) return 'vendor-pdf';
             if (id.includes('/node_modules/katex/')) return 'vendor-math';
             if (id.includes('/node_modules/lucide-react/')) return 'vendor-icons';
-            if (id.includes('/node_modules/framer-motion/')) return 'vendor-motion';
             if (id.includes('/node_modules/firebase/') || id.includes('/node_modules/@firebase/')) return 'vendor-firebase';
             if (id.includes('/node_modules/html2canvas/')) return 'vendor-html2canvas';
             if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/') || id.includes('/node_modules/scheduler/')) return 'vendor-react';

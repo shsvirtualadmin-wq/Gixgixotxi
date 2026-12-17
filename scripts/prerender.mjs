@@ -22,7 +22,8 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT, 'dist');
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const DATA_POSTS_PATH = path.join(ROOT, 'data', 'cloudflare_d1_posts.json');
+// Only published content metadata is committed; never read a raw account/database export.
+const DATA_POSTS_PATH = path.join(ROOT, 'data', 'public-posts-seo.json');
 const SYLLABUS_TS_PATH = path.join(ROOT, 'src', 'constants', 'syllabusMap.ts');
 const PLAN_TIER_TS_PATH = path.join(ROOT, 'src', 'lib', 'planTier.ts');
 
@@ -335,7 +336,7 @@ function loadPublicPosts() {
     });
     return { posts: publicPosts, comments: allComments };
   } catch (err) {
-    console.warn('[prerender] Could not read cloudflare_d1_posts.json:', err?.message);
+    console.warn('[prerender] Could not read public-posts-seo.json:', err?.message);
     return { posts: [], comments: [] };
   }
 }
