@@ -915,7 +915,7 @@ function NotificationsInbox() {
       <div className="bd-inbox-wrap">
         <header className="bd-inbox-hero">
           <div className="bd-inbox-hero-copy">
-            <h1>{t('notifications.title')}</h1>
+            <h1><img src="/bodi-alert.webp" alt="" width={36} height={36} className="inline-block shrink-0 align-middle" /> {t('notifications.title')}</h1>
           </div>
           <div className="bd-inbox-unread" role="status" aria-live="polite">
             <span className="bd-inbox-unread-dot" aria-hidden="true" />

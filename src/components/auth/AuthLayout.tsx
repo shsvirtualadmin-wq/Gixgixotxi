@@ -22,7 +22,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         className="hidden md:block pointer-events-none fixed inset-0 z-0 opacity-60"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 50% 18%, rgba(215, 25, 33, 0.08), transparent 55%), radial-gradient(rgba(128, 128, 138, 0.14) 1px, transparent 1px)',
+            'radial-gradient(circle at 50% 18%, rgba(108, 77, 255, 0.08), transparent 55%), radial-gradient(rgba(128, 128, 138, 0.14) 1px, transparent 1px)',
           backgroundSize: '100% 100%, 22px 22px',
         }}
       />

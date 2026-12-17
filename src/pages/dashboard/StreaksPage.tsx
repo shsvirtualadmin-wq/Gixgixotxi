@@ -174,7 +174,7 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
       <section className={`stx-panel stx-hero${countedNow ? ' stx-counted-now' : ''}`} aria-labelledby="stx-current">
         <div className="stx-hero-lead">
           <div className="stx-hero-content">
-            <p className="stx-kicker"><Flame size={14} aria-hidden="true" /> Current streak</p>
+            <p className="stx-kicker">{current === 0 && best > 0 ? <img src="/bodi-missed.webp" alt="" width={32} height={32} className="inline-block shrink-0 align-middle" /> : <Flame size={14} aria-hidden="true" />} Current streak</p>
             <h2 id="stx-current"><strong>{current}</strong> <span>{current === 1 ? 'day' : 'days'}</span></h2>
             <p className="stx-best">Personal best · {best} {best === 1 ? 'day' : 'days'}</p>
             {historyReady && <span className="stx-day-state" data-secured={securedToday}>
@@ -368,7 +368,7 @@ export function StreaksPage() {
         <AdSlot slotId="features_mid" instanceKey="streaks-mobile" wrapperClassName="mt-4 lg:hidden" />
       </main>
       {authenticated && toast?.uid === uid && typeof document !== 'undefined' && createPortal(
-        <div className="stx-toast" role="status"><Trophy size={20} aria-hidden="true" /><span><strong>{toast && milestoneName(toast.badge)}</strong><small>Streak badge unlocked</small></span></div>, document.body,
+        <div className="stx-toast" role="status"><img src="/bodi-celebrate.webp" alt="" width={42} height={42} className="inline-block shrink-0 align-middle" /><span><strong>{toast && milestoneName(toast.badge)}</strong><small>Streak badge unlocked</small></span></div>, document.body,
       )}
     </div>
   );

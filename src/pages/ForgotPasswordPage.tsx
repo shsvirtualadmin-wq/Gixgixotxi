@@ -155,17 +155,17 @@ export function ForgotPasswordPage() {
               {error && (
                 <div
                   role="alert"
-                  className="p-3.5 bg-[#D71921]/10 border border-[#D71921]/40 rounded-2xl text-xs text-[var(--text)] space-y-2 text-start"
+                  className="p-3.5 bg-[#6C4DFF]/10 border border-[#6C4DFF]/40 rounded-2xl text-xs text-[var(--text)] space-y-2 text-start"
                 >
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle size={15} className="text-[#D71921] shrink-0 mt-0.5" />
+                    <AlertCircle size={15} className="text-[#6C4DFF] shrink-0 mt-0.5" />
                     <span className="leading-relaxed">{error}</span>
                   </div>
                   {showSignUpHint && (
                     <div className="ps-6 pt-1">
                       <Link
                         to="/signup"
-                        className="inline-flex items-center gap-1.5 font-semibold text-[#D71921] underline hover:opacity-80"
+                        className="inline-flex items-center gap-1.5 font-semibold text-[#6C4DFF] underline hover:opacity-80"
                       >
                         <UserPlus size={13} />
                         <span>{t('auth.createAccountWithEmail')}</span>
@@ -216,7 +216,7 @@ export function ForgotPasswordPage() {
 
             <p className="text-center text-xs text-[var(--text-muted)]">
               {t('auth.rememberedPassword')}{' '}
-              <Link to={loginUrl} className="text-[#D71921] font-semibold hover:underline">
+              <Link to={loginUrl} className="text-[#6C4DFF] font-semibold hover:underline">
                 {t('auth.signIn')}
               </Link>
             </p>

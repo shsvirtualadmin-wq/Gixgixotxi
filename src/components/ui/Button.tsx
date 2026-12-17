@@ -45,7 +45,7 @@ export function Button({
     color = '#FFFFFF';
     border = '1px solid rgba(255, 255, 255, 0.22)';
     boxShadow =
-      '0 10px 24px -6px rgba(215, 25, 33, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.28)';
+      '0 10px 24px -6px rgba(108, 77, 255, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.28)';
   } else if (variant === 'secondary' || variant === 'outline') {
     bg = 'var(--glass-pill-bg)';
     color = 'var(--text)';

@@ -247,8 +247,8 @@ export function Navbar() {
                               active
                                 ? 'text-[var(--accent-red)] font-bold bg-transparent border-0 shadow-none'
                                 : isDark
-                                  ? 'text-[var(--text)] hover:text-[#D71921] hover:bg-white/[0.07]'
-                                  : 'text-[#111827] hover:text-[#D71921] hover:bg-black/[0.04]'
+                                  ? 'text-[var(--text)] hover:text-[#6C4DFF] hover:bg-white/[0.07]'
+                                  : 'text-[#111827] hover:text-[#6C4DFF] hover:bg-black/[0.04]'
                             }`}
                             style={{ opacity: isOpen ? 1 : 0, transform: isOpen ? 'translateY(0)' : 'translateY(-6px)' }}
                           >
@@ -318,7 +318,7 @@ export function Navbar() {
                 <Link
                   to="/signup"
                   onClick={handleClose}
-                  className="w-full flex items-center justify-center rounded-full transition-all text-[14px] font-semibold bg-[#D71921] hover:bg-[#b8141b] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] active:scale-[0.98]"
+                  className="w-full flex items-center justify-center rounded-full transition-all text-[14px] font-semibold bg-[#6C4DFF] hover:bg-[#5032C9] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] active:scale-[0.98]"
                   style={{
                     height: '48px',
                     fontFamily: 'var(--font-heading)',
@@ -365,7 +365,7 @@ export function Navbar() {
                           onClick={() => setTheme(mode)}
                           className={`px-3.5 py-1.5 rounded-full capitalize transition-all cursor-pointer text-[13px] ${
                             isSelected
-                              ? 'bg-[#D71921] text-white font-semibold shadow-sm'
+                              ? 'bg-[#6C4DFF] text-white font-semibold shadow-sm'
                               : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                           }`}
                         >

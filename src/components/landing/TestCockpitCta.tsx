@@ -10,7 +10,7 @@ export const TestCockpitCta = React.memo(function TestCockpitCta() {
           <div className="flex justify-center mb-5">
             <span className="section-chip">
               <span
-                className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
+                className="w-1.5 h-1.5 rounded-full bg-[#6C4DFF] shrink-0"
                 aria-hidden="true"
               />
               Test Cockpit

@@ -1460,7 +1460,7 @@ export function OverviewPage() {
                       }`}
                       aria-label="Time remaining"
                     >
-                      <Clock size={14} className="text-[#d71921] shrink-0" />
+                      <Clock size={14} className="text-[#6C4DFF] shrink-0" />
                       <span className="nt-doto">{formatDurationClock(remainingSeconds)}</span>
                     </div>
 

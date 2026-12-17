@@ -37,14 +37,14 @@ export function NotFoundPage() {
           </div>
           <div className="flex justify-center">
             <span className="section-chip-red">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#6C4DFF] animate-pulse" />
               {t('notFound.error404')}
             </span>
           </div>
 
           <div>
             <h1
-              className="text-6xl sm:text-7xl font-black text-[#D71921] font-dot tracking-tight drop-shadow-[0_0_24px_rgba(215,25,33,0.4)] ltr-nums"
+              className="text-6xl sm:text-7xl font-black text-[#6C4DFF] font-dot tracking-tight drop-shadow-[0_0_24px_rgba(108, 77, 255,0.4)] ltr-nums"
               style={{ fontFamily: 'var(--font-dot)' }}
             >
               404
