@@ -202,3 +202,72 @@ test('a stale primary credential does not mask a valid project-aligned alias or 
   assert.equal(inconsistent.ok,false);
   assert.equal(inconsistent.saProjectId,'different-project');
 });
+
+test('Boardly OTP ownership permits plan email even if Firebase has not synced its flag', async () => {
+  const { recordProductEmailOwnership } = await import('../functions/_utils/productEmailOwnership.ts');
+  const { createHmac } = await import('node:crypto');
+  const secret = 'fixture-secret';
+  const hash = createHmac('sha256', secret).update('email:verified@example.test').digest('hex');
+  let proof;
+  const DB = {
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async run() {
+          if (sql.startsWith('INSERT INTO product_email_ownership')) proof = {uid:args[0], hash:args[1]};
+          return {success:true};
+        },
+        async first() {
+          assert.match(sql, /FROM product_email_ownership/);
+          return proof?.uid === args[0] && proof.hash === args[1] ? {user_id:proof.uid} : null;
+        }
+      };
+    }
+  };
+  await recordProductEmailOwnership(DB, uid, hash, now);
+  const unverified = async u => ({ok:true,user:{uid:u,email:'verified@example.test',emailVerified:false}});
+  const f=fixture();
+  const response=await handleAdminStudentPlan(req(),{...env,DB,OTP_HMAC_SECRET:secret},{...f.deps,resolveAccount:unverified});
+  assert.equal((await response.json()).email,'queued');
+  assert.equal(f.sends,1);
+
+  const changedAddress=fixture();
+  const changed=await handleAdminStudentPlan(req(),{...env,DB,OTP_HMAC_SECRET:secret},{
+    ...changedAddress.deps, resolveAccount:async u=>({ok:true,user:{uid:u,email:'different@example.test',emailVerified:false}}),
+  });
+  const changedBody=await changed.json();
+  assert.equal(changedBody.email,'skipped');
+  assert.equal(changedBody.emailReason,'email_unverified');
+  assert.equal(changedAddress.sends,0);
+
+  const wrongSecret=fixture();
+  const wrong=await handleAdminStudentPlan(req(),{...env,DB,OTP_HMAC_SECRET:'different-secret'},{...wrongSecret.deps,resolveAccount:unverified});
+  assert.equal((await wrong.json()).emailReason,'email_unverified');
+  assert.equal(wrongSecret.sends,0);
+});
+test('plan grants disclose safe skip and failure reasons without sending to unverified or disabled users', async () => {
+  for (const [target, reason, status] of [
+    [{ok:true,user:{uid,email:'verified@example.test',emailVerified:false}},'email_unverified','skipped'],
+    [{ok:true,user:{uid,email:'verified@example.test',emailVerified:true,disabled:true}},'account_disabled','skipped'],
+    [{ok:true,user:null},'account_not_found','skipped'],
+    [{ok:true,user:{uid:'other_uid',email:'verified@example.test',emailVerified:true}},'account_not_found','skipped'],
+    [{ok:true,user:{uid,email:'not-an-email',emailVerified:true}},'invalid_email','skipped'],
+    [{ok:false,status:403,detail:'fixture-private-detail'},'account_lookup_failed','failed'],
+  ]) {
+    const f=fixture();
+    const response=await handleAdminStudentPlan(req(),env,{...f.deps,resolveAccount:async()=>target});
+    const body=await response.json();
+    assert.equal(body.email,status);
+    assert.equal(body.emailReason,reason);
+    assert.equal(getSubscriptionPlan(f.data.get('users/'+uid),now),'plus');
+    assert.equal(f.sends,0);
+    assert.doesNotMatch(JSON.stringify(body), /fixture-private-detail/);
+  }
+});
+test('email ownership records are written only on successful emailed challenge paths', () => {
+  const source=readFileSync('functions/api/auth/[[path]].ts','utf8');
+  assert.equal((source.match(/await recordProductEmailOwnership\(/g)||[]).length,2);
+  assert.match(source,/recordProductEmailOwnership\(db, codeRow.user_id, codeRow.email_hash, nowMs\)/);
+  assert.match(source,/recordProductEmailOwnership\(db, uid, activeCode.email_hash, nowMs\)/);
+});
