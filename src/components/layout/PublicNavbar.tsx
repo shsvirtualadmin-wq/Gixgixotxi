@@ -161,8 +161,8 @@ export function Navbar() {
         <Link
           to="/signup"
           onClick={handleClose}
-          className="h-9 px-4.5 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold bg-white text-[#780a14] hover:bg-white/90 transition-colors whitespace-nowrap"
-          style={{ color: '#780a14' }}
+          className="h-9 px-4.5 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold bg-white text-[#351e94] hover:bg-white/90 transition-colors whitespace-nowrap"
+          style={{ color: '#351e94' }}
         >
           Get Started
         </Link>
