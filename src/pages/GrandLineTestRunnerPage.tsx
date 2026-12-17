@@ -1077,8 +1077,9 @@ export function GrandLineTestRunnerPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={savingAnswer || submitting}
                 onClick={() => { void handleFinish(); }}
-                className="text-xs text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <ArrowLeft size={14} /> Submit &amp; Exit
               </button>
@@ -1111,7 +1112,7 @@ export function GrandLineTestRunnerPage() {
               <button
                 type="button"
                 onClick={handleFinish}
-                disabled={submitting}
+                disabled={submitting || savingAnswer}
                 className="px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold hover:opacity-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
               >
                 Submit Test
@@ -1238,7 +1239,7 @@ export function GrandLineTestRunnerPage() {
             <button
               type="button"
               onClick={handleFinish}
-              disabled={submitting}
+              disabled={submitting || savingAnswer}
               className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 size={15} />
