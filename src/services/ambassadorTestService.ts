@@ -846,13 +846,12 @@ export async function getTestLeaderboard(testId: string): Promise<AmbassadorTest
 export async function getGrandLineLeaderboard(maxCount = 50): Promise<GrandLineLeaderboardEntry[]> {
   const cacheKey = `gl_lb:${maxCount}`;
   return cachedFetch(cacheKey, async () => {
-    try {
-      const data = await api.get<{ leaderboard?: any[]; results?: any[] }>(
+    const data = await api.get<{ leaderboard?: any[]; results?: any[] }>(
         `/api/leaderboard/grand-line?limit=${maxCount}`,
         { silentErrorToast: true, skipAuth: true, timeoutMs: 20000 }
       );
-      const list = data.leaderboard || data.results || [];
-      return list.map((d: any, idx: number) => {
+    const list = data.leaderboard || data.results || [];
+    return list.map((d: any, idx: number) => {
         const uid = String(d.uid || d.userUid || '');
         const displayName = String(
           d.displayName || d.userName || d.studentName || d.name || 'Student'
@@ -881,10 +880,7 @@ export async function getGrandLineLeaderboard(maxCount = 50): Promise<GrandLineL
           lastTestTitle: formatMockCircuitTitle(String(d.lastTestTitle || d.testTitle || `${GRAND_LINE_NAME} Test`), d.testId),
           updatedAt: toTimestampCompat(d.updatedAt || d.createdAt),
         };
-      });
-    } catch {
-      return [];
-    }
+    });
   });
 }
 
