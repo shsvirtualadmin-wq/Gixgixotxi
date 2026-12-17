@@ -1,24 +1,14 @@
 /* Boardly Motion 2.0 — one coordinated, accessible motion language. */
 :root {
-  --b-motion-ease: cubic-bezier(.2,.8,.2,1);
-  --b-motion-spring: cubic-bezier(.22,1,.36,1);
+  --b-motion-ease: var(--boardly-motion-ease);
+  --b-motion-spring: var(--boardly-motion-ease);
   --b-motion-fast: 160ms;
-  --b-motion-ui: 240ms;
-  --b-motion-enter: 420ms;
-  --b-motion-stagger: 48ms;
+  --b-motion-ui: 320ms;
+  --b-motion-enter: var(--boardly-motion-panel);
+  --b-motion-stagger: 24ms;
 }
 
-/* Route marker: animate only meaningful content, never the page shell. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-boardly-motion-route] [data-boardly-route-enter="a"],
-  [data-boardly-motion-route] [data-boardly-route-enter="b"] {
-    animation: b-motion-route-in var(--b-motion-enter) var(--b-motion-spring) both;
-  }
-  @keyframes b-motion-route-in {
-    from { opacity: 0; translate: 0 12px; filter: blur(2px); }
-    to { opacity: 1; translate: 0 0; filter: blur(0); }
-  }
-
   /* Shared interactive surfaces: restrained lift, never scale the layout. */
   :where(button, a, [role="button"], [role="tab"], [role="switch"],
     input, textarea, select, summary) {
@@ -43,14 +33,14 @@
   :where([role="dialog"], [role="menu"], [data-admin-sheet],
     .avatar-dropdown-panel, .more-sheet-panel, .ag-popover-panel,
     .boardly-motion-panel) {
-    animation: b-motion-panel-in 280ms var(--b-motion-spring) both;
+    animation: b-motion-panel-in var(--b-motion-enter) var(--b-motion-spring) backwards;
   }
   @keyframes b-motion-panel-in {
-    from { opacity: 0; transform: translate3d(0,8px,0) scale(.99); }
-    to { opacity: 1; transform: translate3d(0,0,0) scale(1); }
+    from { opacity: 0; translate: 0 6px; }
+    to { opacity: 1; translate: 0 0; }
   }
   :where(.modal-backdrop, .aqb-sheet-backdrop, [data-backdrop]) {
-    animation: b-motion-backdrop-in 200ms ease-out both;
+    animation: b-motion-backdrop-in var(--b-motion-enter) var(--b-motion-ease) both;
   }
   @keyframes b-motion-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 

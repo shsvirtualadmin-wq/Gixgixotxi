@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
-const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+const ease = "cubic-bezier(.25,.75,.25,1)";
+const entranceMs = 680;
 const hero = "[data-motion-hero]";
 const card =
   ".glass-card,.glass-panel,.glass-card-highlight,[data-motion-card],.sa-card";
@@ -18,7 +19,7 @@ const skip =
   '[data-boardly-motion-static], [contenteditable], [role="timer"], time, [aria-live], .katex, pre, [data-motion-skip]';
 // One predictable entrance direction prevents adjacent elements from
 // colliding visually as they reveal during scroll.
-const effects = ["translateY(14px)"];
+const effects = ["translateY(8px)"];
 const numberPattern = /^([+]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%|\+|k|K|M| XP)?$/;
 
 export function useBoardlyMotion() {
@@ -86,18 +87,18 @@ function installTouchMotion() {
       const el = entry.target as HTMLElement;
       pending.delete(el);
       observer.unobserve(el);
-      if (!el.isConnected || el.closest(
+      if (!el.isConnected || el.hasAttribute('data-boardly-route-enter') || el.closest(
         '[data-boardly-motion-static], [data-motion-skip], [aria-live], [role="timer"], time, .katex, pre'
       )) continue;
       seen.add(el);
       el.animate(
         [
-          { opacity: 0, transform: "translate3d(0, 16px, 0)" },
+          { opacity: 0, transform: "translate3d(0, 8px, 0)" },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ],
         {
-          duration: 520,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          duration: entranceMs,
+          easing: ease,
           fill: "none",
         },
       );
@@ -229,11 +230,11 @@ function installMotion() {
         ? el.matches("h1")
           ? 0
           : el.matches("p")
-            ? 100
+            ? 24
             : el.hasAttribute("data-actions")
-              ? 200
-              : 300
-        : Math.min(index, 6) * 90;
+              ? 48
+              : 72
+        : Math.min(index, 3) * 24;
       if (el.matches(stat)) count(el, delay);
       if (el.hasAttribute("data-boardly-route-enter") && !inHero) continue;
       if (el.matches("section") && el.querySelector(".grid,h1,h2")) continue;
@@ -243,7 +244,7 @@ function installMotion() {
           { opacity: 0, transform: effects[0] },
           { opacity: 1, transform: "none" },
         ],
-        520,
+        entranceMs,
         delay,
       );
     }

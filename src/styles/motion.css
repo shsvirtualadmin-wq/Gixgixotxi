@@ -1,21 +1,21 @@
 /* Shared timings for short, input-driven feedback. Shared motion defaults. */
 :root {
   --boardly-motion-quick: 320ms;
-  --boardly-motion-route: 460ms;
+  --boardly-motion-route: 680ms;
   --boardly-motion-route-offset: 6px;
   --boardly-motion-lead-delay: 22ms;
-  --boardly-motion-panel: 320ms;
-  --boardly-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --boardly-motion-panel: 680ms;
+  --boardly-motion-ease: cubic-bezier(.25,.75,.25,1);
   --boardly-motion-panel-offset: 6px;
 }
 
 @media (pointer: coarse) {
   :root {
     --boardly-motion-quick: 320ms;
-    --boardly-motion-route: 460ms;
+    --boardly-motion-route: 680ms;
     --boardly-motion-route-offset: 4px;
     --boardly-motion-lead-delay: 12ms;
-    --boardly-motion-panel: 320ms;
+    --boardly-motion-panel: 680ms;
     --boardly-motion-panel-offset: 4px;
   }
 }
@@ -548,7 +548,7 @@
 @media (prefers-reduced-motion: no-preference) {
   :where(html[data-bm-enabled]) {
     & {
-      --bm: cubic-bezier(0.22, 1, 0.36, 1);
+      --bm: var(--boardly-motion-ease);
       --bm-transition: 360ms var(--bm);
     }
     .bm-wave {
@@ -572,7 +572,7 @@
       inset: 0;
       filter: blur(3px);
       pointer-events: none;
-      animation: bm-soft 520ms var(--bm) both;
+      animation: bm-soft var(--boardly-motion-panel) var(--bm) both;
     }
     [data-motion-hero] [data-preview],
     [data-motion-hero] > .absolute {
@@ -694,7 +694,7 @@
       .ag-popover-panel,
       [data-admin-sheet]
     ) {
-      animation: bm-enter 400ms var(--bm);
+      animation: bm-enter var(--boardly-motion-panel) var(--bm);
     }
     :is(.modal-backdrop, .aqb-sheet-backdrop, [data-backdrop]) {
       backdrop-filter: blur(6px);
@@ -771,7 +771,7 @@
         [aria-expanded="true"] + .bm-answer
       )
       > div {
-      animation: bm-enter 360ms var(--bm);
+      animation: bm-enter var(--boardly-motion-panel) var(--bm);
     }
     .bm-question:has([aria-expanded="true"]) {
       border-color: var(--accent-red-border);
@@ -854,7 +854,7 @@ html:not([data-bm-enabled]) .bm-answer[aria-hidden="true"] {
 @media (prefers-reduced-motion: no-preference) {
   :where(html[data-bm-enabled]) {
     .boardly-mobile-menu-panel-slot > div {
-      animation: bm-menu 380ms var(--bm);
+      animation: bm-menu var(--boardly-motion-panel) var(--bm);
     }
     .bm-question button {
       scale: 1 !important;
