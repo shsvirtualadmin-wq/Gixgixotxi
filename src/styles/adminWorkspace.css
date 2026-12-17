@@ -169,3 +169,139 @@
 @media (max-width:370px) {
   [data-admin-workspace] .sa-nav.open .sa-nav-links {grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Mobile layout hardening: keep admin navigation and page content inside the
+   viewport instead of allowing legacy flex rules to create clipped overlays. */
+@media (max-width: 860px) {
+  [data-admin-shell="true"] .sa-app {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 12px;
+    overflow-x: clip;
+  }
+
+  [data-admin-shell="true"] .sa-nav {
+    position: relative;
+    inset: auto;
+    z-index: 30;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open {
+    align-items: stretch;
+    background: var(--sa-cd);
+    border: 1px solid var(--bw-edge) !important;
+    box-shadow: 0 12px 30px rgb(15 23 42 / .10);
+    padding: 10px;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-nav-top {
+    min-width: 0;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-nav-links {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    max-height: min(62dvh, 520px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-g,
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-search,
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-empty,
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-footer {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-ni {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    flex: initial;
+    box-sizing: border-box;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-ni .truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  [data-admin-shell="true"] .sa-main,
+  [data-admin-shell="true"] .sa-main > div,
+  [data-admin-shell="true"] [data-admin-page] {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  [data-admin-shell="true"] .sa-hd {
+    align-items: flex-start;
+  }
+
+  [data-admin-shell="true"] .sa-hd > :last-child {
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  [data-admin-shell="true"] [data-admin-page="users"] {
+    overflow-x: clip;
+  }
+
+  [data-admin-shell="true"] [data-admin-page="users"] [data-users-sticky-search-bar] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  [data-admin-shell="true"] [data-admin-page="users"] [data-users-search-wrap] {
+    min-width: 0;
+  }
+
+  [data-admin-shell="true"] [data-admin-page="users"] [data-users-search-wrap] input {
+    min-width: 0;
+    width: 100%;
+  }
+
+  [data-admin-shell="true"] [data-admin-page="users"] .sa-user-card,
+  [data-admin-shell="true"] [data-admin-page="users"] [data-user-card] {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  [data-admin-shell="true"] .sa-app {
+    padding-inline: 10px;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-nav-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-admin-shell="true"] [data-admin-page="users"] .sa-hd {
+    gap: 8px;
+  }
+
+  [data-admin-shell="true"] [data-admin-page="users"] .sa-hd > :last-child {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+  }
+}
