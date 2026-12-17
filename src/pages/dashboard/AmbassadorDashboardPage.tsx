@@ -96,6 +96,39 @@ function getRankSquareClass(rank: number): string {
   return 'ncd-rank-square';
 }
 
+type ExaminerQuestionMetric = { key: string; position: number; question: string; attempts: number; correct: number; accuracy: number };
+
+function buildExaminerQuestionMetrics(rows: AmbassadorTestAttempt[]): ExaminerQuestionMetric[] {
+  const metrics = new Map<string, ExaminerQuestionMetric>();
+  rows.forEach((attempt) => {
+    (attempt.gradedQuestions || []).forEach((graded, index) => {
+      const key = String(graded.id || `question-${graded.position ?? index + 1}`);
+      const current = metrics.get(key) || { key, position: Math.max(1, Number(graded.position ?? index + 1)), question: String(graded.question || `Question ${index + 1}`), attempts: 0, correct: 0, accuracy: 0 };
+      current.attempts += 1;
+      if (graded.isCorrect === true) current.correct += 1;
+      current.accuracy = Math.round((current.correct / current.attempts) * 100);
+      metrics.set(key, current);
+    });
+  });
+  return Array.from(metrics.values()).sort((a, b) => a.position - b.position);
+}
+
+function csvCell(value: unknown): string {
+  return '"' + String(value ?? '').replace(/"/g, '""') + '"';
+}
+
+function downloadCsv(filename: string, rows: unknown[][]): void {
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function getNcdPressHandlers(disabled?: boolean) {
   return {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
@@ -323,6 +356,34 @@ export function AmbassadorDashboardPage() {
     const countSum = withAttempts.reduce((acc, t) => acc + (Number(t.attemptsCount) || 1), 0);
     return countSum > 0 ? Math.round(weightedSum / countSum) : 0;
   })();
+  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(testResults), [testResults]);
+  const resultAveragePct = testResults.length ? Math.round(testResults.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / testResults.length) : 0;
+  const resultCompletionPct = (() => {
+    const expected = Number(myTests.find((test) => test.id === selectedResultTestId)?.attemptsCount || 0);
+    return expected > 0 ? Math.min(100, Math.round((testResults.length / expected) * 100)) : null;
+  })();
+  const resultGradedAttemptCount = testResults.filter((row) => Array.isArray(row.gradedQuestions) && row.gradedQuestions.length > 0).length;
+  const hardestQuestions = resultQuestionMetrics.filter((question) => question.attempts > 0).slice().sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts).slice(0, 5);
+
+  const exportStudentResults = () => {
+    const selectedTest = myTests.find((test) => test.id === selectedResultTestId);
+    if (!selectedTest || testResults.length === 0) return;
+    const filename = 'boardly-' + selectedTest.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-results.csv';
+    downloadCsv(filename, [
+      ['Rank', 'Student', 'Score', 'Total Questions', 'Accuracy (%)', 'Time Taken (seconds)', 'Submission Date'],
+      ...testResults.map((row, index) => [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '']),
+    ]);
+  };
+
+  const exportQuestionAnalysis = () => {
+    const selectedTest = myTests.find((test) => test.id === selectedResultTestId);
+    if (!selectedTest || resultQuestionMetrics.length === 0) return;
+    const filename = 'boardly-' + selectedTest.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-question-analysis.csv';
+    downloadCsv(filename, [
+      ['Question Number', 'Question', 'Attempts', 'Correct Answers', 'Accuracy (%)', 'Incorrect Rate (%)'],
+      ...resultQuestionMetrics.map((question) => [question.position, question.question, question.attempts, question.correct, question.accuracy, 100 - question.accuracy]),
+    ]);
+  };
   const grantsUsedThisMonth = grantSummary?.usedThisMonth ?? 0;
   const grantsMonthlyCap = grantSummary?.monthlyCap ?? CAPTAIN_MONTHLY_GRANT_CAP;
   const grantsRemainingThisMonth = grantSummary?.remainingThisMonth ?? CAPTAIN_MONTHLY_GRANT_CAP;
@@ -1453,6 +1514,43 @@ export function AmbassadorDashboardPage() {
                   </div>
                 )}
               </div>
+
+              {!loadingResults && !resultsError && testResults.length > 0 && (
+                <div className="ncd-card space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>TEST PERFORMANCE ANALYTICS</h3>
+                      <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>Calculated from submissions returned by the results service.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={exportStudentResults} className="ncd-btn ncd-glass min-h-[40px] px-3 py-2 text-xs"><Download size={13} /><span>Student CSV</span></button>
+                      <button type="button" onClick={exportQuestionAnalysis} disabled={resultQuestionMetrics.length === 0} className="ncd-btn ncd-glass min-h-[40px] px-3 py-2 text-xs disabled:opacity-50"><Download size={13} /><span>Question CSV</span></button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{testResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Recorded / reported attempts</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{testResults.length}</p></div>
+                  </div>
+                  <div className="space-y-3">
+                    <div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>MOST DIFFICULT QUESTIONS</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Ranked by lowest observed accuracy across graded responses.</p></div>
+                    {hardestQuestions.length === 0 ? (
+                      <div className="ncd-empty-box"><BarChart3 size={24} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} /><p className="text-xs font-semibold" style={{ color: 'var(--cw-text)' }}>Question-level analysis is not available yet</p><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>The results API must return graded question details. Student score summaries and CSV export remain available.</p></div>
+                    ) : (
+                      <div className="space-y-3">
+                        {hardestQuestions.map((question) => (
+                          <div key={question.key} className="space-y-1.5">
+                            <div className="flex items-start justify-between gap-3"><p className="text-xs font-medium min-w-0 flex-1" style={{ color: 'var(--cw-text)' }}>Q{question.position}. {question.question}</p><span className="text-xs font-bold tabular-nums shrink-0" style={{ color: 'var(--cw-red-text)' }}>{question.accuracy}%</span></div>
+                            <div className="h-2 rounded-full overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)]"><div className="h-full rounded-full bg-[var(--cw-red-text)] transition-[width] duration-300" style={{ width: `${question.accuracy}%` }} /></div>
+                            <p className="text-[10px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{question.correct} correct of {question.attempts} graded responses</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
