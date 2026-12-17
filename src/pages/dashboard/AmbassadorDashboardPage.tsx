@@ -129,6 +129,20 @@ function downloadCsv(filename: string, rows: unknown[][]): void {
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function getAttemptDateMs(attempt: AmbassadorTestAttempt): number | null {
+  const candidates = [attempt.submittedAt, attempt.createdAt, attempt.date];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    let value: number | null = null;
+    if (typeof candidate === 'number') value = candidate;
+    else if (typeof candidate === 'string') { const parsed = Date.parse(candidate); if (Number.isFinite(parsed)) value = parsed; }
+    else if (typeof candidate.toMillis === 'function') { const parsed = Number(candidate.toMillis()); if (Number.isFinite(parsed)) value = parsed; }
+    else if (typeof candidate.seconds === 'number') value = candidate.seconds * 1000;
+    else if (typeof candidate.toDate === 'function') { const date = candidate.toDate(); const parsed = date instanceof Date ? date.getTime() : NaN; if (Number.isFinite(parsed)) value = parsed; }
+    if (value !== null && Number.isFinite(value) && value > 0) return value;
+  }
+  return null;
+}
 function getNcdPressHandlers(disabled?: boolean) {
   return {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
@@ -168,6 +182,9 @@ export function AmbassadorDashboardPage() {
   const [loadingResults, setLoadingResults] = useState(false);
   const [resultsError, setResultsError] = useState<string | null>(null);
   const resultsRequestIdRef = useRef(0);
+  const [resultSearch, setResultSearch] = useState('');
+  const [resultSort, setResultSort] = useState<'rank' | 'score' | 'name'>('rank');
+  const [resultDateRange, setResultDateRange] = useState<'all' | '7' | '30'>('all');
 
   // Create / Edit Quiz Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -356,13 +373,39 @@ export function AmbassadorDashboardPage() {
     const countSum = withAttempts.reduce((acc, t) => acc + (Number(t.attemptsCount) || 1), 0);
     return countSum > 0 ? Math.round(weightedSum / countSum) : 0;
   })();
-  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(testResults), [testResults]);
-  const resultAveragePct = testResults.length ? Math.round(testResults.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / testResults.length) : 0;
+  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(filteredTestResults), [filteredTestResults]);
+  const filteredTestResults = React.useMemo(() => {
+    const query = resultSearch.trim().toLocaleLowerCase();
+    const cutoff = resultDateRange === 'all' ? null : Date.now() - Number(resultDateRange) * 24 * 60 * 60 * 1000;
+    const filtered = testResults.filter((row) => {
+      const name = String(row.userName || row.studentName || row.name || '').toLocaleLowerCase();
+      if (query && !name.includes(query)) return false;
+      if (cutoff !== null) { const timestamp = getAttemptDateMs(row); if (timestamp === null || timestamp < cutoff) return false; }
+      return true;
+    });
+    return filtered.sort((a, b) => {
+      if (resultSort === 'name') return String(a.userName || a.studentName || '').localeCompare(String(b.userName || b.studentName || ''));
+      if (resultSort === 'score') return Number(b.percentage || 0) - Number(a.percentage || 0) || Number(a.timeTakenSeconds || 0) - Number(b.timeTakenSeconds || 0);
+      return Number(a.rank ?? Number.MAX_SAFE_INTEGER) - Number(b.rank ?? Number.MAX_SAFE_INTEGER);
+    });
+  }, [testResults, resultSearch, resultSort, resultDateRange]);
+  const resultTrend = React.useMemo(() => {
+    const days = resultDateRange === '7' ? 7 : 14;
+    const buckets = new Map<string, { label: string; count: number; average: number; total: number }>();
+    for (let offset = days - 1; offset >= 0; offset -= 1) {
+      const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - offset);
+      buckets.set(day.toISOString().slice(0, 10), { label: day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), count: 0, average: 0, total: 0 });
+    }
+    testResults.forEach((row) => { const timestamp = getAttemptDateMs(row); if (timestamp === null) return; const key = new Date(timestamp).toISOString().slice(0, 10); const bucket = buckets.get(key); if (bucket) { bucket.count += 1; bucket.total += Number(row.percentage || 0); bucket.average = Math.round(bucket.total / bucket.count); } });
+    return Array.from(buckets.entries()).map(([key, value]) => ({ key, ...value }));
+  }, [testResults, resultDateRange]);
+  const filteredAveragePct = filteredTestResults.length ? Math.round(filteredTestResults.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / filteredTestResults.length) : 0;
+  const resultAveragePct = filteredAveragePct;
   const resultCompletionPct = (() => {
     const expected = Number(myTests.find((test) => test.id === selectedResultTestId)?.attemptsCount || 0);
     return expected > 0 ? Math.min(100, Math.round((testResults.length / expected) * 100)) : null;
   })();
-  const resultGradedAttemptCount = testResults.filter((row) => Array.isArray(row.gradedQuestions) && row.gradedQuestions.length > 0).length;
+  const resultGradedAttemptCount = filteredTestResults.filter((row) => Array.isArray(row.gradedQuestions) && row.gradedQuestions.length > 0).length;
   const hardestQuestions = resultQuestionMetrics.filter((question) => question.attempts > 0).slice().sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts).slice(0, 5);
 
   const exportStudentResults = () => {
