@@ -3,7 +3,6 @@ import { sanitizeUserErrorMessage } from '@/utils/safeErrorMessage';
 import { useParams, useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import {
   Clock,
-  ChevronLeft,
   ChevronRight,
   CheckCircle2,
   XCircle,
