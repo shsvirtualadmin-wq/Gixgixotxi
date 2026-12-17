@@ -752,7 +752,7 @@ export async function saveArenaQuestionAnswer(
   const data = await api.post<{ progress: ArenaQuestionProgress; serverTimeMs?: number }>(
     `/api/tests/${encodeURIComponent(testId)}/progress`,
     { action: 'answer', position, questionId, selectedIndex },
-    { requireAuth: true, silentErrorToast: true }
+    { requireAuth: true, silentErrorToast: true, keepalive: true, timeoutMs: 60000 }
   );
   recordServerTimeOffset(data?.serverTimeMs);
   return data.progress;
