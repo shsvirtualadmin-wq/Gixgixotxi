@@ -7,27 +7,18 @@ const card =
 const stat =
   '[data-count],.stat-value,[class*="stat-"],[class*="metric"],[class*="score"],strong,dd,.text-2xl,.text-3xl,.text-4xl,.text-5xl';
 const reveal = [
-  "main section",
-  "main h1",
-  "main h2",
   "main :is(ul,ol) > li",
   "main .grid > :is(article,section)",
   card,
-  stat,
   hero + " :is(h1,p,[data-actions],[data-preview])",
   ".boardly-mobile-menu-panel-slot a",
   '[role="menuitem"]',
 ].join(",");
 const skip =
   '[data-boardly-motion-static], [contenteditable], [role="timer"], time, [aria-live], .katex, pre, [data-motion-skip]';
-const effects = [
-  "translateY(14px)",
-  "none",
-  "translateX(-10px)",
-  "translateX(10px)",
-  "scale(.965)",
-  "translateY(5px)",
-];
+// One predictable entrance direction prevents adjacent elements from
+// colliding visually as they reveal during scroll.
+const effects = ["translateY(14px)"];
 const numberPattern = /^([+]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%|\+|k|K|M| XP)?$/;
 
 export function useBoardlyMotion() {
@@ -78,7 +69,6 @@ export function useBoardlyMotion() {
  * never alternate directions or animate nested card contents independently.
  */
 function installTouchMotion() {
-  const events = new AbortController();
   const seen = new WeakSet<Element>();
   const pending = new Set<Element>();
   const selector = [
@@ -108,7 +98,7 @@ function installTouchMotion() {
         {
           duration: 520,
           easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-          fill: "both",
+          fill: "none",
         },
       );
     }
@@ -143,7 +133,6 @@ function installTouchMotion() {
   changes.observe(document.body, { childList: true, subtree: true });
 
   return () => {
-    events.abort();
     changes.disconnect();
     observer.disconnect();
     pending.clear();
@@ -249,14 +238,9 @@ function installMotion() {
       if (el.matches(stat)) count(el, delay);
       if (el.hasAttribute("data-boardly-route-enter") && !inHero) continue;
       if (el.matches("section") && el.querySelector(".grid,h1,h2")) continue;
-      const kind = inHero ? 0 : sequence++ % effects.length;
-      const from =
-        kind === 2 || kind === 3
-          ? entry.boundingClientRect.left < 12 ||
-            entry.boundingClientRect.right > innerWidth - 12
-            ? effects[0]
-            : effects[kind]
-          : effects[kind];
+      const kind = 0;
+      sequence += 1;
+      const from = effects[0];
       if (kind === 5 && el.matches("h2") && !el.children.length) {
         el.dataset.motionBlur = el.textContent || "";
         const timer = play(el, [{ opacity: 0 }, { opacity: 1 }], 550, delay);
