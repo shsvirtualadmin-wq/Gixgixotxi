@@ -3987,6 +3987,8 @@ export async function deleteUserAccount(
     () => query(collection(db, 'users', cleanUid, 'following'), limit(200)),
     () => query(collection(db, 'users', cleanUid, 'readAnnouncements'), limit(200)),
     () => query(collection(db, 'publicProfiles', cleanUid, 'following'), limit(200)),
+    () => query(collection(db, 'users', cleanUid, 'followers'), limit(200)),
+    () => query(collection(db, 'publicProfiles', cleanUid, 'followers'), limit(200)),
   ];
   for (const buildQuery of ownedSubcollections) await deleteMatchingDocs(buildQuery);
 
@@ -3994,7 +3996,7 @@ export async function deleteUserAccount(
   const ownedQueries = [
     () => query(collection(db, 'notifications'), where('userId', '==', cleanUid), limit(200)),
     () => query(collection(db, 'follows'), where('followerId', '==', cleanUid), limit(200)),
-    () => query(collection(db, 'follows'), where('followedId', '==', cleanUid), limit(200)),
+    () => query(collection(db, 'follows'), where('followingId', '==', cleanUid), limit(200)),
   ];
   for (const buildQuery of ownedQueries) await deleteMatchingDocs(buildQuery);
 
