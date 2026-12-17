@@ -1,219 +1,346 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import {
+  X,
+  Download,
+  Shuffle,
+  Undo2,
+  Redo2,
+  RotateCcw,
+  Check,
+  Lock,
+  ChevronRight,
+} from "lucide-react";
+import {
+  Bodi,
+  choices,
+  pick,
+  start,
+  type Look,
+  type Category,
+} from "./BodiArt";
+import "./bodiEditor.css";
 
-const moods = {
-  Happy: "celebrate",
-  Proud: "proud",
-  Surprised: "alert",
-  Sad: "missed",
-};
-const colors = { Violet: "#6231df", Midnight: "#211940", Lilac: "#ac92ff" };
-type Upload = (file: File) => Promise<void>;
-
+const categories = Object.keys(choices) as Category[];
+type Upload = (file: File) => Promise<boolean | undefined>;
+function restore(key: string, level: number): Look {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    if (
+      v &&
+      categories.every(
+        (k) =>
+          Number.isInteger(v[k]) &&
+          v[k] >= (k === "Outfits" ? -1 : 0) &&
+          v[k] < choices[k].length,
+      )
+    )
+      return level < 2 && v.Hats === 5 ? { ...v, Hats: 0 } : v;
+  } catch {}
+  return start;
+}
 export function BodiStudio({
   photo,
   cover,
   busy,
   level,
+  uid,
+  uploadError,
 }: {
   photo: Upload;
   cover: Upload;
   busy: boolean;
   level: number;
+  uid: string;
+  uploadError: string;
 }) {
-  const [mood, setMood] = useState<keyof typeof moods>("Happy");
-  const [tone, setTone] = useState<keyof typeof colors>("Violet");
-  const [outfit, setOutfit] = useState("Classic");
-  const [item, setItem] = useState("None");
-  const [ready, setReady] = useState(false);
+  const key = "boardly:bodi:v2:" + uid;
+  const [base, setBase] = useState(() => restore(key, level));
+  const [steps, setSteps] = useState<Look[]>([base]);
+  const [at, setAt] = useState(0);
+  const [tab, setTab] = useState<Category>("Outfits");
+  const [wide, setWide] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
-  const avatar = useRef<HTMLCanvasElement>(null);
-  const banner = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let cancelled = false;
-    setReady(false);
+  const [notice, setNotice] = useState("");
+  const [open, setOpen] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const art = useRef<HTMLDivElement>(null);
+  const look = steps[at];
+  const locked = busy || pending;
+  function change(next: Look) {
+    if (locked || JSON.stringify(next) === JSON.stringify(look)) return;
+    const track = [...steps.slice(Math.max(0, at - 38), at + 1), next];
+    setSteps(track);
+    setAt(track.length - 1);
     setError("");
-    const img = new Image();
-    img.src = "/bodi-" + moods[mood] + ".webp";
-    img
-      .decode()
-      .then(() => {
-        if (cancelled) return;
-        const ctx = avatar.current!.getContext("2d")!;
-        const wide = banner.current!.getContext("2d")!;
-        for (const c of [ctx, wide]) {
-          const w = c.canvas.width;
-          const fill = c.createLinearGradient(0, 0, w, 512);
-          fill.addColorStop(0, colors[tone]);
-          fill.addColorStop(1, "#16112f");
-          c.fillStyle = fill;
-          c.fillRect(0, 0, w, 512);
-          c.strokeStyle = "#ffffff33";
-          c.lineWidth = 3;
-          for (let i = 1; i <= 8; i++) {
-            c.beginPath();
-            c.arc(w * 0.78, 256, 90 * i, 0, Math.PI * 2);
-            c.stroke();
-          }
-        }
-        const draw = (c: CanvasRenderingContext2D) => {
-          c.save();
-          if (outfit !== "Classic") {
-            c.fillStyle =
-              outfit === "Medic"
-                ? "#faf7ff"
-                : outfit === "Astronaut"
-                  ? "#b9b3ec"
-                  : "#ffb800";
-            c.beginPath();
-            c.roundRect(82, 344, 348, 246, 100);
-            c.fill();
-            c.fillStyle = "#392578";
-            c.fillRect(243, 385, 26, 128);
-            if (outfit === "Medic") {
-              c.fillStyle = "#6231df";
-              c.fillRect(312, 435, 52, 16);
-              c.fillRect(330, 417, 16, 52);
-            } else if (outfit === "Astronaut") {
-              c.strokeStyle = "white";
-              c.lineWidth = 14;
-              c.beginPath();
-              c.arc(256, 213, 203, 0, Math.PI * 2);
-              c.stroke();
-            } else {
-              c.fillStyle = "#fff";
-              c.fillRect(95, 446, 322, 14);
-            }
-          }
-          c.drawImage(img, 66, 16, 380, 380);
-          c.font = "76px sans-serif";
-          c.textAlign = "center";
-          if (item === "Crown") c.fillText("👑", 257, 100);
-          if (item === "Star") c.fillText("⭐", 164, 454);
-          if (item === "Glasses") {
-            c.lineWidth = 9;
-            c.strokeStyle = "#241449";
-            for (const x of [194, 318]) {
-              c.beginPath();
-              c.arc(x, 223, 54, 0, Math.PI * 2);
-              c.stroke();
-            }
-            c.fillStyle = "#241449";
-            c.fillRect(248, 219, 16, 9);
-          }
-          c.restore();
-        };
-        draw(ctx);
-        wide.save();
-        wide.translate(942, 0);
-        draw(wide);
-        wide.restore();
-        setReady(true);
-      })
-      .catch(() => {
-        if (!cancelled)
-          setError("Could not load Bodi. Choose another expression.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mood, tone, outfit, item]);
-  async function apply(isCover: boolean) {
-    if (!ready || busy || sending) return;
-    setSending(true);
+  }
+  function close() {
+    dialog.current?.close();
+    setOpen(false);
+    setDiscard(false);
+    setError("");
+  }
+  function exit() {
+    if (locked) return;
+    if (JSON.stringify(look) !== JSON.stringify(base)) setDiscard(true);
+    else close();
+  }
+  function shuffle() {
+    let next = { ...look };
+    for (const k of categories.slice(1))
+      next = pick(
+        next,
+        k,
+        Math.floor(
+          Math.random() *
+            (choices[k].length - (k === "Hats" && level < 2 ? 1 : 0)),
+        ),
+      );
+    change(next);
+  }
+  async function save(download = false) {
+    const svg = art.current?.querySelector("svg");
+    if (!svg || locked) return;
+    setPending(true);
+    setError("");
     try {
-      const canvas = (isCover ? banner : avatar).current!;
+      const image = new Image();
+      image.src =
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = wide ? 1200 : 768;
+      canvas.height = wide ? 400 : 768;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error();
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/png"),
       );
       if (!blob) throw Error();
-      await (isCover ? cover : photo)(
-        new File([blob], "bodi.png", { type: "image/png" }),
-      );
+      const file = new File([blob], wide ? "bodi-cover.png" : "bodi.png", {
+        type: "image/png",
+      });
+      if (download) {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(file);
+        link.download = file.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        return;
+      }
+      if (!(await (wide ? cover : photo)(file))) {
+        setError("Upload failed");
+        return;
+      }
+      try {
+        localStorage.setItem(key, JSON.stringify(look));
+      } catch {}
+      setBase(look);
+      setNotice(wide ? "Cover saved" : "Avatar saved");
+      close();
     } catch {
-      setError("Could not save Bodi. Try again.");
+      setError("Could not export Bodi. Try again.");
     } finally {
-      setSending(false);
+      setPending(false);
     }
   }
   return (
-    <details open className="bp-studio">
-      <summary className="cursor-pointer font-bold">Customize Bodi</summary>
-      <canvas
-        ref={banner}
-        width={1536}
-        height={512}
-        aria-label="Cover preview"
-        className="w-full rounded-2xl mt-4"
-      />
-      <canvas
-        ref={avatar}
-        width={512}
-        height={512}
-        aria-label="Avatar preview"
-        className="relative -mt-10 ms-3 w-24 rounded-full border-4 border-[var(--card)]"
-      />
-      <fieldset
-        disabled={busy || sending}
-        className="grid grid-cols-2 gap-3 mt-3 text-xs"
+    <>
+      <button
+        type="button"
+        className="be-launch"
+        disabled={locked}
+        onClick={() => {
+          setNotice("");
+          setSteps([base]);
+          setAt(0);
+          setWide(false);
+          setTab("Outfits");
+          setOpen(true);
+          dialog.current?.showModal();
+        }}
       >
-        <label>
-          Expression
-          <select
-            value={mood}
-            onChange={(e) => setMood(e.target.value as keyof typeof moods)}
-          >
-            {Object.keys(moods).map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Background
-          <select
-            value={tone}
-            onChange={(e) => setTone(e.target.value as keyof typeof colors)}
-          >
-            {Object.keys(colors).map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Outfit
-          <select value={outfit} onChange={(e) => setOutfit(e.target.value)}>
-            {["Classic", "Medic", "Engineer", "Astronaut"].map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Accessory
-          <select value={item} onChange={(e) => setItem(e.target.value)}>
-            <option>None</option>
-            <option>Glasses</option>
-            <option>Star</option>
-            <option disabled={level < 2} value="Crown">
-              Crown · Lv 2
-            </option>
-          </select>
-        </label>
-        <button
-          disabled={!ready}
-          type="button"
-          onClick={() => void apply(false)}
-        >
-          Save avatar
-        </button>
-        <button
-          disabled={!ready}
-          type="button"
-          onClick={() => void apply(true)}
-        >
-          Save cover
-        </button>
-      </fieldset>
-      {error && <p role="alert">{error}</p>}
-    </details>
+        <Bodi look={base} />
+        <span>
+          Customize Bodi<small>{notice || "Create your avatar or cover"}</small>
+        </span>
+        <ChevronRight />
+      </button>
+      <dialog
+        className="be"
+        ref={dialog}
+        aria-label="Customize Bodi"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") e.stopPropagation();
+        }}
+        onCancel={(e) => {
+          e.preventDefault();
+          exit();
+        }}
+      >
+        {open && (
+          <div className="be-frame">
+            <div className="be-head">
+              <button type="button" aria-label="Close editor" onClick={exit}>
+                <X />
+              </button>
+              <div>
+                {["Avatar", "Cover"].map((title, i) => (
+                  <button
+                    type="button"
+                    key={title}
+                    disabled={locked}
+                    aria-pressed={wide === !!i}
+                    onClick={() => setWide(!!i)}
+                  >
+                    {title}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={locked}
+                className="be-save"
+                onClick={() => void save()}
+              >
+                {pending ? "…" : "Save"}
+              </button>
+            </div>
+            <div className="be-stage">
+              <div className="be-tools">
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-label="Download PNG"
+                  onClick={() => void save(true)}
+                >
+                  <Download />
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-label="Randomize"
+                  onClick={shuffle}
+                >
+                  <Shuffle />
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-label="Reset to graduate"
+                  onClick={() => change(start)}
+                >
+                  <RotateCcw />
+                </button>
+              </div>
+              <div className="be-preview" ref={art}>
+                <Bodi look={look} wide={wide} />
+              </div>
+              <div className="be-tools">
+                <button
+                  type="button"
+                  disabled={locked || !at}
+                  aria-label="Undo"
+                  onClick={() => setAt(at - 1)}
+                >
+                  <Undo2 />
+                </button>
+                <button
+                  type="button"
+                  disabled={locked || at === steps.length - 1}
+                  aria-label="Redo"
+                  onClick={() => setAt(at + 1)}
+                >
+                  <Redo2 />
+                </button>
+              </div>
+            </div>
+            {error && (
+              <div role="alert">
+                {error === "Upload failed" && uploadError ? uploadError : error}
+              </div>
+            )}
+            <div
+              className="be-tabs"
+              role="group"
+              aria-label="Customize by category"
+            >
+              {categories.map((k) => (
+                <button
+                  type="button"
+                  key={k}
+                  aria-pressed={tab === k}
+                  onClick={(e) => {
+                    setTab(k);
+                    e.currentTarget.scrollIntoView({
+                      inline: "center",
+                      block: "nearest",
+                      behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                        .matches
+                        ? "instant"
+                        : "smooth",
+                    });
+                  }}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+            <div key={tab} className="be-grid">
+              {choices[tab].map((title, i) => {
+                const disabled = tab === "Hats" && i === 5 && level < 2;
+                const color = title.startsWith("#");
+                return (
+                  <button
+                    key={title}
+                    type="button"
+                    disabled={locked || disabled}
+                    aria-pressed={look[tab] === i}
+                    aria-label={disabled ? "Crown unlocks at level 2" : title}
+                    onClick={() => change(pick(look, tab, i))}
+                  >
+                    {color ? (
+                      <span
+                        className="be-color"
+                        style={{ backgroundColor: title }}
+                      />
+                    ) : (
+                      <>
+                        <Bodi look={pick(look, tab, i)} />
+                        <span>{disabled ? "Level 2" : title}</span>
+                      </>
+                    )}
+                    {disabled ? <Lock /> : look[tab] === i ? <Check /> : null}
+                  </button>
+                );
+              })}
+            </div>
+            {discard && (
+              <div
+                className="be-discard"
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                <div>
+                  <strong>Discard your changes?</strong>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setDiscard(false)}
+                  >
+                    Keep editing
+                  </button>
+                  <button type="button" onClick={close}>
+                    Discard
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </dialog>
+    </>
   );
 }

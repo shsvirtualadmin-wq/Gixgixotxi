@@ -2132,6 +2132,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         equippedAvatar: null,
       });
       invalidateCommonsPostsCache();
+      return true;
     } catch (err: any) {
       setEditError(err?.message || 'Failed to upload image.');
     } finally {
@@ -2323,6 +2324,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         customBannerUrl: safeBannerUrl,
         equippedBanner: safeBannerUrl,
       });
+      return true;
     } catch (err: any) {
       setEditError(err?.message || 'Failed to upload banner image.');
     } finally {
@@ -3388,7 +3390,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 )}
 
-                  {canEditCustomMedia && <BodiStudio photo={handlePhotoUpload} cover={handleBannerUpload}
+                  {canEditCustomMedia && <BodiStudio uid={uid} uploadError={editError} photo={handlePhotoUpload} cover={handleBannerUpload}
                     busy={uploadingPhoto || uploadingBanner || saving} level={profileLevel?.level ?? 1} />}
                 {/* Custom photo */}
                 <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)]">
