@@ -90,7 +90,7 @@ function ensureFetched() {
   if (inFlightFetch) return;
   inFlightFetch = fetchPlansConfigViaRest()
     .then((normalized) => {
-      const next = normalized ?? DEFAULT_PLANS_CONFIG;
+      const next = normalized ?? cachedPlansConfig;
       notifyAll(next);
       return next;
     })

@@ -54,7 +54,8 @@ export const McqChapterPage: React.FC = () => {
     chapter?: string;
   }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
+  const member = !!user && !user.isAnonymous && !isGuest;
   const { requireAuth } = useAuthGate();
   const { config: adsConfig } = useAdsConfig();
   const mcqFeedEveryN = Math.max(2, adsConfig.slots.mcq_chapter_feed?.everyN || 6);
@@ -267,14 +268,25 @@ export const McqChapterPage: React.FC = () => {
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
+            {!member && sampleQuestions.length > 0 && (
+              <button type="button" className="btn-primary min-h-11 px-5 py-3 text-sm font-semibold"
+                onClick={() => {
+                  setGeneralVisible(true);
+                  const section = document.getElementById('sample-practice');
+                  section?.focus({ preventScroll: true });
+                  section?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+                }}>
+                {chapterQuestions ? 'Try free chapter questions' : 'Try free subject questions'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handlePracticeAndSave}
-              className="btn-primary px-6 py-3 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+              className={`${member || !sampleQuestions.length ? 'btn-primary' : 'btn-secondary'} px-6 py-3 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer`}
             >
-              {user ? <BookOpen size={16} /> : <Lock size={15} />}
+              {member ? <BookOpen size={16} /> : <Lock size={15} />}
               <span>
-                {user
+                {member
                   ? `Open Full ${matchedChapterTitle} Cockpit`
                   : 'Sign in to Practice & Save Progress'}
               </span>
@@ -292,8 +304,18 @@ export const McqChapterPage: React.FC = () => {
         </section>
 
         {/* Interactive Guest Sample MCQs */}
-        <section className="space-y-6 mb-10">
-          <div className="flex items-center justify-between">
+        <section id="sample-practice" tabIndex={-1} className="scroll-mt-32 space-y-6 mb-10">
+          {sampleQuestions.length > 0 && (chapterQuestions || generalVisible) && (
+            <div className="rounded-2xl border border-[var(--border)] p-4">
+              <p role="status" className="flex justify-between gap-2 text-sm font-semibold">
+                <span>{Object.keys(selectedAnswers).length} of {sampleQuestions.length} answered</span>
+                <span>{sampleQuestions.filter(q => q.correctIndex >= 0 && selectedAnswers[q.id] === q.correctIndex).length} correct</span>
+              </p>
+              <progress aria-label="Sample practice progress" max={sampleQuestions.length}
+                value={Object.keys(selectedAnswers).length} className="mt-2 w-full accent-[#bc1420]" />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 items-center justify-between">
             <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
               {chapterQuestions ? 'Chapter Sample Questions' : `General ${subjectName} Sample Questions`}
             </h2>
@@ -400,15 +422,15 @@ export const McqChapterPage: React.FC = () => {
 
                 {/* Step-by-step Explanation (only shown if explanation exists in stored data) */}
                 {hasAnswered && (
-                  <div className="mt-5 pt-4 border-t border-[var(--border)] boardly-motion-panel">
+                  <div role="status" className="mt-5 pt-4 border-t border-[var(--border)] boardly-motion-panel">
                     <div className="flex items-center gap-2 mb-2">
                       {isCorrect ? (
                         <span className="text-xs font-bold text-[var(--success)] uppercase tracking-wider">
                           Correct Answer
                         </span>
-                      ) : mcq.correctIndex >= 0 ? (
+                      ) : mcq.correctIndex >= 0 && mcq.correctIndex < mcq.options.length ? (
                         <span className="text-xs font-bold text-[var(--danger)] uppercase tracking-wider">
-                          Incorrect — Correct Option is {String.fromCharCode(65 + mcq.correctIndex)}
+                            Correct option: {String.fromCharCode(65 + mcq.correctIndex)} · <MathText text={mcq.options[mcq.correctIndex]} />
                         </span>
                       ) : (
                         <span className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
@@ -467,7 +489,7 @@ export const McqChapterPage: React.FC = () => {
             Ready to Master All {matchedChapterTitle} Questions?
           </h2>
           <p className="text-xs sm:text-sm text-[var(--muted)] max-w-xl mx-auto mb-6">
-            Sign in to unlock full-length timed practice sessions, penalty marking simulations, weak-topic analytics, and saved attempt history for {subjectName}.
+            {member ? "Continue with" : "Sign in to unlock"} full-length timed practice sessions, penalty marking simulations, weak-topic analytics, and saved attempt history for {subjectName}.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -475,7 +497,7 @@ export const McqChapterPage: React.FC = () => {
               onClick={handlePracticeAndSave}
               className="btn-primary px-6 py-3 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
-              <span>Sign in to Practice &amp; Save Progress</span>
+              <span>{member ? 'Open full practice' : 'Sign in to Practice & Save Progress'}</span>
               <ArrowRight size={14} />
             </button>
             <Link

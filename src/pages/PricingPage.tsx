@@ -69,8 +69,9 @@ export function PricingPage() {
   const { requireAuth } = useAuthGate();
   const { planStatus, activeTrial, planLoaded, refreshPlanStatus } = useEffectivePlan();
   const trial = useTrialStatus();
-  const { config: plansConfig } = usePlansConfig();
+  const { config: plansConfig, loading: loadingPlans } = usePlansConfig();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
   const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
@@ -185,7 +186,7 @@ export function PricingPage() {
             Choose your plan
           </h1>
           <p data-boardly-motion-lead className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
-            Four plans: Free, Plus, Pro, and Max. Every limit is a real number.
+            Compare monthly limits and choose how much practice you need.
           </p>
 
           {/* Monthly / Yearly Toggle */}
@@ -305,7 +306,7 @@ export function PricingPage() {
                 </Link>
 
                 <ul className="space-y-1.5 text-left">
-                  {basePlans.free.features.map((feat) => (
+                  {(basePlans.free.features).filter((feature, index) => expanded['free'] || index < 3 || /PDF/i.test(feature)).map((feat) => (
                     <li
                       key={feat}
                       className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--text)]"
@@ -315,7 +316,7 @@ export function PricingPage() {
                         style={{ color: '#8ea0bf' }}
                         strokeWidth={2.8}
                       />
-                      <span>{feat}</span>
+                      <span>{loadingPlans && /AI credits/i.test(feat) ? 'Checking AI credits…' : feat}</span>
                     </li>
                   ))}
                   {(basePlans.free.excluded || []).map((ex) => (
@@ -332,6 +333,11 @@ export function PricingPage() {
                     </li>
                   ))}
                 </ul>
+                <button type="button" aria-expanded={!!expanded['free']}
+                  className="min-h-11 w-full text-sm font-semibold underline underline-offset-4"
+                  onClick={() => setExpanded(old => ({ ...old, ['free']: !old['free'] }))}>
+                  {expanded['free'] ? 'Show fewer features' : 'Show all features'}
+                </button>
               </div>
             </div>
 
@@ -426,7 +432,7 @@ export function PricingPage() {
                     </div>
 
                     <ul className="space-y-1.5 text-left">
-                      {activeOption.features.map((feat) => (
+                      {(activeOption.features).filter((feature, index) => expanded[tier] || index < 3 || /PDF/i.test(feature)).map((feat) => (
                         <li
                           key={feat}
                           className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--text)]"
@@ -436,10 +442,15 @@ export function PricingPage() {
                             style={{ color: checkColor }}
                             strokeWidth={2.8}
                           />
-                          <span>{feat}</span>
+                          <span>{loadingPlans && /AI credits/i.test(feat) ? 'Checking AI credits…' : feat}</span>
                         </li>
                       ))}
                     </ul>
+                <button type="button" aria-expanded={!!expanded[tier]}
+                  className="min-h-11 w-full text-sm font-semibold underline underline-offset-4"
+                  onClick={() => setExpanded(old => ({ ...old, [tier]: !old[tier] }))}>
+                  {expanded[tier] ? 'Show fewer features' : 'Show all features'}
+                </button>
                   </div>
                 </div>
               );
@@ -499,16 +510,16 @@ export function PricingPage() {
                     <tr key={row.feature} className="hover:bg-[var(--surface-hover)] transition-colors">
                       <td className="p-4 sm:p-5 text-[var(--text)] font-medium">{row.feature}</td>
                       <td className="p-4 sm:p-5 text-center text-[var(--muted)] tabular-nums">
-                        {row.free}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.free}
                       </td>
                       <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
-                        {row.pro}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.pro}
                       </td>
                       <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
-                        {row.plus}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.plus}
                       </td>
                       <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
-                        {row.max}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.max}
                       </td>
                     </tr>
                   ))}

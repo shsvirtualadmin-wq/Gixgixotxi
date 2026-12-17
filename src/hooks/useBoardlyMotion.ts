@@ -19,7 +19,7 @@ const skip =
   '[data-boardly-motion-static], [contenteditable], [role="timer"], time, [aria-live], .katex, pre, [data-motion-skip]';
 // One predictable entrance direction prevents adjacent elements from
 // colliding visually as they reveal during scroll.
-const effects = ["translateY(8px)"];
+const effects = ["translateY(14px)"];
 const numberPattern = /^([+]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%|\+|k|K|M| XP)?$/;
 
 export function useBoardlyMotion() {
@@ -93,11 +93,11 @@ function installTouchMotion() {
       seen.add(el);
       el.animate(
         [
-          { opacity: 0, transform: "translate3d(0, 8px, 0)" },
+          { opacity: 0, transform: "translate3d(0, 16px, 0)" },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ],
         {
-          duration: entranceMs,
+          duration: 520,
           easing: ease,
           fill: "none",
         },
@@ -120,15 +120,21 @@ function installTouchMotion() {
   }
   scan(document.body);
   const changes = new MutationObserver((records) => {
+    let removedElements = false;
     for (const record of records) {
-      record.addedNodes.forEach(scan);
-      for (const node of record.removedNodes) {
-        if (!(node instanceof Element)) continue;
-        for (const el of pending) {
-          if (el === node || node.contains(el)) {
-            observer.unobserve(el);
-            pending.delete(el);
-          }
+      record.addedNodes.forEach(node => {
+        if (node.isConnected) scan(node);
+      });
+      if (!removedElements && Array.from(record.removedNodes).some(node => node instanceof Element)) {
+        removedElements = true;
+      }
+    }
+    // A React list update can remove many siblings in the same batch.
+    if (removedElements) {
+      for (const el of pending) {
+        if (!el.isConnected) {
+          observer.unobserve(el);
+          pending.delete(el);
         }
       }
     }

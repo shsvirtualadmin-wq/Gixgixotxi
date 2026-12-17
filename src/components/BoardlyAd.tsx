@@ -262,7 +262,7 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
   infoText,
   dismissible,
   onDismiss,
-  onLoopComplete,
+
   slotId,
   isPreview,
   className,
@@ -271,7 +271,7 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
   infoText: string;
   dismissible: boolean;
   onDismiss?: () => void;
-  onLoopComplete?: () => void;
+
   slotId?: string;
   isPreview?: boolean;
   className?: string;
@@ -358,7 +358,8 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
     };
   }, [visible, isPreview, slides]);
 
-  const marqueeItems = useMemo(() => [...slides, ...slides], [slides]);
+  const [position, setPosition] = useState(0);
+  const item = slides[position % Math.max(1, slides.length)];
 
   const handleClose = useCallback(() => {
     setInfoOpen(false);
@@ -375,7 +376,7 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
     onDismiss?.();
   }, [isPreview, onDismiss]);
 
-  if (!visible) return null;
+  if (!visible || !item) return null;
 
   const stripElement = (
     <div
@@ -387,7 +388,7 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
       data-boardly-slot={slotId || 'top_strip'}
       className={`boardly-strip-shell ${
         isPreview ? 'relative' : 'fixed left-0 right-0 z-[1010]'
-      } w-full min-h-[36px] bg-[#ffd23f] text-[#1a0b2e] border-b border-black/15 shadow-[0_1px_6px_rgba(26,11,46,0.14)] select-none ${
+      } w-full min-h-[36px] bg-[#fff4f3] text-[#1a0b2e] border-b border-black/15 shadow-[0_1px_6px_rgba(26,11,46,0.14)] select-none ${
         className || ''
       }`}
       style={isPreview ? undefined : { top: 'env(safe-area-inset-top, 0px)' }}
@@ -401,37 +402,19 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
           Ad
         </span>
 
-        {/* Scrolling headlines ticker (isolated GPU compositor layer) */}
-        <div className="boardly-strip-viewport relative flex-1 min-w-0 min-h-[28px] flex items-center">
-          <div
-            className="boardly-strip-track flex items-center whitespace-nowrap"
-            onAnimationIteration={onLoopComplete}
-          >
-            {marqueeItems.map((item, idx) => (
-              <span
-                key={`${item.id}-${idx}`}
-                className="inline-flex items-center gap-2.5 pr-8 sm:pr-10 text-[11.5px] sm:text-[12px] font-bold text-[#1a0b2e]"
-              >
-                <span>{item.shortHeadline || item.headline}</span>
-                {isPreview ? (
-                  <span className="inline-flex items-center rounded-full bg-[#5b14b8] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] text-white leading-none">
-                    CLICK HERE
-                  </span>
-                ) : (
-                  <Link
-                    to={item.link}
-                    className="inline-flex items-center rounded-full bg-[#5b14b8] hover:bg-[#460d92] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] text-white leading-none no-underline transition-colors"
-                  >
-                    CLICK HERE
-                  </Link>
-                )}
-                <span aria-hidden="true" className="text-[#1a0b2e]/35 font-black">
-                  •
-                </span>
-              </span>
-            ))}
-          </div>
+        <div className="min-w-0 flex-1 flex items-center gap-2">
+          <span className="hidden sm:block truncate text-xs">{item.shortHeadline || item.headline}</span>
+          {isPreview ? (
+            <span className="truncate text-xs font-bold">{item.ctaLabel}</span>
+          ) : (
+            <Link to={item.link} className="truncate text-xs font-bold underline underline-offset-2 text-[#98152b]"
+              title={item.headline}>{item.ctaLabel}</Link>
+          )}
         </div>
+        {slides.length > 1 && (
+          <button type="button" aria-label="Next announcement" className="h-8 w-8 shrink-0"
+            onClick={() => setPosition(current => (current + 1) % slides.length)}>→</button>
+        )}
 
         {/* Right pinned info & dismiss controls */}
         <div className="flex items-center gap-0.5 shrink-0">

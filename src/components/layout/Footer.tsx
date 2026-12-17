@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Logo } from '@/components/ui/Logo';
 import { GRAND_LINE_NAME } from '@/constants/branding';
@@ -11,6 +12,7 @@ const socialLinks = [
 ];
 
 export function Footer() {
+  const [expanded, setExpanded] = useState([false, false, false]);
   const sessionStatus = useSessionStatus();
   const homeUrl = useHomeUrl();
   if (sessionStatus !== 'unauthenticated') {
@@ -37,9 +39,9 @@ export function Footer() {
 
       <div className="boardly-container w-full max-w-[1200px] mx-auto px-5 sm:px-6 md:px-8 box-border">
         {/* 4-column grid on desktop, 2 columns on mobile with brand on top */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10 w-full [grid-template-columns:repeat(2,minmax(0,1fr))] lg:[grid-template-columns:1.25fr_repeat(3,minmax(0,1fr))] items-start">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-10 w-full lg:[grid-template-columns:1.25fr_repeat(3,minmax(0,1fr))] items-start">
           {/* Brand info (Full width on mobile, 1 col on desktop) */}
-          <div className="col-span-2 lg:col-span-1 min-w-0">
+          <div className="sm:col-span-2 lg:col-span-1 min-w-0">
             <Link to={homeUrl} className="inline-flex items-center mb-5 group text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-lg" aria-label="Boardly Home">
               <Logo
                 size="footer"
@@ -86,9 +88,14 @@ export function Footer() {
             <h4
               className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white mb-4 sm:mb-5 font-heading drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
             >
-              Subjects &amp; Practice
+              <span className="hidden sm:inline">Subjects &amp; Practice</span>
+              <button type="button" aria-expanded={expanded[0]} aria-controls={'footer-group-0'}
+                className="flex w-full min-h-11 items-center justify-between text-left sm:hidden"
+                onClick={() => setExpanded(old => old.map((value, index) => index === 0 ? !value : value))}>
+                Subjects &amp; Practice <span aria-hidden="true">{expanded[0] ? '−' : '+'}</span>
+              </button>
             </h4>
-            <ul className="space-y-2.5 text-sm text-white/85">
+            <ul id="footer-group-0" className={`space-y-2.5 text-sm text-white/85 sm:block ${expanded[0] ? 'block' : 'hidden'}`}>
               <li>
                 <Link to="/mcqs/mathematics" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
                   Mathematics
@@ -135,9 +142,14 @@ export function Footer() {
             <h4
               className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white mb-4 sm:mb-5 font-heading drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
             >
-              Platform
+              <span className="hidden sm:inline">Platform</span>
+              <button type="button" aria-expanded={expanded[1]} aria-controls={'footer-group-1'}
+                className="flex w-full min-h-11 items-center justify-between text-left sm:hidden"
+                onClick={() => setExpanded(old => old.map((value, index) => index === 1 ? !value : value))}>
+                Platform <span aria-hidden="true">{expanded[1] ? '−' : '+'}</span>
+              </button>
             </h4>
-            <ul className="space-y-2.5 text-sm text-white/85">
+            <ul id="footer-group-1" className={`space-y-2.5 text-sm text-white/85 sm:block ${expanded[1] ? 'block' : 'hidden'}`}>
               <li>
                 <Link to="/features" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
                   Platform features
@@ -197,9 +209,14 @@ export function Footer() {
             <h4
               className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white mb-4 sm:mb-5 font-heading drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
             >
-              Legal &amp; trust
+              <span className="hidden sm:inline">Legal &amp; trust</span>
+              <button type="button" aria-expanded={expanded[2]} aria-controls={'footer-group-2'}
+                className="flex w-full min-h-11 items-center justify-between text-left sm:hidden"
+                onClick={() => setExpanded(old => old.map((value, index) => index === 2 ? !value : value))}>
+                Legal &amp; trust <span aria-hidden="true">{expanded[2] ? '−' : '+'}</span>
+              </button>
             </h4>
-            <ul className="space-y-2.5 text-sm text-white/85">
+            <ul id="footer-group-2" className={`space-y-2.5 text-sm text-white/85 sm:block ${expanded[2] ? 'block' : 'hidden'}`}>
               <li>
                 <Link to="/about" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
                   About Boardly

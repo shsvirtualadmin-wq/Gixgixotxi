@@ -88,6 +88,11 @@ export function buildLoginRedirectUrl(pathname: string, search = '', hash = ''):
   return `/login?redirect=${encodeURIComponent(target)}`;
 }
 
+export function buildSignupRedirectUrl(pathname: string, search = '', hash = ''): string {
+  const target = sanitizeRedirectTarget(buildFullPath(pathname, search, hash));
+  return target && target !== '/' ? `/signup?redirect=${encodeURIComponent(target)}` : '/signup';
+}
+
 export function persistPostLoginRedirect(target: string): void {
   const safe = sanitizeRedirectTarget(target);
   if (!safe) return;

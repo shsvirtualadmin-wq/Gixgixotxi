@@ -170,7 +170,7 @@ export function OverviewPage() {
   const { t, formatNumber } = useLanguage();
   const { kobanBalance, balanceLoaded } = useWallet();
   const effectivePlan = useEffectivePlan();
-  const { config: plansConfig } = usePlansConfig();
+  const { config: plansConfig, loading: plansLoading } = usePlansConfig();
   const isPro = effectivePlan.isUnlimited;
   const planTier = effectivePlan.plan;
 
@@ -941,7 +941,7 @@ export function OverviewPage() {
       const { startedAt, deadline } = sessionClock.current;
       const { remaining } = readRunnerClock(startedAt, deadline, Date.now());
       setRemainingSeconds(remaining);
-      if (remaining === 0 && !autoSubmitted && !confirmExitOpen) {
+      if (remaining === 0 && !autoSubmitted) {
         autoSubmitted = true;
         if (!submittingRef.current) void submitLatestRef.current();
       }
@@ -952,7 +952,7 @@ export function OverviewPage() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', updateClock);
     };
-  }, [testStage, confirmExitOpen]);
+  }, [testStage]);
 
   const openPractice = useCallback(() => navigate('/dashboard/practice'), [navigate]);
 
@@ -1262,14 +1262,14 @@ export function OverviewPage() {
             type="button"
             className="db-c"
             onClick={() => navigate('/dashboard/plans')}
-            aria-label={`Your plan: ${planDisplay.label}, ${planDisplay.credits.toLocaleString()} AI credits per month. Manage plan`}
+            aria-label={`Your plan: ${planDisplay.label}, ${plansLoading ? 'Checking monthly allowance' : planDisplay.credits.toLocaleString() + ' AI credits per month'}. Manage plan`}
           >
             <span className="db-lb">Your plan</span>
             <div>
               <div className="db-val" style={{ color: planDisplay.color }}>
                 {planDisplay.label}
               </div>
-              <span className="db-ds">{planDisplay.credits.toLocaleString()} AI credits/month</span>
+              <span className="db-ds">{plansLoading ? 'Checking monthly allowance…' : planDisplay.credits.toLocaleString() + ' AI credits/month'}</span>
             </div>
           </button>
         </section>

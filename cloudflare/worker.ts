@@ -4880,8 +4880,7 @@ ${[...urls]
           for (const reqId of requestedIds) {
             for (const cid of buildQuestionCandidateIds(reqId)) candidateIds.add(cid);
           }
-          if (answersInput.length > 500) return jsonResponse({success:false,error:'Too many questions'},400,cors);
-        const idList = Array.from(candidateIds);
+          const idList = Array.from(candidateIds);
           const rowById = new Map<string, Record<string, any>>();
           const rowByBareId = new Map<string, Record<string, any>>();
           for (let i = 0; i < idList.length; i += 80) {
