@@ -133,6 +133,8 @@ export function AmbassadorDashboardPage() {
   const [testResults, setTestResults] = useState<AmbassadorTestAttempt[]>([]);
   const [profilesByUid] = useState<Record<string, PublicUserProfileSummary>>({});
   const [loadingResults, setLoadingResults] = useState(false);
+  const [resultsError, setResultsError] = useState<string | null>(null);
+  const resultsRequestIdRef = useRef(0);
 
   // Create / Edit Quiz Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -228,18 +230,30 @@ export function AmbassadorDashboardPage() {
     loadCaptainWorkspace();
   }, [loadCaptainWorkspace]);
 
-  // Load per-test student results (and live poll every 15s while viewing a LIVE quiz)
+  // Load per-test student results and live-poll only the currently selected test.
+  // Request IDs prevent a slow response for a previous selection replacing newer rows.
   const loadResultsForSelected = useCallback(
     async (testId: string, silent = false) => {
       if (!testId) return;
-      if (!silent) setLoadingResults(true);
+      const requestId = ++resultsRequestIdRef.current;
+      if (!silent) {
+        setLoadingResults(true);
+        setResultsError(null);
+      }
       try {
         const rows = await getTestResultsForCaptain(testId);
-        setTestResults(rows);
+        if (requestId === resultsRequestIdRef.current) {
+          setTestResults(rows);
+          if (!silent) setResultsError(null);
+        }
       } catch {
-        if (!silent) setTestResults([]);
+        if (requestId === resultsRequestIdRef.current && !silent) {
+          setResultsError('We could not load submissions for this test. Check your connection and try again.');
+        }
       } finally {
-        if (!silent) setLoadingResults(false);
+        if (requestId === resultsRequestIdRef.current && !silent) {
+          setLoadingResults(false);
+        }
       }
     },
     []
@@ -247,15 +261,21 @@ export function AmbassadorDashboardPage() {
 
   useEffect(() => {
     if (activeTab !== 'results' || !selectedResultTestId) return;
+    setTestResults([]);
+    setResultsError(null);
     void loadResultsForSelected(selectedResultTestId, false);
     const selectedTest = myTests.find((t) => t.id === selectedResultTestId);
     const isSelectedLive =
       selectedTest && computeGrandLineTestStatus(selectedTest, Date.now()) === 'live';
-    if (!isSelectedLive) return;
-    const poll = window.setInterval(() => {
-      void loadResultsForSelected(selectedResultTestId, true);
-    }, 15_000);
-    return () => window.clearInterval(poll);
+    const poll = isSelectedLive
+      ? window.setInterval(() => {
+          void loadResultsForSelected(selectedResultTestId, true);
+        }, 15_000)
+      : null;
+    return () => {
+      if (poll !== null) window.clearInterval(poll);
+      resultsRequestIdRef.current += 1;
+    };
   }, [activeTab, selectedResultTestId, myTests, loadResultsForSelected]);
 
   // Re-parse CSV whenever csvText changes
@@ -1290,17 +1310,47 @@ export function AmbassadorDashboardPage() {
                     >
                       STUDENT SCORES &amp; RANKING
                     </h3>
-                    <span
-                      className="text-xs font-mono tabular-nums"
-                      style={{ color: 'var(--cw-muted)' }}
-                    >
-                      {testResults.length} {testResults.length === 1 ? 'submission' : 'submissions'}
-                    </span>
+                    {!loadingResults && !resultsError && (
+                      <span
+                        className="text-xs font-mono tabular-nums"
+                        style={{ color: 'var(--cw-muted)' }}
+                      >
+                        {testResults.length} {testResults.length === 1 ? 'submission' : 'submissions'}
+                      </span>
+                    )}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadResultsForSelected(selectedResultTestId, false)}
+                    disabled={loadingResults || !selectedResultTestId}
+                    className="ncd-btn ncd-glass min-h-[38px] px-3 py-2 text-xs disabled:opacity-50"
+                    aria-label="Refresh student results"
+                  >
+                    <RefreshCw size={13} className={loadingResults ? 'animate-spin' : ''} />
+                    <span>Refresh results</span>
+                  </button>
                 </div>
 
                 {loadingResults ? (
                   <LineLoader context="results" variant="section" />
+                ) : resultsError ? (
+                  <div className="ncd-empty-box" role="alert">
+                    <AlertCircle size={26} className="mx-auto mb-2" style={{ color: 'var(--cw-red-text)' }} />
+                    <p className="text-xs sm:text-sm font-bold" style={{ color: 'var(--cw-text)' }}>
+                      Could not load student results
+                    </p>
+                    <p className="text-xs mt-1 mb-3" style={{ color: 'var(--cw-muted)' }}>
+                      {resultsError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void loadResultsForSelected(selectedResultTestId, false)}
+                      className="ncd-btn ncd-glass-red min-h-[40px] px-4 py-2 text-xs"
+                    >
+                      <RefreshCw size={13} />
+                      <span>Retry</span>
+                    </button>
+                  </div>
                 ) : testResults.length === 0 ? (
                   <div className="ncd-empty-box">
                     <Users
