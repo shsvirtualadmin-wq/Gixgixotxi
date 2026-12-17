@@ -356,6 +356,34 @@ export function AmbassadorDashboardPage() {
     const countSum = withAttempts.reduce((acc, t) => acc + (Number(t.attemptsCount) || 1), 0);
     return countSum > 0 ? Math.round(weightedSum / countSum) : 0;
   })();
+  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(testResults), [testResults]);
+  const resultAveragePct = testResults.length ? Math.round(testResults.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / testResults.length) : 0;
+  const resultCompletionPct = (() => {
+    const expected = Number(myTests.find((test) => test.id === selectedResultTestId)?.attemptsCount || 0);
+    return expected > 0 ? Math.min(100, Math.round((testResults.length / expected) * 100)) : null;
+  })();
+  const resultGradedAttemptCount = testResults.filter((row) => Array.isArray(row.gradedQuestions) && row.gradedQuestions.length > 0).length;
+  const hardestQuestions = resultQuestionMetrics.filter((question) => question.attempts > 0).slice().sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts).slice(0, 5);
+
+  const exportStudentResults = () => {
+    const selectedTest = myTests.find((test) => test.id === selectedResultTestId);
+    if (!selectedTest || testResults.length === 0) return;
+    const filename = 'boardly-' + selectedTest.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-results.csv';
+    downloadCsv(filename, [
+      ['Rank', 'Student', 'Score', 'Total Questions', 'Accuracy (%)', 'Time Taken (seconds)', 'Submission Date'],
+      ...testResults.map((row, index) => [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '']),
+    ]);
+  };
+
+  const exportQuestionAnalysis = () => {
+    const selectedTest = myTests.find((test) => test.id === selectedResultTestId);
+    if (!selectedTest || resultQuestionMetrics.length === 0) return;
+    const filename = 'boardly-' + selectedTest.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-question-analysis.csv';
+    downloadCsv(filename, [
+      ['Question Number', 'Question', 'Attempts', 'Correct Answers', 'Accuracy (%)', 'Incorrect Rate (%)'],
+      ...resultQuestionMetrics.map((question) => [question.position, question.question, question.attempts, question.correct, question.accuracy, 100 - question.accuracy]),
+    ]);
+  };
   const grantsUsedThisMonth = grantSummary?.usedThisMonth ?? 0;
   const grantsMonthlyCap = grantSummary?.monthlyCap ?? CAPTAIN_MONTHLY_GRANT_CAP;
   const grantsRemainingThisMonth = grantSummary?.remainingThisMonth ?? CAPTAIN_MONTHLY_GRANT_CAP;
