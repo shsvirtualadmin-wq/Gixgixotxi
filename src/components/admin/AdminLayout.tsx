@@ -276,11 +276,18 @@ function AdminLayoutInner() {
       }
     };
 
-    void loadBadges(false);
+    void loadBadges(true);
+    const refreshVisible = () => {
+      if (document.visibilityState === 'visible') void loadBadges(true);
+    };
+    const refreshTimer = window.setInterval(refreshVisible, 90_000);
+    window.addEventListener('focus', refreshVisible);
     window.addEventListener('boardly:access-requests-updated', handleAccessRequestsUpdated);
     window.addEventListener('boardly:moderation-updated', handleModerationUpdated);
     return () => {
       cancelled = true;
+      window.clearInterval(refreshTimer);
+      window.removeEventListener('focus', refreshVisible);
       window.removeEventListener('boardly:access-requests-updated', handleAccessRequestsUpdated);
       window.removeEventListener('boardly:moderation-updated', handleModerationUpdated);
     };
