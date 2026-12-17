@@ -138,6 +138,7 @@ export function normalizeCorrectAnswer(
   // 2. String representation
   if (typeof rawCorrect === 'string') {
     const trimmed = rawCorrect.trim();
+    if (!trimmed) return null;
 
     // Check if it's a numeric string e.g. "0", "1", "2", "3" that isn't one of the options
     const asNum = Number(trimmed);
@@ -483,7 +484,8 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
     const paper = resolveUniversityPaper(bank);
     if (!bank || !paper) throw new Error('Open University test banks in Practice, choose your stream, then start a new test.');
     const rows = await drawUniversityPaper(bank.id, paper);
-    if (!rows.length) throw new Error('This entry-test paper does not have questions in the selected bank yet.');
+    const required = Math.max(needed, paper.sections.reduce((sum,section)=>sum+(section.count??0),0));
+    if (new Set(rows.map(row => String(row.id))).size < required) throw new Error(`The selected bank does not yet have all ${required} required questions for this paper.`);
     return mapD1AttemptRows(rows.map((row) => ({ ...row })), attempt);
   }
 
@@ -526,22 +528,12 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
       const d1Data = await d1Resp.json();
       let d1Rows: any[] = Array.isArray(d1Data?.mcqs) ? d1Data.mcqs : [];
 
-      // If university filter was too narrow or Sprint mode, fallback to any available D1 MCQs for that subject/overall
-      if (d1Rows.length === 0 && qs.has('university')) {
-        const fallbackQs = new URLSearchParams({ sampling: 'fresh' });
-        if (attempt.subject && !isAllLikeFilter(attempt.subject)) {
-          fallbackQs.set('subject', attempt.subject);
-        }
-        fallbackQs.set('limit', String(Math.max(needed * 2, 50)));
-        const fbResp = await fetch(`/api/mcqs?${fallbackQs.toString()}`, { cache: 'no-store' });
-        if (fbResp.ok) {
-          const fbData = await fbResp.json();
-          d1Rows = Array.isArray(fbData?.mcqs) ? fbData.mcqs : [];
-        }
+      const distinct = [...new Map(d1Rows.map(row => [String(row.id || ''),row])).values()].filter(row => row.id);
+      if (distinct.length >= needed) {
+        return mapD1AttemptRows(shuffleArray(distinct).slice(0, needed), attempt);
       }
-
-      if (d1Rows.length > 0) {
-        return mapD1AttemptRows(shuffleArray(d1Rows).slice(0, needed), attempt);
+      if (!import.meta.env.DEV || qs.has('university') || qs.has('topic')) {
+        throw new Error(`Only ${distinct.length} of ${needed} requested questions are available in the selected bank. Choose fewer questions or another topic.`);
       }
     }
   } catch (d1FetchErr: any) {
@@ -568,7 +560,7 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
     console.info(`[Sprint - ${subjectSlug}] ${notice}`);
   }
 
-  if (selectedCompoundIds.length > 0) {
+  if (selectedCompoundIds.length >= needed) {
     const fetched = await fetchMultiSourceQuestionsByIds(selectedCompoundIds, subjectSlug);
     if (fetched.length > 0) {
       return fetched.map((q) => {
@@ -826,7 +818,7 @@ export async function submitAttempt(
           const res = results[q.id];
           if (res) {
             questionKeyMap.set(q.id, {
-              correct: res.correctIndex ?? res.correctAnswer ?? 0,
+              correct: res.correctIndex ?? res.correctAnswer,
               explain: res.explanation || '',
             });
           }
@@ -862,7 +854,7 @@ export async function submitAttempt(
           const res = results[d1Id] || results[q.id];
           if (res) {
             questionKeyMap.set(q.id, {
-              correct: res.canonical_correct_answer ?? res.correct_answer ?? 0,
+              correct: res.canonical_correct_answer ?? res.correct_answer,
               explain: res.explanation || '',
             });
           }
@@ -988,8 +980,9 @@ export async function submitAttempt(
     const rawKey = key?.correct;
     const resolved = normalizeCorrectAnswer(rawKey, originalOptions);
 
-    let correctOriginalIndex = resolved?.correctIndex ?? 0;
-    const correctOptionText = resolved?.correctText || originalOptions[correctOriginalIndex] || '';
+    if (!resolved) throw new Error('Some answer keys are unavailable. Your test has not been graded. Please retry.');
+    const correctOriginalIndex = resolved.correctIndex;
+    const correctOptionText = resolved.correctText;
 
     // Calculate position in current shuffled options
     let correctInShuffledOrder = correctOriginalIndex;
@@ -1386,7 +1379,7 @@ export async function regradeAttempt(attemptId: string): Promise<AttemptDoc> {
           const res = results[q.id];
           if (res) {
             questionKeyMap.set(q.id, {
-              correct: res.correctIndex ?? res.correctAnswer ?? 0,
+              correct: res.correctIndex ?? res.correctAnswer,
               explain: res.explanation || '',
             });
           }
@@ -1421,7 +1414,7 @@ export async function regradeAttempt(attemptId: string): Promise<AttemptDoc> {
           const res = results[d1Id] || results[q.id];
           if (res) {
             questionKeyMap.set(q.id, {
-              correct: res.canonical_correct_answer ?? res.correct_answer ?? 0,
+              correct: res.canonical_correct_answer ?? res.correct_answer,
               explain: res.explanation || '',
             });
           }
@@ -1494,8 +1487,9 @@ export async function regradeAttempt(attemptId: string): Promise<AttemptDoc> {
     }
 
     const resolved = normalizeCorrectAnswer(key?.correct, originalOptions);
-    const correctOriginalIndex = resolved?.correctIndex ?? 0;
-    const correctOptionText = resolved?.correctText || originalOptions[correctOriginalIndex] || '';
+    if (!resolved) throw new Error('Some answer keys are unavailable. Your test has not been graded. Please retry.');
+    const correctOriginalIndex = resolved.correctIndex;
+    const correctOptionText = resolved.correctText;
 
     let correctInShuffledOrder = correctOriginalIndex;
     if (Array.isArray(q.optionMapping) && q.optionMapping.length > 0) {

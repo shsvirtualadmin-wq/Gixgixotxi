@@ -13,7 +13,7 @@ const accountRecords = [
   ['trusted_devices','user_id'], ['user_2fa_backup_codes','user_id'], ['user_2fa','user_id'],
   ['email_verification_codes','user_id'], ['pending_2fa_challenges','user_id'], ['email_verification_sessions','user_id'],
   ['user_welcome_status','user_uid'], ['user_read_announcements','user_uid'],
-  ['daily_starter_usage','uid'], ['user_plus_badge','user_id'], ['user_pro_badge','user_id'],
+  ['daily_starter_usage','uid'], ['arena_attempt_sessions','user_uid'], ['user_plus_badge','user_id'], ['user_pro_badge','user_id'],
   ['user_koban_style','user_id'], ['user_stickers','user_id'],
   ['user_usernames','uid'], ['guest_accounts','uid'], ['user_roles','uid'],
 ] as const;

@@ -1,3 +1,4 @@
+import { POST_QUOTA_PREDICATE, POST_QUOTA_COUNTER_SQL, postQuotaBinds } from './postSafety.js';
 import { authorizeUserDirectory } from '../functions/_utils/adminAccessStore';
 import { STORY_LIFETIME, STORY_SQL } from '../src/lib/storyLifetime';
 import { buildStudyMaterialFeedPredicate, STUDY_MATERIAL_FEED_TAB } from '../src/lib/studyMaterialFeed';
@@ -1864,7 +1865,7 @@ async function getWorkerDailyPostsUsedToday(
   uid: string,
   windowInfo: DailyPostWindow
 ): Promise<number> {
-  if (!env.DB) return 0;
+  if (!env.DB) throw new Error('Post quota storage unavailable');
   const rateKey = `post_daily:${uid}:${windowInfo.dateKey}`;
   try {
     const [postsRow, rateRow] = await Promise.all([
@@ -1872,35 +1873,14 @@ async function getWorkerDailyPostsUsedToday(
         'SELECT COUNT(*) AS cnt FROM posts WHERE (real_author_uid = ?1 OR author_uid = ?1) AND created_at >= ?2 AND created_at < ?3'
       )
         .bind(uid, windowInfo.windowStartMs, windowInfo.resetAtMs)
-        .first<{ cnt: number }>()
-        .catch(() => ({ cnt: 0 })),
+        .first<{ cnt: number }>(),
       env.DB.prepare('SELECT count FROM rate_limits WHERE rate_key = ?1')
         .bind(rateKey)
-        .first<{ count: number }>()
-        .catch(() => null),
+        .first<{ count: number }>(),
     ]);
     return Math.max(Number(postsRow?.cnt || 0), Number(rateRow?.count || 0));
   } catch {
-    return 0;
-  }
-}
-
-async function incrementWorkerDailyPostCounter(
-  env: Env,
-  uid: string,
-  windowInfo: DailyPostWindow,
-  floorCount: number
-): Promise<void> {
-  if (!env.DB) return;
-  const rateKey = `post_daily:${uid}:${windowInfo.dateKey}`;
-  try {
-    await env.DB.prepare(
-      'INSERT INTO rate_limits (rate_key, count, window_start) VALUES (?1, ?2, ?3) ON CONFLICT(rate_key) DO UPDATE SET count = MAX(count + 1, ?2), window_start = ?3'
-    )
-      .bind(rateKey, Math.max(1, floorCount), windowInfo.windowStartMs)
-      .run();
-  } catch {
-    // Non-blocking: posts table still enforces the authoritative count
+    throw new Error('Post quota storage unavailable');
   }
 }
 
@@ -4028,7 +4008,8 @@ ${[...urls]
       if (req.method === 'POST') {
         const user = await verifyFirebaseIdToken(req, env).catch(() => null);
         const body = (await req.json().catch(() => ({}))) as Record<string, any>;
-        const followerUid = String(user?.uid || body.followerUid || '').trim();
+        if (!user) return jsonResponse({ success:false,error:'Authentication required' },401,cors);
+        const followerUid = user.uid;
         const followingUid = String(body.followingUid || body.targetUserId || '').trim();
         const action = String(body.action || 'follow').toLowerCase();
 
@@ -4110,6 +4091,7 @@ ${[...urls]
       }
       const nSub = url.pathname.slice('/api/notifications'.length).replace(/\/+$/, '') || '/';
       const user = await verifyFirebaseIdToken(req, env).catch(() => null);
+      if (!user) return jsonResponse({success:false,error:'Authentication required'},401,cors);
 
       if (nSub === '/cleanup-unfollowed' && req.method === 'POST') {
         // Backward compatibility for old clients: never delete inbox items
@@ -4122,7 +4104,8 @@ ${[...urls]
       }
 
       if (nSub === '/' && req.method === 'GET') {
-        const userId = String(url.searchParams.get('userId') || user?.uid || '').trim();
+        const userId = user.uid;
+        if (url.searchParams.has('userId') && url.searchParams.get('userId') !== userId) return jsonResponse({success:false,error:'Forbidden'},403,cors);
         if (!userId) {
           return jsonResponse({ success: false, error: 'Missing userId' }, 400, cors);
         }
@@ -4134,66 +4117,23 @@ ${[...urls]
           await materializeTrialInboxNotices(env.DB, userId).catch(() => {});
         }
 
-        const followingKnown = String(url.searchParams.get('followingKnown') || '') === '1';
-        const followingIdsParam = String(url.searchParams.get('followingIds') || '').trim();
-        const clientFollowingSet = followingKnown
-          ? new Set(
-              followingIdsParam
-                .split(',')
-                .map((s) => s.trim())
-                .filter((s) => Boolean(s) && s !== userId)
-            )
-          : null;
-
-        const [{ results: notifRows }, { results: readAnnRows }, welcomeSt, { results: followRows }] =
-          await Promise.all([
-            env.DB.prepare(
-              `SELECT id, user_id, type, title, message, link, read, is_pinned, author_id, author_name, author_avatar, author_frame, post_id, post_type, created_at, read_at
-               FROM notifications
-               WHERE user_id = ? AND (? = 1 OR id NOT GLOB ?)
-               ORDER BY created_at DESC
-               LIMIT 50`
-            )
-              .bind(userId, ownInbox ? 1 : 0, TRIAL_NOTICE_PREFIX + '*')
-              .all(),
-            env.DB.prepare(
-              'SELECT announcement_id FROM user_read_announcements WHERE user_uid = ?'
-            )
-              .bind(userId)
-              .all(),
-            env.DB.prepare(
-              'SELECT welcomed, read FROM user_welcome_status WHERE user_uid = ? LIMIT 1'
-            )
-              .bind(userId)
-              .first<{ welcomed: number; read: number }>(),
-            followingKnown
-              ? Promise.resolve({ results: [] as any[] })
-              : env.DB.prepare('SELECT following_uid FROM follows WHERE follower_uid = ?')
-                  .bind(userId)
-                  .all(),
-          ]);
-
-        const effectiveFollowingSet =
-          clientFollowingSet ??
-          new Set<string>(
-            (followRows || [])
-              .map((r: any) => String(r.following_uid || '').trim())
-              .filter((id) => Boolean(id) && id !== userId)
-          );
-
-        const filteredNotifRows = (notifRows || []).filter((r: any) => {
-          const rType = String(r.type || '');
-          const rTitle = String(r.title || '');
-          const isPost =
-            rType === 'following_post' ||
-            rType === 'new_post' ||
-            rType === 'post' ||
-            Boolean(r.post_id) ||
-            /\bposted:\s*/i.test(rTitle);
-          if (!isPost) return true;
-          const authorId = String(r.author_id || '').trim();
-          return Boolean(authorId && authorId !== userId && effectiveFollowingSet.has(authorId));
-        });
+        const pageSize = Math.max(1, Math.min(100, parseInt(url.searchParams.get('limit') || '100',10) || 100));
+        const cursorAt = Number(url.searchParams.get('beforeAt'));
+        const cursorId = url.searchParams.get('beforeId') || '';
+        const hasCursor = Number.isSafeInteger(cursorAt) && cursorAt > 0 && Boolean(cursorId);
+        const [{ results: notifRows }, { results: readAnnRows }, welcomeSt] = await Promise.all([
+          env.DB.prepare(
+            `SELECT id, user_id, type, title, message, link, read, is_pinned, author_id, author_name, author_avatar, author_frame, post_id, post_type, created_at, read_at
+             FROM notifications WHERE user_id = ? AND (? = 0 OR created_at < ? OR (created_at = ? AND id < ?))
+             ORDER BY created_at DESC, id DESC LIMIT ?`
+          ).bind(userId, hasCursor ? 1 : 0, cursorAt || 0, cursorAt || 0, cursorId,pageSize+1).all(),
+          hasCursor ? Promise.resolve({results:[] as any[]}) : env.DB.prepare('SELECT announcement_id FROM user_read_announcements WHERE user_uid = ?').bind(userId).all(),
+          hasCursor ? Promise.resolve(null) : env.DB.prepare('SELECT welcomed, read FROM user_welcome_status WHERE user_uid = ? LIMIT 1').bind(userId).first<{welcomed:number;read:number}>(),
+        ]);
+        // Advance on raw rows; filtering follows on the client must never consume the page's cursor.
+        const filteredNotifRows = (notifRows || []).slice(0,pageSize);
+        const lastRow = filteredNotifRows.at(-1) as Record<string,any> | undefined;
+        const nextCursor = (notifRows || []).length > pageSize && lastRow ? { beforeAt:Number(lastRow.created_at),beforeId:String(lastRow.id) } : null;
 
         const liveAuthorsMap = await resolveWorkerLiveAuthorsBatch(
           env.DB,
@@ -4245,6 +4185,7 @@ ${[...urls]
           {
             success: true,
             notifications,
+            nextCursor,
             readAnnouncementIds: Array.from(readSet),
             welcomeRead: Boolean(welcomeSt?.read) || readSet.has('welcome_to_boardly'),
           },
@@ -4254,68 +4195,15 @@ ${[...urls]
       }
 
       if (nSub === '/' && req.method === 'POST') {
-        const body = (await req.json().catch(() => ({}))) as Record<string, any>;
-        const items: any[] = Array.isArray(body.notifications)
-          ? body.notifications
-          : body.userId
-          ? [body]
-          : [];
-        if (items.length === 0) {
-          return jsonResponse({ success: false, error: 'No notifications provided' }, 400, cors);
-        }
-
-        const now = Date.now();
-        const stmts: any[] = [];
-        for (const item of items) {
-          const targetUserId = String(item.userId || '').trim();
-          const authorId = item.authorId ? String(item.authorId).trim() : user?.uid || null;
-          if (!targetUserId || (authorId && targetUserId === authorId)) continue;
-          if (item.isAnonymous) continue;
-
-          const id = String(
-            item.id ||
-              (item.postId
-                ? `post_${item.postId}_follower_${targetUserId}`
-                : `notif_${now}_${crypto.randomUUID().slice(0, 8)}`)
-          ).trim();
-
-          if (id.startsWith(TRIAL_NOTICE_PREFIX)) continue;
-
-          stmts.push(
-            env.DB.prepare(
-              `INSERT OR IGNORE INTO notifications (
-                id, user_id, type, title, message, link, read, is_pinned,
-                author_id, author_name, author_avatar, author_frame, post_id, post_type, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-            ).bind(
-              id,
-              targetUserId,
-              String(item.type || 'following_post'),
-              String(item.title || 'New update'),
-              String(item.message || ''),
-              item.link ? String(item.link) : null,
-              item.read ? 1 : 0,
-              item.isPinned ? 1 : 0,
-              authorId,
-              item.authorName ? String(item.authorName) : null,
-              sanitizeStoreAvatarId(item.authorAvatar),
-              item.authorFrame || null,
-              item.postId ? String(item.postId) : null,
-              item.postType ? String(item.postType) : null,
-              Number(item.createdAtMs || now)
-            )
-          );
-        }
-
-        if (stmts.length > 0) {
-          await env.DB.batch(stmts);
-        }
-        return jsonResponse({ success: true, created: stmts.length }, 200, cors);
+        // Notification fanout is generated by the authoritative post/follow mutation.
+        // Never allow clients (even authenticated ones) to author arbitrary inbox messages.
+        return jsonResponse({ success:false, error:'Notifications are generated by Boardly activity.' },405,cors);
       }
 
       if (nSub === '/read' && req.method === 'POST') {
         const body = (await req.json().catch(() => ({}))) as Record<string, any>;
-        const userId = String(user?.uid || body.userId || '').trim();
+        const userId = user.uid;
+        if (body.userId && body.userId !== userId) return jsonResponse({success:false,error:'Forbidden'},403,cors);
         const notificationId = String(body.notificationId || body.id || '').trim();
         const isAnnouncement = Boolean(body.isAnnouncement);
 
@@ -4361,9 +4249,10 @@ ${[...urls]
 
       if (nSub === '/read-all' && req.method === 'POST') {
         const body = (await req.json().catch(() => ({}))) as Record<string, any>;
-        const userId = String(user?.uid || body.userId || '').trim();
+        const userId = user.uid;
+        if (body.userId && body.userId !== userId) return jsonResponse({success:false,error:'Forbidden'},403,cors);
         const announcementIds: string[] = Array.isArray(body.announcementIds)
-          ? body.announcementIds.map(String)
+          ? body.announcementIds.map(String).slice(0,500)
           : [];
 
         if (!userId) {
@@ -4783,21 +4672,24 @@ ${[...urls]
             candidateIds.add(`bank2:${bareId}`);
           }
         }
-        const idList = Array.from(candidateIds).slice(0, 500);
+        if (answersInput.length > 500) return jsonResponse({success:false,error:'Too many questions'},400,cors);
+        const idList = Array.from(candidateIds);
         const rowById = new Map<string, Record<string, any>>();
-        const rowByBareId = new Map<string, Record<string, any>>();
-        if (idList.length > 0) {
-          const placeholders = idList.map(() => '?').join(',');
+        const rowByBareId = new Map<string, Record<string, any> | null>();
+        for (let offset=0;offset<idList.length;offset+=80) {
+          const chunk=idList.slice(offset,offset+80);
+          const placeholders = chunk.map(() => '?').join(',');
           const { results: batchRows } = await env.DB.prepare(
             `SELECT id, options_json, correct_answer, explanation FROM questions WHERE id IN (${placeholders})`
           )
-            .bind(...idList)
+            .bind(...chunk)
             .all<Record<string, any>>();
           for (const r of batchRows || []) {
             const rid = String(r.id || '');
             rowById.set(rid, r);
             const bare = rid.includes(':') ? rid.slice(rid.indexOf(':') + 1) : rid;
             if (!rowByBareId.has(bare)) rowByBareId.set(bare, r);
+            else if (rowByBareId.get(bare)?.id !== r.id) rowByBareId.set(bare,null);
           }
         }
 
@@ -4805,7 +4697,7 @@ ${[...urls]
           const qId = ans.questionId.trim();
           const bareId = qId.includes(':') ? qId.slice(qId.indexOf(':') + 1) : qId;
           const row: Record<string, any> | null | undefined =
-            rowById.get(qId) || rowByBareId.get(bareId);
+            rowById.get(qId) || (!qId.includes(':') ? rowByBareId.get(bareId) : null);
           if (!row) continue;
 
           let storedOptions: string[] = ['', '', '', ''];
@@ -4814,7 +4706,9 @@ ${[...urls]
             if (Array.isArray(parsed)) storedOptions = parsed.map((o) => String(o ?? ''));
           } catch {}
 
-          const storedCorrectIdx = Number(row.correct_answer ?? 0);
+          if (row.correct_answer == null || String(row.correct_answer).trim() === '') continue;
+          const storedCorrectIdx = Number(row.correct_answer);
+          if (!Number.isInteger(storedCorrectIdx) || storedCorrectIdx < 0 || storedCorrectIdx >= storedOptions.length) continue;
           const correctOptionText = String(storedOptions[storedCorrectIdx] ?? '');
 
           // If the student's test runner shuffled the displayed options, match by option text first
@@ -4986,7 +4880,8 @@ ${[...urls]
           for (const reqId of requestedIds) {
             for (const cid of buildQuestionCandidateIds(reqId)) candidateIds.add(cid);
           }
-          const idList = Array.from(candidateIds);
+          if (answersInput.length > 500) return jsonResponse({success:false,error:'Too many questions'},400,cors);
+        const idList = Array.from(candidateIds);
           const rowById = new Map<string, Record<string, any>>();
           const rowByBareId = new Map<string, Record<string, any>>();
           for (let i = 0; i < idList.length; i += 80) {
@@ -6489,14 +6384,14 @@ ${[...urls]
             .filter(Boolean);
           const results: Record<string, any> = Object.create(null);
           if (qIds.length > 0) {
-            const placeholders = qIds.map(() => '?').join(',');
-            const { results: rows } = await env.DB.prepare(
-              `SELECT ${MCQ_FULL_COLS} FROM mcqs WHERE id IN (${placeholders})`
-            )
-              .bind(...qIds)
-              .all<D1McqRow>();
-            const rowMap = new Map<string, D1McqRow>();
-            for (const r of rows || []) rowMap.set(r.id, r);
+            const rowMap = new Map<string,D1McqRow>();
+            const ids = [...new Set(qIds)];
+            if (ids.length > 500) return jsonResponse({success:false,error:'Too many questions'},400,cors);
+            for (let offset=0;offset<ids.length;offset+=80) {
+              const chunk=ids.slice(offset,offset+80);
+              const {results:rows}=await env.DB.prepare(`SELECT ${MCQ_FULL_COLS} FROM mcqs WHERE id IN (${chunk.map(()=>'?').join(',')})`).bind(...chunk).all<D1McqRow>();
+              for(const row of rows||[]) rowMap.set(row.id,row);
+            }
             const letterToIdx: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
 
             for (const item of answers) {
@@ -8931,31 +8826,25 @@ ${[...urls]
       // ── DELETE /api/posts/upload — Rollback uploaded R2 objects on failure ──
       if (subPath === '/upload' && req.method === 'DELETE') {
         const user = await verifyFirebaseIdToken(req, env);
-        if (!user) {
-          return jsonResponse({ success: false, error: 'Please sign in again' }, 401, cors);
+        if (!user) return jsonResponse({ success:false, error:'Please sign in again' }, 401, cors);
+        if (!env.DB || !env.R2_BUCKET) return jsonResponse({success:false,error:'Upload storage unavailable'},503,cors);
+        const body = await req.json().catch(() => ({})) as {keys?:string[]};
+        const keys = [...new Set((Array.isArray(body.keys) ? body.keys : []).map(k => String(k).trim()).filter(k => k.startsWith('posts/') && !k.includes('..')))].slice(0, 20);
+        const deletedKeys:string[] = [];
+        for (const key of keys) {
+          const media = await env.DB.prepare('SELECT post_id,uploaded_by_uid FROM post_media WHERE r2_key=?').bind(key).first<{post_id:string;uploaded_by_uid:string}>();
+          const object = await env.R2_BUCKET.head(key);
+          if ((!media && object?.customMetadata?.uploadedBy !== user.uid) ||
+              (media && media.uploaded_by_uid !== user.uid) ||
+              (object?.customMetadata?.uploadedBy && object.customMetadata.uploadedBy !== user.uid)) continue;
+          const linked = await env.DB.prepare("SELECT 1 FROM posts WHERE id=? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(files_json) THEN files_json ELSE '[]' END) f WHERE json_extract(f.value,'$.r2Key')=? OR json_extract(f.value,'$.key')=?) LIMIT 1")
+            .bind(media?.post_id || object?.customMetadata?.postId || '', key, key).first();
+          if (linked) continue;
+          await env.R2_BUCKET.delete(key);
+          await env.DB.prepare('DELETE FROM post_media WHERE r2_key=? AND uploaded_by_uid=?').bind(key,user.uid).run();
+          deletedKeys.push(key);
         }
-        const body = (await req.json().catch(() => ({}))) as { keys?: string[] };
-        const keys = Array.isArray(body.keys)
-          ? body.keys
-              .map((k) => String(k || '').trim())
-              .filter((k) => k.startsWith('posts/'))
-          : [];
-
-        if (env.R2_BUCKET && keys.length > 0) {
-          await Promise.all(keys.map((k) => env.R2_BUCKET!.delete(k).catch(() => {})));
-        }
-        if (env.DB && keys.length > 0) {
-          await Promise.all(
-            keys.map((k) =>
-              env.DB!.prepare('DELETE FROM post_media WHERE r2_key = ?')
-                .bind(k)
-                .run()
-                .catch(() => {})
-            )
-          );
-        }
-
-        return jsonResponse({ success: true, deletedKeys: keys }, 200, cors);
+        return jsonResponse({ success: deletedKeys.length === keys.length, deletedKeys }, deletedKeys.length === keys.length ? 200 : 403, cors);
       }
 
       const postsDb = env.DB;
@@ -9414,19 +9303,32 @@ ${[...urls]
         ).trim();
         const slug = buildSlug(id, title);
         const isAnon = Boolean(body.isAnonymous);
-        const now = Date.now();
+        const now = checkNowMs;
         const files = rawFiles.map(normalizeStoredFileEntry);
+        // Only a user's own uploaded objects may be attached to a new post.
+        for (const file of files) {
+          const key = String(file.r2Key || '');
+          if (!key.startsWith('posts/')) {
+            if (key && user.role !== 'superadmin' && user.role !== 'admin') return jsonResponse({success:false,error:'Invalid post attachment.'},403,cors);
+            continue;
+          }
+          const media = await postsDb.prepare('SELECT uploaded_by_uid,post_id FROM post_media WHERE r2_key=?').bind(key).first<{uploaded_by_uid:string;post_id:string}>();
+          if (!media || media.uploaded_by_uid !== user.uid || media.post_id !== id) return jsonResponse({success:false,error:'Attachment does not belong to this upload.'},403,cors);
+        }
+        const quotaLimit = preQuota.limit;
+        if (quotaLimit === null || !Number.isSafeInteger(quotaLimit)) throw new Error('Cannot verify post quota');
+        const quotaBinds = postQuotaBinds(user.uid,windowInfo,quotaLimit);
         const tags = Array.isArray(body.tags) ? body.tags : [];
 
         try {
-          await postsDb.prepare(
+          const insertPost = postsDb.prepare(
             `INSERT INTO posts (
               id, slug, type, title, description, subject, chapter, target,
               class_level, board, format, tags_json, files_json, is_anonymous,
               anonymous_alias, author_uid, real_author_uid, author_name,
               author_avatar, author_frame, author_equipped_avatar, author_photo_url,
               author_role, author_custom_role, status, visibility, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', 'public', ?, ?)`
+            ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', 'public', ?, ? WHERE ${POST_QUOTA_PREDICATE}`
           )
             .bind(
               id,
@@ -9454,24 +9356,22 @@ ${[...urls]
               isAnon ? 'student' : user.role,
               isAnon ? null : user.customRole,
               now,
-              now
-            )
-            .run();
-        } catch (dbErr: any) {
-          console.error('[CloudflareWorker] D1 post insert failed, rolling back R2 files:', dbErr);
-          if (env.R2_BUCKET && files.length > 0) {
-            await Promise.all(
-              files
-                .map((f) => f.r2Key)
-                .filter(Boolean)
-                .map((k) => env.R2_BUCKET!.delete(String(k)).catch(() => {}))
+              now,
+              ...quotaBinds.predicate
             );
+          const results = await postsDb.batch([insertPost, postsDb.prepare(POST_QUOTA_COUNTER_SQL).bind(...quotaBinds.counter)]);
+          if (results.some(r => !r.success)) throw new Error('Post quota transaction failed');
+          if (Number(results[0]?.meta?.changes || 0) !== 1) {
+            const quota = buildDailyPostQuotaStatus({plan:userPlan,usedToday:await getWorkerDailyPostsUsedToday(env,user.uid,windowInfo),nowMs:now});
+            return jsonResponse({success:false,code:'DAILY_POST_LIMIT_REACHED',error:formatPostLimitReachedMessage(quota),quota},429,cors);
           }
+        } catch (dbErr: any) {
+          console.error('[CloudflareWorker] D1 post insert failed:', dbErr);
+          // No rollback here: supplied keys may already be referenced by a published post.
           return jsonResponse(
             {
               success: false,
               error: 'Upload failed, try again',
-              details: dbErr?.message || String(dbErr),
             },
             500,
             cors
@@ -9528,10 +9428,9 @@ ${[...urls]
           }
         }
 
-        await incrementWorkerDailyPostCounter(env, user.uid, windowInfo, usedTodayBefore + 1);
         const postQuota = buildDailyPostQuotaStatus({
           plan: userPlan,
-          usedToday: usedTodayBefore + 1,
+          usedToday: await getWorkerDailyPostsUsedToday(env, user.uid, windowInfo),
           nowMs: now,
         });
 
@@ -9658,7 +9557,7 @@ ${[...urls]
       // GET /api/posts/:slugOrId/status
       if (action === 'status' && req.method === 'GET') {
         const user = await verifyFirebaseIdToken(req, env).catch(() => null);
-        const targetUid = user?.uid || (url.searchParams.get('userId') || '').trim();
+        const targetUid = user?.uid || '';
         if (!targetUid) {
           return jsonResponse(
             { success: true, voted: false, saved: false },
@@ -9774,19 +9673,23 @@ ${[...urls]
           return jsonResponse({ error: 'Forbidden' }, 403, cors);
         }
 
-        // Also delete R2 attachments when post is deleted
+        // A legacy post may have contained an arbitrary foreign R2 key. Only
+        // remove an attachment with an authoritative receipt for this post and owner.
         if (env.R2_BUCKET && existing.files_json) {
-          try {
-            const parsedFiles = JSON.parse(existing.files_json);
-            if (Array.isArray(parsedFiles)) {
-              await Promise.all(
-                parsedFiles
-                  .map((f) => f?.r2Key || f?.key)
-                  .filter((k) => typeof k === 'string' && k.startsWith('posts/'))
-                  .map((k) => env.R2_BUCKET!.delete(k).catch(() => {}))
-              );
-            }
-          } catch {}
+          const owner = String(existing.real_author_uid||existing.author_uid||'');
+          let files:any[]=[];
+          try { const parsed=JSON.parse(existing.files_json); if(Array.isArray(parsed)) files=parsed; } catch {}
+          for(const file of files) {
+            const key=String(file?.r2Key||file?.key||'');
+            if(!key.startsWith('posts/') || key.includes('..')) continue;
+            const media=await postsDb.prepare('SELECT post_id,uploaded_by_uid FROM post_media WHERE r2_key=?').bind(key).first<{post_id:string;uploaded_by_uid:string}>();
+            const object=await env.R2_BUCKET.head(key);
+            const owned=media ? media.post_id===existing.id && media.uploaded_by_uid===owner :
+              object?.customMetadata?.uploadedBy===owner && object?.customMetadata?.postId===existing.id;
+            if(!owned || (object?.customMetadata?.uploadedBy && object.customMetadata.uploadedBy!==owner)) continue;
+            await env.R2_BUCKET.delete(key);
+            if(media) await postsDb.prepare('DELETE FROM post_media WHERE r2_key=? AND uploaded_by_uid=? AND post_id=?').bind(key,owner,existing.id).run();
+          }
         }
 
         await postsDb.prepare('DELETE FROM posts WHERE id = ?').bind(existing.id).run();

@@ -375,6 +375,7 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
     path.startsWith('/api/following') ||
     path.startsWith('/api/follows') ||
     path.startsWith('/api/questions') ||
+    path.startsWith('/api/notifications') ||
     path.startsWith('/api/posts');
 
   if (isTsWorkerRoute) {

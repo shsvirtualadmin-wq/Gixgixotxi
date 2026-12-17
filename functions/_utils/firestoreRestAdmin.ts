@@ -1940,6 +1940,16 @@ export class FirestoreRestAdapter implements FirestoreStoreAdapter {
     }
   }
 
+  async queryByField(collectionId: string, fieldPath: string, op: 'EQUAL', value: string | number | boolean, limit = 2): Promise<Array<Record<string,any>>> {
+    const response = await fetch(`${this.baseDocsUrl}:runQuery`, {
+      method:'POST', headers:await this.headers(),
+      body:JSON.stringify({structuredQuery:{from:[{collectionId}],where:{fieldFilter:{field:{fieldPath},op,value:toFirestoreFields({value}).value}},limit}})
+    });
+    if (!response.ok) throw new Error('Firestore referral lookup failed');
+    const rows = await response.json() as Array<{document?:any}>;
+    return rows.filter(r=>r.document).map(r=>({...fromFirestoreDocument(r.document),documentId:String(r.document.name).split('/').pop()}));
+  }
+
   async getDoc(path: string): Promise<Record<string, any> | null> {
     const clean = path.replace(/^\/+/, '');
     const res = await fetch(`${this.baseDocsUrl}/${clean}`, {

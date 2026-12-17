@@ -67,12 +67,20 @@ service cloud.firestore {
     }
 
     // Checks if an expiry value is null/unset or strictly in the future
+    function isoExpiryIsFuture(val) {
+      // Existing billing code writes UTC ISO timestamps; compare their real instant.
+      return val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$') &&
+        timestamp.date(int(val[0:4]), int(val[5:7]), int(val[8:10])) +
+        duration.value(int(val[11:13]) * 3600000 + int(val[14:16]) * 60000 +
+          int(val[17:19]) * 1000 + (val.size() == 24 ? int(val[20:23]) : 0), 'ms') > request.time;
+    }
+
     function isUnexpiredOrNull(val) {
       return val == null ||
         (val is timestamp && val > request.time) ||
         (val is int && val > request.time.toMillis()) ||
         (val is float && val > request.time.toMillis()) ||
-        (val is string && val.size() > 0);
+        (val is string && isoExpiryIsFuture(val));
     }
 
     // Helper functions for checking paid plan tiers (pro, plus, or max) without throwing on missing fields
@@ -84,7 +92,9 @@ service cloud.firestore {
             get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') == 'max' ||
             get(/databases/$(database)/documents/users/$(uid)).data.get('isMax', false) == true
           ) &&
-          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('maxUntil', null))
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('maxUntil', null)) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('planExpiresAt', null)) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('premiumExpiresAt', null))
         ) ||
         (
           (
@@ -92,7 +102,9 @@ service cloud.firestore {
             get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') == 'plus' ||
             get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true
           ) &&
-          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('plusUntil', null))
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('plusUntil', null)) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('planExpiresAt', null)) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('premiumExpiresAt', null))
         ) ||
         (
           (
@@ -109,12 +121,18 @@ service cloud.firestore {
     }
 
     function isPlusPlan(uid) {
-      return exists(/databases/$(database)/documents/users/$(uid)) && (
-        get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') in ['plus', 'max'] ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') in ['plus', 'max'] ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('isMax', false) == true
-      );
+      let d = get(/databases/$(database)/documents/users/$(uid)).data;
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        isUnexpiredOrNull(d.get('planExpiresAt', null)) &&
+        isUnexpiredOrNull(d.get('premiumExpiresAt', null)) &&
+        (((
+          d.get('plan', 'free') == 'max' || d.get('planTier', 'free') == 'max' ||
+          d.get('isMax', false) == true
+        ) && isUnexpiredOrNull(d.get('maxUntil', null))) ||
+        ((
+          d.get('plan', 'free') == 'plus' || d.get('planTier', 'free') == 'plus' ||
+          d.get('isPlus', false) == true
+        ) && isUnexpiredOrNull(d.get('plusUntil', null))));
     }
 
     // Blocks owner updates to any protected role, admin, superAdmin, captain, claimsUpdatedAt, plan, pro, plus, max, aiUsage, or wallet fields
@@ -160,7 +178,9 @@ service cloud.firestore {
         'isSuspended',
         'suspended',
         'status',
-        'permissions'
+        'permissions',
+        'followersCount', 'followingCount', 'lastFollowTargetUid',
+        'ambassadorBonusWeeks'
       ]);
     }
 
@@ -201,7 +221,11 @@ service cloud.firestore {
         (!('appliedCouponCode' in request.resource.data) || request.resource.data.appliedCouponCode == null) &&
         (!('AppliedCouponCode' in request.resource.data) || request.resource.data.AppliedCouponCode == null) &&
         (!('aiUsage' in request.resource.data)) &&
-        (!('aiCreditsUsed' in request.resource.data) || request.resource.data.aiCreditsUsed == 0)
+        (!('aiCreditsUsed' in request.resource.data) || request.resource.data.aiCreditsUsed == 0) &&
+        request.resource.data.get('followersCount', 0) == 0 &&
+        request.resource.data.get('followingCount', 0) == 0 &&
+        request.resource.data.get('ambassadorBonusWeeks', 0) == 0 &&
+        !('lastFollowTargetUid' in request.resource.data)
       );
     }
 
@@ -343,6 +367,32 @@ service cloud.firestore {
       );
     }
 
+    function followEdgeDelta(actor, target) {
+      let edge = /databases/$(database)/documents/follows/$(actor + '_' + target);
+      return !exists(edge) && existsAfter(edge) ? 1 :
+        (exists(edge) && !existsAfter(edge) ? -1 : 0);
+    }
+
+    function followCounterValue(oldValue, delta) {
+      let previous = oldValue is int && oldValue >= 0 ? oldValue : 0;
+      return previous + delta >= 0 ? previous + delta : 0;
+    }
+
+    function validFollowCounterUpdate(userId) {
+      let keys = request.resource.data.diff(resource.data).affectedKeys();
+      let actor = request.auth.uid;
+      let target = request.resource.data.get('lastFollowTargetUid', '');
+      return signedIn() && (
+        (userId != actor && keys.hasOnly(['followersCount','updatedAt']) &&
+          followEdgeDelta(actor,userId) != 0 &&
+          request.resource.data.get('followersCount', -1) == followCounterValue(resource.data.get('followersCount',0), followEdgeDelta(actor,userId))) ||
+        (userId == actor && target is string && target != '' && target != actor &&
+          keys.hasOnly(['followingCount','lastFollowTargetUid','updatedAt']) &&
+          followEdgeDelta(actor,target) != 0 &&
+          request.resource.data.get('followingCount', -1) == followCounterValue(resource.data.get('followingCount',0),followEdgeDelta(actor,target)))
+      );
+    }
+
     // =========================================================================
     // 1. USERS & USER SUBCOLLECTIONS
     //    Users cannot write role, isAdmin, superAdmin, plan, pro, plus, or max on their own docs.
@@ -363,10 +413,7 @@ service cloud.firestore {
         )
       );
       allow update: if (
-        signedIn() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']) &&
-        (!('followersCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followersCount is int && request.resource.data.followersCount >= 0)) &&
-        (!('followingCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followingCount is int && request.resource.data.followingCount >= 0))
+        validFollowCounterUpdate(userId)
       ) || (
         clientDoesNotGrantSuperAdmin() && (
           isSuperAdmin() ||
@@ -396,19 +443,23 @@ service cloud.firestore {
       // User Notifications subcollection
       match /notifications/{notifId} {
         allow read: if isOwner(userId) || isAdmin();
-        allow create: if signedIn();
-        allow update, delete: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) || isAdmin();
+        allow update: if isAdmin() || (isOwner(userId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read','readAt']));
+        allow delete: if isOwner(userId) || isAdmin();
       }
 
       // Followers / Following subcollections
       match /followers/{followerUid} {
         allow read: if signedIn();
-        allow create, update, delete: if isAdmin() || isOwner(followerUid) || isOwner(userId);
+        allow create, update: if isAdmin() || (isOwner(followerUid) && followEdgeDelta(followerUid,userId) == 1);
+        allow delete: if isAdmin() || (isOwner(followerUid) && followEdgeDelta(followerUid,userId) == -1);
       }
 
       match /following/{targetUid} {
         allow read: if signedIn();
-        allow create, update, delete: if isAdmin() || isOwner(userId);
+        allow create, update: if isAdmin() || (isOwner(userId) && followEdgeDelta(userId,targetUid) == 1);
+        allow delete: if isAdmin() || (isOwner(userId) && followEdgeDelta(userId,targetUid) == -1);
       }
 
       // User Progress, Attempts, Bookmarks, Settings, Stats, Reward History
@@ -1181,55 +1232,25 @@ service cloud.firestore {
     // =========================================================================
     match /follows/{followId} {
       allow read: if true;
-      allow create: if isAdmin() || (
-        signedIn() &&
-        request.resource.data.get('followingId', '') != request.auth.uid &&
-        request.resource.data.get('followingUid', '') != request.auth.uid && (
-          (request.resource.data.get('followingId', '') is string && request.resource.data.get('followingId', '') != '') ||
-          (request.resource.data.get('followingUid', '') is string && request.resource.data.get('followingUid', '') != '')
-        ) && (
-          request.resource.data.get('followerId', '') == request.auth.uid ||
-          request.resource.data.get('followerUid', '') == request.auth.uid ||
-          request.resource.data.get('uid', '') == request.auth.uid
-        )
-      );
-      allow update, delete: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('followerId', '') == request.auth.uid ||
-          resource.data.get('followerUid', '') == request.auth.uid ||
-          resource.data.get('followingId', '') == request.auth.uid ||
-          resource.data.get('followingUid', '') == request.auth.uid ||
-          resource.data.get('uid', '') == request.auth.uid
-        )
-      );
+      allow create: if isAdmin() || (signedIn() &&
+        request.resource.data.followerId == request.auth.uid &&
+        request.resource.data.followingId is string &&
+        request.resource.data.followingId != request.auth.uid &&
+        followId == request.auth.uid + '_' + request.resource.data.followingId &&
+        request.resource.data.keys().hasOnly(['followerId','followingId','followerName','followerAvatar','followerFrame','createdAt']));
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && resource.data.get('followerId',resource.data.get('followerUid','')) == request.auth.uid && followId == request.auth.uid + '_' + resource.data.get('followingId',resource.data.get('followingUid','')));
     }
 
     match /notifications/{notifId} {
-      allow read: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('userId', '') == request.auth.uid ||
-          resource.data.get('uid', '') == request.auth.uid ||
-          resource.data.get('recipientId', '') == request.auth.uid ||
-          resource.data.get('recipientUid', '') == request.auth.uid
-        )
-      );
-      allow create: if isAdmin() || (
-        signedIn() && (
-          request.resource.data.get('userId', '') == request.auth.uid ||
-          request.resource.data.get('uid', '') == request.auth.uid ||
-          request.resource.data.get('actorId', '') == request.auth.uid ||
-          request.resource.data.get('authorId', '') == request.auth.uid ||
-          request.resource.data.get('senderId', '') == request.auth.uid
-        )
-      );
-      allow update, delete: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('userId', '') == request.auth.uid ||
-          resource.data.get('uid', '') == request.auth.uid ||
-          resource.data.get('recipientId', '') == request.auth.uid ||
-          resource.data.get('recipientUid', '') == request.auth.uid
-        )
-      );
+      function ownInbox(data) {
+        return signedIn() && data.get('userId', data.get('uid', data.get('recipientId', data.get('recipientUid','')))) == request.auth.uid;
+      }
+      allow read: if isAdmin() || ownInbox(resource.data);
+      allow create: if isAdmin() || ownInbox(request.resource.data);
+      allow update: if isAdmin() || (ownInbox(resource.data) && ownInbox(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read','readAt']));
+      allow delete: if isAdmin() || ownInbox(resource.data);
     }
 
     // =========================================================================
@@ -1277,10 +1298,7 @@ service cloud.firestore {
         )
       );
       allow update: if (
-        signedIn() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']) &&
-        (!('followersCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followersCount is int && request.resource.data.followersCount >= 0)) &&
-        (!('followingCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followingCount is int && request.resource.data.followingCount >= 0))
+        validFollowCounterUpdate(userId)
       ) || (
         clientDoesNotGrantSuperAdmin() && (
           isSuperAdmin() ||
@@ -1297,61 +1315,65 @@ service cloud.firestore {
 
       match /followers/{followerUid} {
         allow read: if true;
-        allow create, update, delete: if isAdmin() || isOwner(followerUid) || isOwner(userId);
+        allow create, update: if isAdmin() || (isOwner(followerUid) && followEdgeDelta(followerUid,userId) == 1);
+        allow delete: if isAdmin() || (isOwner(followerUid) && followEdgeDelta(followerUid,userId) == -1);
       }
 
       match /following/{targetUid} {
         allow read: if true;
-        allow create, update, delete: if isAdmin() || isOwner(userId);
+        allow create, update: if isAdmin() || (isOwner(userId) && followEdgeDelta(userId,targetUid) == 1);
+        allow delete: if isAdmin() || (isOwner(userId) && followEdgeDelta(userId,targetUid) == -1);
       }
     }
 
     match /usernames/{usernameLower} {
       allow read: if true;
-      allow create, update: if isAdmin() || (
-        signedIn() && request.resource.data.uid == request.auth.uid
-      );
+      allow create: if isAdmin() || (signedIn() && request.resource.data.uid == request.auth.uid);
+      allow update: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid &&
+        request.resource.data.uid == request.auth.uid);
       allow delete: if isAdmin() || (
         signedIn() && resource.data.uid == request.auth.uid
       );
     }
 
     match /referrals/{userId} {
-      allow read: if signedIn();
-      allow create: if isOwner(userId) || isAdmin();
-      allow update: if signedIn() || isAdmin();
-      allow delete: if isAdmin();
+      allow read: if isAdmin() || isOwner(userId) ||
+        (signedIn() && resource.data.get('referrerUid','') == request.auth.uid);
+      allow create: if isAdmin() || (isOwner(userId) &&
+        request.resource.data.get('referredUid','') == userId &&
+        request.resource.data.get('referredUserId','') == userId &&
+        request.resource.data.get('status','') == 'pending' &&
+        request.resource.data.get('activated', false) == false &&
+        request.resource.data.get('bonusAwarded', false) == false &&
+        request.resource.data.keys().hasOnly(['referrerCode','referredUserId','referredUid','referredEmail','referredName','referredShortId','track','status','activated','bonusAwarded','signedUpAt','emailVerified','firstTestCompleted']) &&
+        request.resource.data.get('emailVerified',false) == false &&
+        request.resource.data.get('firstTestCompleted',false) == false);
+      allow update, delete: if isAdmin();
     }
 
     match /attempts/{attemptId} {
-      allow read: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('uid', '') == request.auth.uid ||
-          resource.data.get('userId', '') == request.auth.uid
-        )
-      );
-      allow create, update: if isAdmin() || (
-        signedIn() && (
-          request.resource.data.get('uid', '') == request.auth.uid ||
-          request.resource.data.get('userId', '') == request.auth.uid
-        )
-      );
+      function ownsAttempt(data) {
+        return signedIn() &&
+          (data.get('uid','') == request.auth.uid || data.get('userId','') == request.auth.uid) &&
+          (!('uid' in data) || data.uid == request.auth.uid) &&
+          (!('userId' in data) || data.userId == request.auth.uid);
+      }
+      allow read: if isAdmin() || (signedIn() && (resource.data.get('uid','') == request.auth.uid || resource.data.get('userId','') == request.auth.uid));
+      allow create: if isAdmin() || ownsAttempt(request.resource.data);
+      allow update: if isAdmin() || (ownsAttempt(resource.data) && ownsAttempt(request.resource.data));
       allow delete: if isAdmin();
     }
 
     match /testAttempts/{attemptId} {
-      allow read: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('uid', '') == request.auth.uid ||
-          resource.data.get('userId', '') == request.auth.uid
-        )
-      );
-      allow create, update: if isAdmin() || (
-        signedIn() && (
-          request.resource.data.get('uid', '') == request.auth.uid ||
-          request.resource.data.get('userId', '') == request.auth.uid
-        )
-      );
+      function ownsAttempt(data) {
+        return signedIn() &&
+          (data.get('uid','') == request.auth.uid || data.get('userId','') == request.auth.uid) &&
+          (!('uid' in data) || data.uid == request.auth.uid) &&
+          (!('userId' in data) || data.userId == request.auth.uid);
+      }
+      allow read: if isAdmin() || (signedIn() && (resource.data.get('uid','') == request.auth.uid || resource.data.get('userId','') == request.auth.uid));
+      allow create: if isAdmin() || ownsAttempt(request.resource.data);
+      allow update: if isAdmin() || (ownsAttempt(resource.data) && ownsAttempt(request.resource.data));
       allow delete: if isAdmin();
     }
 
@@ -1426,7 +1448,10 @@ service cloud.firestore {
         );
       allow update: if signedIn() &&
         resource.data.user_id == request.auth.uid &&
-        request.resource.data.user_id == resource.data.user_id;
+        request.resource.data.user_id == resource.data.user_id &&
+        request.resource.data.source == resource.data.source &&
+        request.resource.data.type == resource.data.type &&
+        (request.resource.data.source in ['library','saved'] || isPlusPlan(request.auth.uid) || isSuperAdmin());
       allow delete: if isAdmin() || (signedIn() && resource.data.user_id == request.auth.uid);
     }
 
@@ -1447,3 +1472,4 @@ service cloud.firestore {
     }
   }
 }
+

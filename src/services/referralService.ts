@@ -4,18 +4,13 @@ import {
   getDoc,
   getDocs,
   setDoc,
-  updateDoc,
   query,
   where,
   serverTimestamp,
-  Timestamp,
-  increment,
-  limit,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import { getStoredReferralCode } from '@/hooks/useReferral';
 import type { UserProfile } from '@/types/index';
-import { notifyReferralConfirmed } from './emailNotificationService';
 
 export interface AmbassadorReferralItem {
   id: string;
@@ -49,166 +44,23 @@ export async function processAmbassadorReferralOnSignup(params: {
   newShortId: string;
   track?: string;
 }): Promise<void> {
-  const { newUid, newEmail, newName, newShortId, track = 'General Entrance' } = params;
-  const refCodeRaw = getStoredReferralCode();
-  if (!refCodeRaw) return;
-
-  const refCode = refCodeRaw.trim();
-
+  const { newUid, newName, newShortId, track = 'General Entrance' } = params;
+  const code=getStoredReferralCode()?.trim();
+  if (!code || !auth.currentUser || auth.currentUser.uid!==newUid) return;
   try {
-    // 1. Verify this student hasn't already been processed for referral
-    const refDocRef = doc(db, 'referrals', newUid);
-    const existingRefSnap = await getDoc(refDocRef);
-    if (existingRefSnap.exists()) return;
-
-    // 2. Find the referrer ambassador: search by shortId, referral code, or uid
-    let ambassadorDoc: { id: string; data: UserProfile } | null = null;
-
-    // Search by shortId
-    const qShortId = query(collection(db, 'users'), where('shortId', '==', refCode), limit(1));
-    const snapShortId = await getDocs(qShortId);
-    if (!snapShortId.empty) {
-      ambassadorDoc = {
-        id: snapShortId.docs[0].id,
-        data: snapShortId.docs[0].data() as UserProfile,
-      };
-    }
-
-    // Search by crewReferralCode
-    if (!ambassadorDoc) {
-      const qCode = query(collection(db, 'users'), where('crewReferralCode', '==', refCode), limit(1));
-      const snapCode = await getDocs(qCode);
-      if (!snapCode.empty) {
-        ambassadorDoc = {
-          id: snapCode.docs[0].id,
-          data: snapCode.docs[0].data() as UserProfile,
-        };
-      }
-    }
-
-    // Search by raw uid directly
-    if (!ambassadorDoc && refCode.length > 10) {
-      const snapUid = await getDoc(doc(db, 'users', refCode));
-      if (snapUid.exists()) {
-        ambassadorDoc = {
-          id: snapUid.id,
-          data: snapUid.data() as UserProfile,
-        };
-      }
-    }
-
-    if (!ambassadorDoc || ambassadorDoc.id === newUid) return;
-
-    const ambassadorUid = ambassadorDoc.id;
-    const ambassadorData = ambassadorDoc.data;
-    const ambassadorShortId = ambassadorData.shortId || ambassadorUid.slice(0, 5);
-
-    // 3. Mark the new student with their referrer
-    await updateDoc(doc(db, 'users', newUid), {
-      referrerAmbassadorUid: ambassadorUid,
-      referrerAmbassadorId: ambassadorShortId,
-      referrerCode: refCode,
-    });
-
-    // 4. Save to `referrals/{newUid}`
-    await setDoc(refDocRef, {
-      referrerCode: refCode,
-      referrerUid: ambassadorUid,
-      referrerShortId: ambassadorShortId,
-      referredUserId: newUid,
-      referredUid: newUid,
-      referredEmail: newEmail.toLowerCase(),
-      referredName: newName,
-      referredShortId: newShortId,
-      track,
-      status: 'activated',
-      activated: true,
-      bonusAwarded: true,
-      signedUpAt: serverTimestamp(),
-    });
-
-    // 5. Award 1 extra week of paid access to the ambassador — NEVER downgrade an active Plus user to Pro!
-    const oneWeekMs = 7 * 24 * 60 * 60 * 1000;
-    const nowMs = Date.now();
-    let baseTime = nowMs;
-
-    const existingExpiry =
-      (ambassadorData as any).plusUntil ||
-      ambassadorData.planExpiresAt ||
-      ambassadorData.premiumExpiresAt;
-    if (existingExpiry) {
-      let expMs = 0;
-      if (typeof (existingExpiry as { toMillis?: () => number }).toMillis === 'function') {
-        expMs = (existingExpiry as { toMillis: () => number }).toMillis();
-      } else if (typeof (existingExpiry as { seconds?: number }).seconds === 'number') {
-        expMs = (existingExpiry as { seconds: number }).seconds * 1000;
-      } else if (typeof existingExpiry === 'string') {
-        const parsed = new Date(existingExpiry).getTime();
-        if (!Number.isNaN(parsed)) expMs = parsed;
-      }
-      if (expMs > baseTime) {
-        baseTime = expMs;
-      }
-    }
-
-    const rawAmbPlan = String(ambassadorData.plan || '').trim().toLowerCase();
-    const isActivePlusAmbassador =
-      (rawAmbPlan === 'plus' ||
-        (ambassadorData as any).planTier === 'plus' ||
-        (ambassadorData as any).isPlus === true) &&
-      baseTime > nowMs;
-
-    const preservedPlan = isActivePlusAmbassador ? 'plus' : 'pro';
-    const newExpiryMs = baseTime + oneWeekMs;
-    const newExpiry = Timestamp.fromMillis(newExpiryMs);
-
-    const ambUpdate: Record<string, any> = {
-      plan: preservedPlan,
-      planTier: preservedPlan,
-      isPremium: true,
-      planExpiresAt: newExpiry,
-      premiumExpiresAt: newExpiry,
-      ambassadorBonusWeeks: increment(1),
-    };
-    if (isActivePlusAmbassador) {
-      ambUpdate.isPlus = true;
-      ambUpdate.plusUntil = new Date(newExpiryMs).toISOString();
-    }
-
-    await updateDoc(doc(db, 'users', ambassadorUid), ambUpdate);
-
-    // 6. Send in-app notification to ambassador (deterministic ID prevents duplicates)
-    const safeNewName =
-      newName && String(newName).trim().toLowerCase() !== 'undefined'
-        ? String(newName).trim()
-        : 'A student';
-    await setDoc(
-      doc(db, 'notifications', `referral_bonus_${ambassadorUid}_${newUid}`),
-      {
-        userId: ambassadorUid,
-        type: 'reward',
-        title: 'New Student Joined via Your Link!',
-        message: `${safeNewName}${newShortId ? ` (#${newShortId})` : ''} signed up using your link! You earned 1 bonus week of ${
-          isActivePlusAmbassador ? 'Boardly Pro' : 'Boardly Plus'
-        } access.`,
-        link: '/dashboard/rewards',
-        read: false,
-        createdAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-
-    notifyReferralConfirmed({
-      referralId: `amb_ref_${ambassadorUid}_${newUid}`,
-      referrerUid: ambassadorUid,
-      referrerName: ambassadorData.displayName || ambassadorData.name || 'Boardly Ambassador',
-      friendUid: newUid,
-      friendName: safeNewName,
-      referralCode: refCode,
-    });
-  } catch (err) {
-    console.warn('[referralService] Processing referral warning:', err);
+    const token=await auth.currentUser.getIdToken();
+    const response=await fetch('/api/auth/referral-attribution',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({code})});
+    if (response.ok) return;
+    // Keep an unactivated request for admin review/retry during infrastructure outages.
+    if (response.status < 500 && response.status!==409) return;
+    const ref=doc(db,'referrals',newUid);
+    if (!(await getDoc(ref)).exists()) await setDoc(ref,{referrerCode:code,referredUserId:newUid,
+      referredUid:newUid,referredName:newName,referredShortId:newShortId,track,status:'pending',
+      activated:false,bonusAwarded:false,emailVerified:false,firstTestCompleted:false,signedUpAt:serverTimestamp()});
+  } catch(err) {
+    console.warn('[referralService] Attribution unavailable:',err);
   }
+
 }
 
 /**

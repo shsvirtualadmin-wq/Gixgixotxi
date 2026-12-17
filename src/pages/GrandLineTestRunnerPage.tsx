@@ -46,6 +46,7 @@ import {
   formatPktDateTime,
   formatLiveCountdown,
   recordServerTimeOffset,
+  getServerNowMs,
 } from '@/utils/grandLineSchedule';
 import { useServerSyncedClock } from '@/components/admin/GrandLineScheduleSheet';
 import { useBodyScrollLock } from '@/utils/scrollLock';
@@ -300,9 +301,13 @@ export function GrandLineTestRunnerPage() {
         loadedIdentityRef.current = attemptIdentity;
         setTest(res);
         const durationSec = (res.durationMinutes || 20) * 60;
-        startTimeRef.current = Date.now();
-        deadlineRef.current = startTimeRef.current + durationSec * 1000;
-        setTimeLeftSec(durationSec);
+        const serverNow = getServerNowMs();
+        const startedAt = res.attemptStartedAt ?? serverNow;
+        const deadlineAt = res.attemptDeadlineAt ?? (serverNow + durationSec * 1000);
+        // Keep the timer anchored to server time, not the device's wall clock.
+        startTimeRef.current = Date.now() - Math.max(0, serverNow - startedAt);
+        deadlineRef.current = Date.now() + Math.max(0, deadlineAt - serverNow);
+        setTimeLeftSec(Math.max(0, Math.ceil((deadlineAt - serverNow) / 1000)));
 
         notifyTestStarted({
           attemptId: res.id,
