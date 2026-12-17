@@ -1595,7 +1595,7 @@ export function AmbassadorDashboardPage() {
                   </div>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2"><div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>SUBMISSION TREND</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Daily submissions and average accuracy from recorded timestamps.</p></div><span className="text-[10px] shrink-0" style={{ color: 'var(--cw-muted)' }}>Last {resultDateRange === 'all' ? '14' : resultDateRange} days</span></div>
-                    <div className="flex gap-1.5 items-end min-h-[132px] overflow-x-auto pb-1" style={{ display: 'grid', gridTemplateColumns: `repeat(${resultTrend.length}, minmax(0, 1fr))` }} role="img" aria-label="Daily submission counts and average accuracy for the selected test">
+                    <div className="flex gap-1.5 items-end min-h-[132px] overflow-x-auto pb-1" style={{ display: 'grid', gridTemplateColumns: `repeat(${resultTrend.length}, minmax(24px, 1fr))`, minWidth: `${resultTrend.length * 34}px` }} role="img" aria-label="Daily submission counts and average accuracy for the selected test">
                       {resultTrend.map((day) => {
                         const maxCount = Math.max(1, ...resultTrend.map((item) => item.count));
                         const height = day.count ? Math.max(8, Math.round((day.count / maxCount) * 78)) : 3;
