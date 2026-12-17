@@ -16,6 +16,7 @@ assert.doesNotMatch(runner, /Previous<\/button>/, 'Progressive exams must not al
 // Leaving the active tab or closing the page requests submission; keepalive lets the request continue during unload.
 assert.match(runner, /document\.addEventListener\('visibilitychange', submitWhenHidden\)/);
 assert.match(runner, /window\.addEventListener\('pagehide', submitOnPageHide\)/);
+assert.match(runner, /window\.addEventListener\('popstate', submitOnPageHide\)/, 'Browser back navigation must submit the active attempt');
 assert.match(runner, /finishRef\.current\(true\)/, 'Exit submissions must use the keepalive path');
 assert.match(runner, /onClick=\{\(\) => \{ void handleFinish\(\); \}\}/, 'The in-app Exit action must submit rather than discard answers');
 assert.match(service, /keepalive: Boolean\(params\.keepalive\)/, 'The submit API must forward fetch keepalive');
