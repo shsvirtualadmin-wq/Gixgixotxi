@@ -3755,7 +3755,7 @@ html[data-tab-hidden="true"] *::after {
     backdrop-filter: blur(18px) !important;
   }
   :is(.light, [data-theme="light"]) :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-    background: rgba(40, 6, 10, 0.92) !important;
+    background: rgba(34, 20, 78, 0.92) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -6004,9 +6004,9 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
 }
 
 :is(.light, [data-theme="light"]) :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-  background: linear-gradient(135deg, rgba(120, 10, 20, 0.78), rgba(200, 20, 40, 0.62)) !important;
+  background: linear-gradient(135deg, rgba(53, 30, 148, 0.94), rgba(83, 47, 201, 0.90)) !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  box-shadow: 0 8px 24px rgba(120, 10, 20, 0.35) !important;
+  box-shadow: 0 8px 24px rgba(53, 30, 148, 0.35) !important;
   -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
   backdrop-filter: blur(18px) saturate(160%) !important;
 }
@@ -6074,7 +6074,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
     backdrop-filter: none !important;
   }
   :is(.light, [data-theme="light"]) :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-    background: rgba(40, 6, 10, 0.92) !important;
+    background: rgba(34, 20, 78, 0.92) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -6088,7 +6088,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
 }
 
 :is(html.smooth-mode, [data-smooth-mode="true"], html.low-fx, [data-low-fx="true"]):is(.light, [data-theme="light"]) :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-  background: rgba(40, 6, 10, 0.92) !important;
+  background: rgba(34, 20, 78, 0.92) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -6101,7 +6101,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
     backdrop-filter: none !important;
   }
   :is(.light, [data-theme="light"]) :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-    background: rgba(40, 6, 10, 0.92) !important;
+    background: rgba(34, 20, 78, 0.92) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -27223,3 +27223,11 @@ html.smooth-mode .bfx-layer,
   }
 }
 
+
+/* Keep the mascot in colour while lifting the lettering on dark surfaces. */
+.boardly-top-nav-pill .bodi-wordmark,
+.dark .bodi-wordmark,
+[data-theme="dark"] .bodi-wordmark,
+[data-admin-theme="dark"] .bodi-wordmark {
+  filter: brightness(0) invert(1);
+}

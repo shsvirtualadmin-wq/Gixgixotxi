@@ -62,7 +62,13 @@ export const Logo = React.memo(function Logo({
       }}
       {...rest}
     >
-      <image href="/bodi-logo.webp" width="900" height="300" />
+      {/* Split in the transparent gap at x=294 in the 900px lockup. */}
+      <svg width="294" height="300" overflow="hidden">
+        <image href="/bodi-logo.webp" width="900" height="300" />
+      </svg>
+      <svg x="294" width="606" height="300" overflow="hidden">
+        <image className="bodi-wordmark" x="-294" href="/bodi-logo.webp" width="900" height="300" />
+      </svg>
     </svg>
   );
 });
