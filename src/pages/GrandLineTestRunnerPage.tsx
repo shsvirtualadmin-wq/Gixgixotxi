@@ -3,7 +3,6 @@ import { sanitizeUserErrorMessage } from '@/utils/safeErrorMessage';
 import { useParams, useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import {
   Clock,
-  ChevronLeft,
   ChevronRight,
   CheckCircle2,
   XCircle,
@@ -110,6 +109,9 @@ export function GrandLineTestRunnerPage() {
   const [timeLeftSec, setTimeLeftSec] = useState(0);
   const startTimeRef = useRef<number>(Date.now());
   const deadlineRef = useRef<number | null>(null);
+  const [questionTimeLeftSec, setQuestionTimeLeftSec] = useState(0);
+  const questionDeadlineRef = useRef<number | null>(null);
+  const expiredQuestionRef = useRef<number>(-1);
   const loadedIdentityRef = useRef('');
   const attemptIdentity = `${testId}:${user?.uid || ''}:${isResultMode ? 'result' : 'attempt'}`;
   const authReady = !authLoading || loadedIdentityRef.current === attemptIdentity;
@@ -231,7 +233,10 @@ export function GrandLineTestRunnerPage() {
     setLoading(true);
     setTest(null);
     deadlineRef.current = null;
+    questionDeadlineRef.current = null;
+    expiredQuestionRef.current = -1;
     setTimeLeftSec(0);
+    setQuestionTimeLeftSec(0);
     setCurrentIndex(0);
     setAnswers({});
     setSubmitting(false);
@@ -379,7 +384,7 @@ export function GrandLineTestRunnerPage() {
     }
   }, [notLiveInfo, nowMs]);
 
-  const handleFinish = useCallback(async () => {
+  const handleFinish = useCallback(async (keepalive = false) => {
     if (!test || submitted || submitting || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
@@ -398,6 +403,7 @@ export function GrandLineTestRunnerPage() {
         timeTakenSeconds: elapsedSec,
         userName: studentName,
         userAvatar: studentAvatar,
+        keepalive,
       });
 
       setScoreResult({
@@ -517,6 +523,49 @@ export function GrandLineTestRunnerPage() {
     };
   }, [test, isResultMode, submitted, alreadyAttemptedInfo]);
 
+  // Each question receives an equal, fixed slice of the configured total exam duration.
+  // The server-authoritative overall deadline remains the final backstop.
+  useEffect(() => {
+    if (!test || isResultMode || submitted || alreadyAttemptedInfo || deadlineRef.current === null) return;
+    const perQuestionSeconds = Math.max(1, Math.floor(((test.durationMinutes || 20) * 60) / Math.max(1, test.questions.length)));
+    const overallDeadline = deadlineRef.current;
+    questionDeadlineRef.current = Math.min(Date.now() + perQuestionSeconds * 1000, overallDeadline);
+    expiredQuestionRef.current = -1;
+    const tick = () => {
+      const now = Date.now();
+      const questionDeadline = questionDeadlineRef.current ?? now;
+      const remaining = Math.max(0, Math.ceil((Math.min(questionDeadline, overallDeadline) - now) / 1000));
+      setQuestionTimeLeftSec(remaining);
+      if (remaining > 0 || expiredQuestionRef.current === currentIndex) return;
+      expiredQuestionRef.current = currentIndex;
+      if (now >= overallDeadline || currentIndex >= test.questions.length - 1) {
+        void finishRef.current();
+      } else {
+        setCurrentIndex((index) => Math.min(test.questions.length - 1, index + 1));
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [test?.id, test?.durationMinutes, test?.questions.length, currentIndex, isResultMode, submitted, alreadyAttemptedInfo]);
+
+  // Submit when the candidate leaves the active tab/app or the page is being closed.
+  // The in-flight guard makes visibilitychange + pagehide idempotent.
+  useEffect(() => {
+    if (!test || isResultMode || submitted || alreadyAttemptedInfo || loading || deadlineRef.current === null) return;
+    const submitWhenHidden = () => {
+      if (document.visibilityState === 'hidden') void finishRef.current(true);
+    };
+    const submitOnPageHide = () => { void finishRef.current(true); };
+    document.addEventListener('visibilitychange', submitWhenHidden);
+    window.addEventListener('pagehide', submitOnPageHide);
+    window.addEventListener('popstate', submitOnPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', submitWhenHidden);
+      window.removeEventListener('pagehide', submitOnPageHide);
+      window.removeEventListener('popstate', submitOnPageHide);
+    };
+  }, [test?.id, isResultMode, submitted, alreadyAttemptedInfo, loading]);
   if (loading) {
     return null;
   }
@@ -1004,10 +1053,10 @@ export function GrandLineTestRunnerPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => navigate('/grand-line', { replace: true })}
+                onClick={() => { void handleFinish(); }}
                 className="text-xs text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1 cursor-pointer"
               >
-                <ArrowLeft size={14} /> Exit
+                <ArrowLeft size={14} /> Submit &amp; Exit
               </button>
               <span className="text-[var(--border)]">•</span>
               <span className="text-xs font-mono text-[var(--accent)] truncate">
@@ -1054,10 +1103,12 @@ export function GrandLineTestRunnerPage() {
           <span className="font-mono font-semibold tabular-nums">
             Question {currentIndex + 1} of {totalQ}
           </span>
-          <span className="tabular-nums">
-            {Object.keys(answers).length} / {totalQ} answered
+          <span className="tabular-nums flex items-center gap-3">
+            <span className={questionTimeLeftSec <= 10 ? 'text-[var(--danger)] font-bold' : ''}>Question time left: {String(Math.floor(questionTimeLeftSec / 60)).padStart(2, '0')}:{String(questionTimeLeftSec % 60).padStart(2, '0')}</span>
+            <span>{Object.keys(answers).length} / {totalQ} answered</span>
           </span>
         </div>
+        <p className="text-[10px] text-[var(--muted)]">Switching tabs, using browser Back, or leaving this page automatically submits your attempt.</p>
         <div className="w-full h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden">
           <div
             className="h-full bg-[var(--accent)] transition-all duration-200"
@@ -1110,15 +1161,7 @@ export function GrandLineTestRunnerPage() {
       {/* Fixed Navigation Footer */}
       <footer className="shrink-0 bg-[var(--bg)] border-t border-[var(--border)] px-4 sm:px-6 py-3.5 pb-[max(14px,env(safe-area-inset-bottom,14px))]">
         <div className="max-w-3xl w-full mx-auto flex items-center justify-between gap-3">
-          <button
-            type="button"
-            disabled={currentIndex === 0}
-            onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-            className="px-4 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--text)] disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
-          >
-            <ChevronLeft size={15} />
-            Previous
-          </button>
+          <div className="text-[11px] font-semibold text-[var(--muted)]">Question {currentIndex + 1} / {totalQ}</div>
 
           {currentIndex < totalQ - 1 ? (
             <button
@@ -1126,7 +1169,7 @@ export function GrandLineTestRunnerPage() {
               onClick={() => setCurrentIndex((i) => Math.min(totalQ - 1, i + 1))}
               className="px-5 py-2.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              Next
+              Next Question
               <ChevronRight size={15} />
             </button>
           ) : submitting ? (
