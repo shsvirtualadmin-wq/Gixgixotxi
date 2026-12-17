@@ -240,16 +240,20 @@ function AdminLayoutInner() {
       return;
     }
     let cancelled = false;
+    let generation = 0;
+    let moderationVersion = 0;
     const loadBadges = async (force = false) => {
+      const current = ++generation;
+      const version = moderationVersion;
       try {
         const res = await fetchAdminNavBadgesSWR({
           includeAccessRequests: isSuperAdmin,
           includeModeration: canModerateCommons,
           force,
         });
-        if (!cancelled) {
+        if (!cancelled && current === generation) {
           setPendingRequestsCount(res.pendingRequestsCount);
-          setPendingModerationCount(res.pendingModerationCount);
+          if (version === moderationVersion) setPendingModerationCount(res.pendingModerationCount);
         }
       } catch {
         // non-fatal
@@ -264,6 +268,7 @@ function AdminLayoutInner() {
       const detailCount = (ev as CustomEvent<{ count?: number }>).detail?.count;
       if (typeof detailCount === 'number' && Number.isFinite(detailCount)) {
         const nextCount = Math.max(0, Math.floor(detailCount));
+        moderationVersion++;
         patchCachedModerationBadge(nextCount);
         setPendingModerationCount(nextCount);
       } else {
@@ -307,8 +312,14 @@ function AdminLayoutInner() {
   const groupedNav = useMemo(() => {
     const groups: Array<{ name: string; items: AdminNavItem[] }> = [];
     const terms = navQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const aliases: Record<string, string> = {
+      Users: 'students accounts profiles', Questions: 'mcqs bank import',
+      Payments: 'fees receipts billing', Plans: 'subscriptions pricing',
+      Commons: 'reports moderation posts', Examiners: 'teachers captains',
+      Wallets: 'kobans coins', Health: 'diagnostics errors',
+    };
     for (const item of visibleNavItems) {
-      if (!terms.every((term) => `${item.label} ${item.group}`.toLowerCase().includes(term))) continue;
+      if (!terms.every((term) => `${item.label} ${item.group} ${aliases[item.label] || ''}`.toLowerCase().includes(term))) continue;
       const existing = groups.find((g) => g.name === item.group);
       if (existing) {
         existing.items.push(item);
@@ -470,7 +481,7 @@ function AdminLayoutInner() {
                         // A mobile tap should navigate, not start speculative admin reads first.
                         if (event.pointerType === 'mouse' && !locked) prefetchAdminTabChunk(item.to);
                       }}
-                      onClick={() => setMobileNavOpen(false)}
+                      onClick={() => { setMobileNavOpen(false); setNavQuery(''); }}
                       className={({ isActive }) =>
                         `sa-ni ${isActive ? 'on' : ''} ${locked ? 'opacity-65' : ''}`
                       }

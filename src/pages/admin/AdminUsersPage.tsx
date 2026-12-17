@@ -1783,16 +1783,20 @@ export function AdminUsersPage() {
       'Joined (PKT)',
       'Role',
       'Plan',
-      'Plan Expiry',
+      'Plan Expiry (PKT)',
       'Status',
     ];
-    const escapeCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const escapeCell = (val: unknown) => {
+      const raw = String(val ?? '');
+      const safe = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
     const rows = filteredUsers.map((u) => {
       const isGuestUser = Boolean(
         u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
       );
       const tier = isGuestUser ? 'guest' : getSubscriptionPlan(u);
-      const expMs = parsePlanExpiryMs(
+      const expMs = tier === 'free' || tier === 'guest' ? null : parsePlanExpiryMs(
         tier === 'max'
           ? (u as any).maxUntil ?? u.planExpiresAt ?? u.premiumExpiresAt
           : tier === 'plus'
@@ -1807,8 +1811,9 @@ export function AdminUsersPage() {
         isSuperAdmin ? u.email || '' : maskEmail(u.email),
         formatPktJoinedDate(joinedMs) || 'Unknown',
         u.role || 'student',
-        tier,
-        expMs ? new Date(expMs).toISOString().slice(0, 10) : '',
+        tier === 'guest' ? 'Guest' : getPlanDisplayName(tier),
+        expMs && Number.isFinite(new Date(expMs).getTime())
+          ? new Date(expMs + 5 * 3600000).toISOString().slice(0, 10) : '',
         u.suspended || u.isSuspended ? 'suspended' : 'active',
       ]
         .map(escapeCell)
@@ -2026,10 +2031,10 @@ export function AdminUsersPage() {
               onClick={handleExportCsv}
               disabled={filteredUsers.length === 0}
               className="sa-bt sa-bg"
-              title="Export filtered users including joined date, plan & expiry to CSV"
+              title={hasMore ? 'Only loaded matches will be exported.' : 'Export matching users'}
             >
               <Download size={14} />
-              <span>Export CSV</span>
+              <span>Export {filteredUsers.length.toLocaleString()} {hasMore ? 'loaded ' : ''}rows (CSV)</span>
             </button>
 
             <button
