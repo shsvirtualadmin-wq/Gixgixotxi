@@ -4009,7 +4009,9 @@ export async function deleteUserAccount(
   // 5. Delete queried child documents (attempts, paymentRequests, reviews, crew_requests)
   const childQueries = [
     { coll: 'attempts', field: 'userId' },
+    { coll: 'attempts', field: 'uid' },
     { coll: 'testAttempts', field: 'userId' },
+    { coll: 'testAttempts', field: 'uid' },
     { coll: 'paymentRequests', field: 'userId' },
     { coll: 'reviews', field: 'userId' },
     { coll: 'crew_requests', field: 'userId' },
