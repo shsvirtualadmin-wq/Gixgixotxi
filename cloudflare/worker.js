@@ -2127,8 +2127,12 @@ export default {
             return errorResponse(request, env, 'This test has no questions to score.', 'EMPTY_TEST', 400);
           }
 
-          const body = await request.json();
-          const rawAnswers = body.answers || {};
+          const body = await request.json().catch(() => ({}));
+          // Only answers recorded by the server while their question was active are eligible for scoring.
+          const progress = await arenaEnsureQuestionProgress(
+            db, { ...testRow, id: testId }, user.uid, session, questions.length, Date.now()
+          );
+          const rawAnswers = progress.answers || {};
           const timeTakenSeconds = timing.timeTakenSeconds;
           const userName = resolveStudentAttemptName(
             body.userName ?? body.studentName,
