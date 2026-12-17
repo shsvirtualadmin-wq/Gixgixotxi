@@ -12,7 +12,7 @@
 
 import type { RewardLedgerEntryType } from '../../src/lib/rewardsEngine';
 import {
-  extractTrustedDeviceTokenFromRequest,
+  extractTrustedDeviceTokensFromRequest,
   hashTrustedDeviceToken,
 } from './twoFactorCrypto';
 
@@ -136,6 +136,8 @@ export interface RewardsEnv {
   SUPERADMIN_UIDS?: string;
   SUPERADMIN_EMAILS?: string;
   OTP_HMAC_SECRET?: string;
+  EMAIL_VERIFICATION_SECRET?: string;
+  INTERNAL_EMAIL_SECRET?: string;
   TOTP_ENCRYPTION_KEY?: string;
   RESEND_API_KEY?: string;
 }
@@ -276,7 +278,7 @@ export async function verifyFirebaseIdToken(
     if (!isValid) return null;
 
     const iatSec = Number(payload.iat || 0);
-    const authTimeSec = Number(payload.auth_time || iatSec || 0);
+    const authTimeSec = Number(payload.auth_time || 0);
     const signInProvider = payload.firebase?.sign_in_provider
       ? String(payload.firebase.sign_in_provider)
       : undefined;
@@ -522,8 +524,7 @@ export async function isD1UserSessionVerified(
   }
 
   // Step 3: 2FA is ON. Check if request carries a valid 30-day trusted device token
-  const rawDeviceToken = extractTrustedDeviceTokenFromRequest(options?.request);
-  if (rawDeviceToken) {
+  for (const rawDeviceToken of extractTrustedDeviceTokensFromRequest(options?.request)) {
     try {
       const hmacSecret =
         (options?.hmacSecret || '').trim() ||
@@ -886,7 +887,7 @@ export function extractSessionIdFromRequest(request: Request): string | null {
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
       if (k === 'boardly_session_id' && v.length >= 8 && v.length <= 128) {
-        return decodeURIComponent(v);
+        try { return decodeURIComponent(v); } catch { return null; }
       }
     }
   }
@@ -1411,6 +1412,7 @@ export interface FirebaseAuthAccountLookupUser {
   emailVerified: boolean;
   displayName: string;
   disabled: boolean;
+  validSinceSec?: number;
 }
 
 export type FirebaseAuthAccountLookupResult =
@@ -1465,6 +1467,7 @@ export async function lookupFirebaseAuthAccountViaIdentityToolkit(params: {
         emailVerified?: boolean;
         displayName?: string;
         disabled?: boolean;
+        validSince?: string;
       }>;
     } | null;
 
@@ -1481,6 +1484,7 @@ export async function lookupFirebaseAuthAccountViaIdentityToolkit(params: {
         emailVerified: Boolean(first.emailVerified),
         displayName: String(first.displayName || '').trim(),
         disabled: Boolean(first.disabled),
+        validSinceSec: Number(first.validSince || 0),
       },
     };
   } catch (err: any) {

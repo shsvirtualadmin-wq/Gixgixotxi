@@ -120,10 +120,10 @@ test('manual grants need no student request for any paid tier or duration', asyn
 });
 
 test('plan saves use the same trusted-device credential as the regular API client', () => {
-  const source = readFileSync('src/services/adminPlanGrantService.ts', 'utf8');
-  assert.match(source, /import \{ getStoredTrustedDeviceToken \} from '@\/lib\/api'/);
+  const source = readFileSync('src/services/adminVerificationService.ts', 'utf8');
   assert.match(source, /const trustedDevice = getStoredTrustedDeviceToken\(\);/);
   assert.match(source, /trustedDevice \? \{ 'X-Trusted-Device': trustedDevice \}/);
+  assert.match(source, /credentials: 'same-origin'/);
 });
 
 test('verification errors identify the admin session and do not change the student', async () => {
@@ -270,4 +270,14 @@ test('email ownership records are written only on successful emailed challenge p
   assert.equal((source.match(/await recordProductEmailOwnership\(/g)||[]).length,2);
   assert.match(source,/recordProductEmailOwnership\(db, codeRow.user_id, codeRow.email_hash, nowMs\)/);
   assert.match(source,/recordProductEmailOwnership\(db, uid, activeCode.email_hash, nowMs\)/);
+});
+
+test('database transaction failure does not report a saved plan or notify a student', async () => {
+  const f=fixture();
+  f.deps.firestore.runTransaction = async () => { throw new Error('fixture Firestore outage'); };
+  const res = await handleAdminStudentPlan(req(),env,f.deps);
+  assert.equal(res.status,503);
+  assert.equal((await res.json()).ok,false);
+  assert.equal(f.data.get('users/'+uid).plan,'free');
+  assert.equal(f.sends,0);
 });

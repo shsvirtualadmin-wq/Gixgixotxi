@@ -1,3 +1,6 @@
+import { requireSuperAdmin } from '../../_utils/adminRoleGate';
+import { readStrictAdminSession } from '../../_utils/adminSessionStrict';
+import { resolveConfiguredAuthHmacSecret } from '../../_utils/authHmacSecret';
 import { recordProductEmailOwnership } from '../../_utils/productEmailOwnership';
 import { authorizeUserDirectory } from '../../_utils/adminAccessStore';
 import { readBoardlyPlanTrial, transferBoardlyPlanTrial } from '../../_utils/planTrialStore';
@@ -94,6 +97,7 @@ import {
   decryptTotpSecret,
   encryptTotpSecret,
   extractTrustedDeviceTokenFromRequest,
+  extractTrustedDeviceTokensFromRequest,
   generateBackupCodes,
   generateTotpSecretBase32,
   generateTrustedDeviceToken,
@@ -183,18 +187,7 @@ export function generateFallbackLinkToken(): string {
 }
 
 function getHmacSecret(env?: AuthWorkerEnv): string {
-  const configured = (
-    env?.OTP_HMAC_SECRET ||
-    env?.EMAIL_VERIFICATION_SECRET ||
-    env?.INTERNAL_EMAIL_SECRET ||
-    (typeof process !== 'undefined'
-      ? process.env?.OTP_HMAC_SECRET ||
-        process.env?.EMAIL_VERIFICATION_SECRET ||
-        process.env?.INTERNAL_EMAIL_SECRET
-      : '') ||
-    ''
-  ).trim();
-  return configured || 'boardly-default-otp-hmac-secret-v1-do-not-expose';
+  return resolveConfiguredAuthHmacSecret(env) || 'boardly-default-otp-hmac-secret-v1-do-not-expose';
 }
 
 function getTotpEncryptionKey(env?: AuthWorkerEnv): string {
@@ -3089,7 +3082,7 @@ export async function handleAuthApiRequest(
       env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
     const verifyFn =
       opts.tokenVerifierOverride ||
-      ((hdr: string | null | undefined) => verifyFirebaseIdToken(hdr, projectId));
+      ((hdr: string | null | undefined) => verifyFirebaseIdToken(hdr, projectId, env));
     const verifiedFirebase =
       authHeader && !authHeader.startsWith('Bearer guest_') ? await verifyFn(authHeader) : null;
 
@@ -5775,6 +5768,15 @@ export async function handleAuthApiRequest(
   const emailHash = await hashIdentifier(secret, 'email', email || uid);
   const tokenAuthTime = Number(verifiedToken.authTime || verifiedToken.iat || Math.floor(nowMs / 1000));
 
+  if (['verification-status', 'send-code', 'verify-code', '2fa/verify'].includes(subPath)) {
+    const prior = await db.prepare('SELECT verified_auth_time FROM email_verification_sessions WHERE user_id = ?1 LIMIT 1')
+      .bind(uid).first<{ verified_auth_time: number }>().catch(() => null);
+    const revokedAt = Number(prior?.verified_auth_time ?? 0);
+    if (revokedAt < 0 && Number(verifiedToken.authTime || 0) <= -revokedAt) {
+      return jsonResponse({ ok: false, code: 'SESSION_REVOKED', error: 'This session has been signed out.' }, 401);
+    }
+  }
+
   const clientIp = extractClientIp(request);
   const ipHash = await hashIdentifier(secret, 'ip', clientIp);
   const studentName =
@@ -5948,6 +5950,7 @@ export async function handleAuthApiRequest(
     rawCode: string;
     methodHint?: 'totp' | 'email' | 'backup';
     allowBackupCode?: boolean;
+    strict?: boolean;
   }): Promise<{
     valid: boolean;
     usedMethod: 'totp' | 'email' | 'backup' | null;
@@ -5997,10 +6000,14 @@ export async function handleAuthApiRequest(
           return { valid: false, usedMethod: null, replayed: true };
         }
         if (totpRes.valid && totpRes.matchedStep != null) {
-          await db
-            .prepare('UPDATE user_2fa SET last_used_step = ?1, updated_at = ?2 WHERE user_id = ?3')
+          const spent = await db.prepare(params.strict
+            ? 'UPDATE user_2fa SET last_used_step = ?1, updated_at = ?2 WHERE user_id = ?3 AND totp_enabled = 1 AND COALESCE(last_used_step,0) < ?1'
+            : 'UPDATE user_2fa SET last_used_step = ?1, updated_at = ?2 WHERE user_id = ?3')
             .bind(totpRes.matchedStep, nowMs, uid)
             .run();
+          if (params.strict && (!spent.success || spent.meta?.changes !== 1)) {
+            return { valid: false, usedMethod: null, replayed: true };
+          }
           return { valid: true, usedMethod: 'totp' };
         }
       } catch {
@@ -6012,6 +6019,7 @@ export async function handleAuthApiRequest(
     if (
       params.methodHint !== 'totp' &&
       params.methodHint !== 'backup' &&
+      (!params.strict || Number(twoFaRow?.email_2fa_enabled) === 1) &&
       /^\d{6}$/.test(cleanCode)
     ) {
       const codeRows = await db
@@ -6043,10 +6051,13 @@ export async function handleAuthApiRequest(
           code: cleanCode,
         });
         if (constantTimeEqual(latest.code_hash, expectedHash)) {
-          await db
-            .prepare('UPDATE email_verification_codes SET used = 1 WHERE user_id = ?1 AND used = 0')
-            .bind(uid)
-            .run();
+          const spent = await (params.strict
+            ? db.prepare('UPDATE email_verification_codes SET used = 1 WHERE id = ?1 AND used = 0 AND expires_at >= ?2 AND attempt_count < ?3')
+              .bind(latest.id, nowMs, MAX_CODE_ATTEMPTS).run()
+            : db.prepare('UPDATE email_verification_codes SET used = 1 WHERE user_id = ?1 AND used = 0').bind(uid).run());
+          if (params.strict && (!spent.success || spent.meta?.changes !== 1)) {
+            return { valid: false, usedMethod: null, replayed: true };
+          }
           return { valid: true, usedMethod: 'email' };
         } else {
           const nextAtt = Number(latest.attempt_count || 0) + 1;
@@ -6077,10 +6088,13 @@ export async function handleAuthApiRequest(
       }
 
       if (matchedBackupId) {
-        await db
-          .prepare('UPDATE user_2fa_backup_codes SET used = 1, used_at = ?1 WHERE id = ?2')
+        const spent = await db
+          .prepare('UPDATE user_2fa_backup_codes SET used = 1, used_at = ?1 WHERE id = ?2 AND used = 0')
           .bind(nowMs, matchedBackupId)
           .run();
+        if (params.strict && (!spent.success || spent.meta?.changes !== 1)) {
+          return { valid: false, usedMethod: null, replayed: true };
+        }
 
         await logSecurityAuditEvent({
           db,
@@ -6109,6 +6123,35 @@ export async function handleAuthApiRequest(
 
     return { valid: false, usedMethod: null };
   };
+
+  const readAdminStepUp = async () => {
+    const gate = await requireSuperAdmin({ request, env, tokenVerifierOverride: async () => verifiedToken });
+    if (!gate.ok) return { blocked: gate.blockedResponse!, state: null };
+    try {
+      const state = await readStrictAdminSession(db, verifiedToken, request, resolveConfiguredAuthHmacSecret(env), nowMs);
+      if (state.status === 'revoked') return {
+        blocked: jsonResponse({ ok: false, code: 'SESSION_REVOKED', error: 'This admin session was revoked. Sign in again to continue.' }, 401), state: null,
+      };
+      if (state.status === 'email_required') return {
+        blocked: jsonResponse({ ok: false, code: 'ADMIN_EMAIL_REQUIRED', error: 'Verify the email address on your admin account first.' }, 403), state: null,
+      };
+      if (state.status === 'factor_required' && !resolveConfiguredAuthHmacSecret(env)) return {
+        blocked: jsonResponse({ ok: false, code: 'ADMIN_VERIFICATION_UNAVAILABLE', error: 'Admin verification is temporarily unavailable.' }, 503), state: null,
+      };
+      return { blocked: null, state };
+    } catch {
+      return { blocked: jsonResponse({ ok: false, error: 'Admin verification is temporarily unavailable.' }, 503), state: null };
+    }
+  };
+
+  if (subPath === 'admin-verification' && request.method === 'GET') {
+    const { blocked, state } = await readAdminStepUp();
+    if (blocked || !state) return blocked!;
+    return jsonResponse({
+      ok: true, verified: state.status === 'verified', maskedEmail,
+      methods: [...(state.totp ? ['totp'] : []), ...(state.email ? ['email'] : []), 'backup'],
+    });
+  }
 
   // ─── 2. GET /api/auth/verification-status ───────────────────────────────────
   if (subPath === 'verification-status' && request.method === 'GET') {
@@ -6175,9 +6218,8 @@ export async function handleAuthApiRequest(
     } = canonical2fa;
 
     // Check if request carries a valid 30-day trusted device cookie/token
-    const rawDeviceToken = extractTrustedDeviceTokenFromRequest(request);
     let isTrustedDevice = false;
-    if (rawDeviceToken) {
+    for (const rawDeviceToken of extractTrustedDeviceTokensFromRequest(request)) {
       const th = await hashTrustedDeviceToken(rawDeviceToken, secret);
       const td = await db
         .prepare(
@@ -6188,6 +6230,7 @@ export async function handleAuthApiRequest(
         .catch(() => null);
       if (td && td.user_id === uid && Number(td.revoked) === 0 && Number(td.expires_at) > nowMs) {
         isTrustedDevice = true;
+        break;
       }
     }
 
@@ -6366,11 +6409,21 @@ export async function handleAuthApiRequest(
 
   // ─── 3. POST /api/auth/send-code ────────────────────────────────────────────
   if (subPath === 'send-code' && request.method === 'POST') {
-    let body: { purpose?: string; forceResend?: boolean; autoInit?: boolean } = {};
+    let body: { purpose?: string; forceResend?: boolean; autoInit?: boolean; adminStepUp?: boolean } = {};
     try {
-      body = (await request.json()) as { purpose?: string; forceResend?: boolean; autoInit?: boolean };
+      body = (await request.json()) as { purpose?: string; forceResend?: boolean; autoInit?: boolean; adminStepUp?: boolean };
     } catch {
       body = {};
+    }
+
+    if (body.adminStepUp === true) {
+      if (request.headers.get('Origin') !== url.origin) return jsonResponse({ ok: false, error: 'Invalid origin.' }, 403);
+      const { blocked, state } = await readAdminStepUp();
+      if (blocked || !state) return blocked!;
+      if (!state.email || body.purpose !== 'login') {
+        return jsonResponse({ ok: false, error: 'Email verification is not enabled for this account.' }, 400);
+      }
+      if (state.status === 'verified') return jsonResponse({ ok: true, alreadyVerified: true });
     }
 
     const sessionRow = await db
@@ -7463,15 +7516,31 @@ export async function handleAuthApiRequest(
       code?: string;
       method?: 'totp' | 'email' | 'backup';
       rememberDevice?: boolean;
+      adminStepUp?: boolean;
     } = {};
     try {
       body = (await request.json()) as {
         code?: string;
         method?: 'totp' | 'email' | 'backup';
         rememberDevice?: boolean;
+      adminStepUp?: boolean;
       };
     } catch {
       return jsonResponse({ ok: false, error: 'Invalid code', code: 'INVALID_CODE' }, 400);
+    }
+
+    const adminStepUp = body.adminStepUp === true;
+    if (adminStepUp) {
+      if (request.headers.get('Origin') !== new URL(request.url).origin) {
+        return jsonResponse({ ok: false, error: 'Invalid origin.' }, 403);
+      }
+      const { blocked, state } = await readAdminStepUp();
+      if (blocked || !state) return blocked!;
+      if (state.status === 'verified') return jsonResponse({ ok: true, verified: true });
+      if (!((body.method === 'totp' && state.totp) ||
+          (body.method === 'email' && state.email) || body.method === 'backup')) {
+        return jsonResponse({ ok: false, error: 'Choose an enabled verification method.' }, 400);
+      }
     }
 
     const userRateKey = `2fa_user:${uid}`;
@@ -7490,9 +7559,11 @@ export async function handleAuthApiRequest(
     // Check 5-minute pending verification window
     const pendingChallenge = await db
       .prepare(
-        'SELECT challenge_id, auth_time, expires_at, attempt_count, verified FROM pending_2fa_challenges WHERE user_id = ?1 AND verified = 0 ORDER BY created_at DESC LIMIT 1'
+        adminStepUp
+          ? 'SELECT challenge_id, auth_time, expires_at, attempt_count, verified FROM pending_2fa_challenges WHERE user_id = ?1 AND auth_time = ?2 AND expires_at > ?3 AND verified = 0 ORDER BY created_at DESC LIMIT 1'
+          : 'SELECT challenge_id, auth_time, expires_at, attempt_count, verified FROM pending_2fa_challenges WHERE user_id = ?1 AND verified = 0 ORDER BY created_at DESC LIMIT 1'
       )
-      .bind(uid)
+      .bind(...(adminStepUp ? [uid, tokenAuthTime, nowMs] : [uid]))
       .first<{
         challenge_id: string;
         auth_time: number;
@@ -7528,6 +7599,7 @@ export async function handleAuthApiRequest(
       rawCode: String(body.code || ''),
       methodHint: body.method,
       allowBackupCode: true,
+      strict: adminStepUp,
     });
 
     if (!factorRes.valid) {
@@ -7566,6 +7638,29 @@ export async function handleAuthApiRequest(
     }
 
     await clear2faRateLimit(userRateKey);
+
+    if (adminStepUp) {
+      // Bind this proof to Firebase's original sign-in time, not the time a
+      // refreshed token was minted. Do not overwrite an in-flight revocation.
+      const saved = await db.batch([
+        db.prepare(
+          `INSERT INTO email_verification_sessions (user_id, email_hash, email_verified, verified_auth_time, verified_at, updated_at)
+           VALUES (?1, ?2, 1, ?3, ?4, ?4)
+           ON CONFLICT(user_id) DO UPDATE SET email_verified = 1, email_hash = excluded.email_hash,
+             verified_auth_time = excluded.verified_auth_time, verified_at = excluded.verified_at, updated_at = excluded.updated_at
+           WHERE email_verification_sessions.verified_auth_time >= 0 OR
+             -email_verification_sessions.verified_auth_time < excluded.verified_auth_time`
+        ).bind(uid, emailHash, tokenAuthTime, nowMs),
+        db.prepare(
+          'UPDATE pending_2fa_challenges SET verified = 1 WHERE user_id = ?1 AND auth_time = ?2'
+        ).bind(uid, tokenAuthTime),
+      ]);
+      if (saved.some(item => !item.success)) return jsonResponse({ ok: false, error: 'Could not save verification. Try again.' }, 503);
+      const { blocked, state } = await readAdminStepUp();
+      if (blocked) return blocked;
+      if (state?.status !== 'verified') return jsonResponse({ ok: false, error: 'Could not confirm verification. Try again.' }, 503);
+      return jsonResponse({ ok: true, verified: true });
+    }
 
     // Mark pending challenge as verified
     await db

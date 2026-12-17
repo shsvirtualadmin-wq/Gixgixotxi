@@ -1,3 +1,4 @@
+import { AdminVerificationCancelled, type RequestAdminVerification } from '@/lib/verifiedAdminMutation';
 import {
   collection,
   doc,
@@ -3595,8 +3596,9 @@ export async function bulkUpdateUsersPlan(
   _adminEmail: string,
   targets: Array<{ uid: string; email?: string; profile?: Partial<UserProfile> }>,
   targetPlan: PlanTier,
-  durationDays = 30
-): Promise<{ updated: number; failed: number; emailCounts: Record<string, number> }> {
+  durationDays = 30,
+  prompt?: RequestAdminVerification,
+): Promise<{ updated: number; failed: number; emailCounts: Record<string, number>; cancelled?: boolean }> {
   let updated = 0;
   let failed = 0;
   const nowMs = Date.now();
@@ -3613,11 +3615,12 @@ export async function bulkUpdateUsersPlan(
         plan: targetPlan,
         billingCycle: targetPlan === 'free' ? null : safeDays >= 300 ? 'annual' : 'monthly',
         expiresAtMs,
-      });
+      }, prompt);
       patchCachedAdminUser(target.uid, saved.profile);
       emailCounts[saved.email]++;
       updated += 1;
     } catch (err) {
+      if (err instanceof AdminVerificationCancelled) return { updated, failed, emailCounts, cancelled: true };
       console.warn('[AdminService] bulkUpdateUsersPlan item failed:', target.uid, err);
       failed += 1;
     }
@@ -3795,7 +3798,8 @@ export interface DeleteUserAccountResult {
 export async function deleteUserAccount(
   adminEmail: string,
   targetUid: string,
-  targetEmail: string
+  targetEmail: string,
+  prompt?: RequestAdminVerification,
 ): Promise<DeleteUserAccountResult> {
   const cleanAdmin = (adminEmail || '').trim().toLowerCase();
   if (!cleanAdmin) {
@@ -3814,15 +3818,10 @@ export async function deleteUserAccount(
 
   // The protected production endpoint verifies Auth and D1 removal first.
   // Never run destructive Firestore cleanup if the server denied or could not verify deletion.
-  const idToken = await auth.currentUser?.getIdToken();
-  if (!idToken) throw new Error('Super Admin authentication required.');
-  const trustedDevice = getStoredTrustedDeviceToken();
-  const delResp = await fetch('/api/admin/users/delete', {
-    method:'POST',
-    headers:{'Content-Type':'application/json',Authorization:`Bearer ${idToken}`, ...(trustedDevice ? {'X-Trusted-Device':trustedDevice}: {})},
-    body:JSON.stringify({targetUid:cleanUid,targetEmail:cleanEmail}),
-  });
-  const result = await delResp.json().catch(() => null);
+  const { fetchVerifiedAdminMutation } = await import('./adminVerificationService');
+  const { response: delResp, body: result } = await fetchVerifiedAdminMutation(
+    '/api/admin/users/delete', { targetUid: cleanUid, targetEmail: cleanEmail }, prompt,
+  );
   if (!delResp.ok || result?.ok !== true || result.firebaseAuthDeleted !== true || result.cloudflareD1Deleted !== true) {
     throw new Error(result?.error || 'Server account deletion could not be verified.');
   }
