@@ -4,7 +4,7 @@ const ease = "cubic-bezier(.25,.75,.25,1)";
 const entranceMs = 680;
 const hero = "[data-motion-hero]";
 const card =
-  ".glass-card,.glass-panel,.glass-card-highlight,[data-motion-card],.sa-card";
+  ".glass-card,.glass-panel,.glass-card-highlight,[data-motion-card],.sa-card,.boardly-glass-card,.boardly-post-card,.boardly-card,.aqb-card,.cw-card,[data-card]";
 const stat =
   '[data-count],.stat-value,[class*="stat-"],[class*="metric"],[class*="score"],strong,dd,.text-2xl,.text-3xl,.text-4xl,.text-5xl';
 const reveal = [
@@ -72,14 +72,14 @@ export function useBoardlyMotion() {
 function installTouchMotion() {
   const seen = new WeakSet<Element>();
   const pending = new Set<Element>();
+  // Apply the same entrance to card surfaces across public, student and admin
+  // routes. Keep the selector class-based so ordinary content and controls
+  // are not animated accidentally.
   const selector = [
-    "main [data-motion-card]",
-    "main .glass-card",
-    "main .glass-card-highlight",
-    "main .glass-panel",
-    "main .sa-card",
+    card,
+    "article[data-card]",
     "main .grid > article",
-    "main .grid > a",
+    "main .grid > a[data-card]",
   ].join(",");
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -107,7 +107,9 @@ function installTouchMotion() {
 
   function visit(el: HTMLElement) {
     if (!el.matches(selector) || seen.has(el) || pending.has(el)) return;
-    if (el.closest('[data-boardly-motion-static], [data-motion-skip]')) return;
+    if (el.closest('header,nav,footer,[role="navigation"],[data-boardly-motion-static], [data-motion-skip]')) return;
+    // Animate the outer card surface once, not every nested card-like region.
+    if (el.parentElement?.closest(selector)) return;
     pending.add(el);
     observer.observe(el);
   }
