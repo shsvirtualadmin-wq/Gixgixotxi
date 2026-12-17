@@ -928,7 +928,7 @@ export function AdminOverviewPage() {
     <section data-admin-page="overview" className="sa-pg w-full max-w-full">
       {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
       <AdminPageHeader
-        title="Operations overview"
+        title="Overview"
         subtitle=""
         actions={
           <AdminButton
@@ -949,24 +949,15 @@ export function AdminOverviewPage() {
         retrying={isRefreshing}
       />
 
-      {hasQueue && <div className="bw-priority" data-queue-state={queueTotal.status}>
-        <div className="bw-priority-main">
-          <span className="bw-eyebrow"><BellRing size={15} aria-hidden="true" /> Review queue</span>
-          <b className="bw-queue-number" data-testid="admin-overview-total-attention">
-            {queueTotal.value?.toLocaleString() ?? '—'}
-          </b>
-          <span className="bw-queue-note" role="status">{queueTotalLabel}</span>
-        </div>
-        <div className="bw-priority-links">
-
-          {isSuperAdmin && <Link to="/admin/health">System health <ArrowRight size={16} aria-hidden="true" /></Link>}
-        </div>
-      </div>}
-
-      {(hasQueue || canQuestions || isSuperAdmin) && <section className="bw-board-section" id="bw-admin-queues" tabIndex={-1} aria-labelledby="bw-queue-heading">
-        <div className="bw-section-head"><h2 id="bw-queue-heading">Work queues and totals</h2></div>
-        <div className="sa-qg">
-        {canPay && (<Link to="/admin/payments" className="sa-q">
+      {hasQueue && (
+        <section className="bw-inbox" id="bw-admin-queues" aria-labelledby="bw-queue-heading" data-queue-state={queueTotal.status}>
+          <div className="bw-inbox-title">
+            <BellRing size={18} aria-hidden="true"/>
+            <h2 id="bw-queue-heading">Pending review</h2>
+            <b data-testid="admin-overview-total-attention">{queueTotal.value?.toLocaleString() ?? '—'}</b>
+            <span className={queueTotal.status === 'complete' ? 'sr-only' : 'bw-feedback'} role="status">{queueTotalLabel}</span>
+          </div>
+        {canPay && (<Link to="/admin/payments" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <CreditCard size={18} />
           </span>
@@ -974,12 +965,13 @@ export function AdminOverviewPage() {
             {paymentsCard.loading && !paymentsCard.data
               ? '—'
               : paymentsCard.error
-                ? '!'
+                ? 'Error'
                 : paymentsCard.data?.pendingPayments?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Payments</span>
+                  <ArrowRight size={16} aria-hidden="true" />
         </Link>)}
-        {canReviewApplications && (<Link to="/admin/applications" className="sa-q">
+        {canReviewApplications && (<Link to="/admin/applications" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <Award size={18} />
           </span>
@@ -987,12 +979,13 @@ export function AdminOverviewPage() {
             {applicationsCard.loading && !applicationsCard.data
               ? '—'
               : applicationsCard.error
-                ? '!'
+                ? 'Error'
                 : applicationsCard.data?.totalPending?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Applications</span>
+                  <ArrowRight size={16} aria-hidden="true" />
         </Link>)}
-        {canModerate && (<Link to="/admin/commons" className="sa-q">
+        {canModerate && (<Link to="/admin/commons" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <FileCheck2 size={18} />
           </span>
@@ -1000,12 +993,17 @@ export function AdminOverviewPage() {
             {reviewsCard.loading && !reviewsCard.data
               ? '—'
               : reviewsCard.error
-                ? '!'
+                ? 'Error'
                 : reviewsCard.data?.pendingReviews?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Reviews &amp; flags</span>
+                  <ArrowRight size={16} aria-hidden="true" />
         </Link>)}
-        {canQuestions && (<Link to="/admin/questions" className="sa-q">
+
+        </section>
+      )}
+      {(canQuestions || isSuperAdmin) && <div className="bw-stats">
+        {canQuestions && (<Link to="/admin/questions" className="bw-stat">
           <span className="sa-ti sa-av">
             <Database size={18} />
           </span>
@@ -1013,12 +1011,12 @@ export function AdminOverviewPage() {
             {questionBankCard.loading && !questionBankCard.data
               ? '—'
               : questionBankCard.error
-                ? '!'
+                ? 'Error'
                 : (questionBankCard.data?.totalQuestions?.toLocaleString() ?? '—')}
           </b>
           <span className="sa-l">Questions</span>
         </Link>)}
-        {isSuperAdmin && (<Link to="/admin/users" className="sa-q">
+        {isSuperAdmin && (<Link to="/admin/users" className="bw-stat">
           <span className="sa-ti sa-av">
             <Users size={18} />
           </span>
@@ -1026,18 +1024,16 @@ export function AdminOverviewPage() {
             {usersAndPlansCard.loading && !usersAndPlansCard.data
               ? '—'
               : usersAndPlansCard.error
-                ? '!'
+                ? 'Error'
                 : (usersAndPlansCard.data?.users.totalUsers?.toLocaleString() ?? '—')}
           </b>
-          <span className="sa-l">Total accounts</span>
+          <span className="sa-l">Accounts</span>
         </Link>)}
-      </div>
 
-      </section>}
-
+      </div>}
       {!hasQueue && !canQuestions && !isSuperAdmin && <p className="sa-cd">Use the menu to find your tools or request access.</p>}
-      <details className="sa-cd min-w-0" >
-        <summary className="cursor-pointer py-3 font-semibold">Accounts, subscriptions and test activity</summary>
+      <details className="bw-report" >
+        <summary className="bw-summary">Accounts &amp; plans</summary>
         <div className="grid gap-3 min-w-0 mt-2">
       {/* ─── PLATFORM METRICS & ACCOUNT BREAKDOWN ───────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -1238,11 +1234,11 @@ export function AdminOverviewPage() {
       </GlassCard>
         </div>
       </details>
-      <details className="sa-cd min-w-0" onToggle={event => {
+      <details className="bw-report" onToggle={event => {
           radarOpen.current = event.currentTarget.open;
           if (radarOpen.current) void loadWingmatesRadar();
         }}>
-        <summary className="cursor-pointer py-3 font-semibold">Student activity and reminders</summary>
+        <summary className="bw-summary">Student activity &amp; reminders</summary>
         <div className="grid gap-3 min-w-0 mt-2">
       {/* ─── WINGMATES RADAR (LIVE STUDENT FEED + SEND REMINDER) ────────────── */}
       <GlassCard
@@ -1455,8 +1451,8 @@ export function AdminOverviewPage() {
       </GlassCard>
         </div>
       </details>
-      {canQuestions && (<details className="sa-cd min-w-0" >
-        <summary className="cursor-pointer py-3 font-semibold">Questions by subject</summary>
+      {canQuestions && (<details className="bw-report" >
+        <summary className="bw-summary">Questions by subject</summary>
         <div className="grid gap-3 min-w-0 mt-2">
       {/* ─── QUESTIONS PER SUBJECT BREAKDOWN ────────────────────────────────── */}
       <GlassCard padding="md" className="flex flex-col gap-4">
@@ -1543,8 +1539,8 @@ export function AdminOverviewPage() {
       </GlassCard>
         </div>
       </details>)}
-      {isSuperAdmin && (<details className="sa-cd min-w-0" >
-        <summary className="cursor-pointer py-3 font-semibold">Recent admin activity</summary>
+      {isSuperAdmin && (<details className="bw-report" >
+        <summary className="bw-summary">Audit history</summary>
         <div className="grid gap-3 min-w-0 mt-2">
         <div className="sa-cd">
           <div className="flex items-center justify-between gap-2">
@@ -1611,8 +1607,8 @@ export function AdminOverviewPage() {
         </div>
         </div>
       </details>)}
-      {isSuperAdmin && (<details className="sa-cd min-w-0" >
-        <summary className="cursor-pointer py-3 font-semibold">Rewards and question bank maintenance</summary>
+      {isSuperAdmin && (<details className="bw-report" >
+        <summary className="bw-summary">Maintenance &amp; rewards</summary>
         <div className="grid gap-3 min-w-0 mt-2">
           {/* Boardly Rewards Mode Switch */}
           <GlassCard
