@@ -10,6 +10,7 @@ const service = fs.readFileSync('src/services/ambassadorTestService.ts', 'utf8')
 assert.ok(worker.includes("const progressMatch = path.match(/^\\/api\\/tests\\/([^/]+)\\/progress$/);"), "Progress route must match the test-specific endpoint");
 assert.match(worker, /action === 'answer'/);
 assert.match(worker, /action === 'advance'/);
+assert.match(worker, /currentTestStatus !== 'live'/, 'Ended or force-closed tests must reject new answers');
 assert.match(worker, /TEST_ALREADY_IN_PROGRESS/, 'Test questions must not be editable after an attempt starts');
 assert.match(worker, /ALREADY_ATTEMPTED.*409|This attempt has already been submitted/, 'Submitted attempts must reject later answer writes');
 assert.match(worker, /arenaSaveQuestionAnswer\(db, testId, user\.uid/);
