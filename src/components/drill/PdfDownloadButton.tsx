@@ -118,7 +118,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
 
   const getVariantStyles = () => {
     if (isLockedFree) {
-      return 'bg-[var(--surface-2,#f1f5f9)] text-[var(--text-muted,#64748b)] border border-[var(--border,#cbd5e1)] hover:border-[var(--accent,#D71921)]';
+      return 'bg-[var(--surface-2,#f1f5f9)] text-[var(--text-muted,#64748b)] border border-[var(--border,#cbd5e1)] hover:border-[var(--accent,#6c4dff)]';
     }
     switch (variant) {
       case 'secondary':
@@ -126,10 +126,10 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
       case 'outline':
         return 'bg-transparent text-[var(--text,#0f172a)] hover:bg-[var(--surface-2,#f8fafc)] border border-[var(--border,#cbd5e1)]';
       case 'compact':
-        return 'bg-[var(--accent,#D71921)] text-white hover:opacity-95 text-xs py-1.5 px-3';
+        return 'bg-[var(--accent,#6c4dff)] text-white hover:opacity-95 text-xs py-1.5 px-3';
       case 'primary':
       default:
-        return 'bg-[var(--accent,#D71921)] text-white hover:opacity-95 shadow-sm';
+        return 'bg-[var(--accent,#6c4dff)] text-white hover:opacity-95 shadow-sm';
     }
   };
 
@@ -219,7 +219,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
             <Download
               size={16}
               className={`shrink-0 transition-transform duration-200 ${
-                isExporting ? 'animate-pulse text-[#d71921]' : ''
+                isExporting ? 'animate-pulse text-accent-text' : ''
               }`}
             />
           )}

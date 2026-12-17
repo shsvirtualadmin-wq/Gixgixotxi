@@ -237,7 +237,7 @@ function renderTextWithLinks(text: string, keyPrefix: string): React.ReactNode[]
           target="_blank"
           rel="ugc nofollow noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="text-[var(--accent,#D71921)] underline hover:opacity-85 [overflow-wrap:anywhere] [word-break:break-all]"
+          className="text-[var(--accent,#6c4dff)] underline hover:opacity-85 [overflow-wrap:anywhere] [word-break:break-all]"
         >
           {part}
         </a>
@@ -278,7 +278,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[
       return (
         <code
           key={subKey}
-          className="font-mono text-xs px-1 py-0.5 rounded bg-[var(--surface-2)] text-[var(--accent,#D71921)] [overflow-wrap:anywhere] [word-break:break-word]"
+          className="font-mono text-xs px-1 py-0.5 rounded bg-[var(--surface-2)] text-[var(--accent,#6c4dff)] [overflow-wrap:anywhere] [word-break:break-word]"
         >
           {part.slice(1, -1)}
         </code>
@@ -307,7 +307,7 @@ function renderFormulaWithKatex(formula: string, isDisplay: boolean): string {
     const html = katexInstance.renderToString(trimmed, {
       displayMode: isDisplay,
       throwOnError: false,
-      errorColor: '#D71921',
+      errorColor: '#b91c1c',
       strict: false,
       trust: false,
       output: 'htmlAndMathml',
@@ -452,7 +452,7 @@ export const MathText = React.memo(function MathText({
           <h4
             key={lineKey}
             dir="ltr"
-            className="font-bold text-xs uppercase tracking-wider text-[var(--accent,#D71921)] mt-3.5 mb-1.5 font-mono select-none [overflow-wrap:anywhere] [word-break:break-word]"
+            className="font-bold text-xs uppercase tracking-wider text-[var(--accent,#6c4dff)] mt-3.5 mb-1.5 font-mono select-none [overflow-wrap:anywhere] [word-break:break-word]"
           >
             {renderLineSegments(title, lineKey)}
           </h4>
@@ -465,7 +465,7 @@ export const MathText = React.memo(function MathText({
           <h3
             key={lineKey}
             dir="ltr"
-            className="font-bold text-sm uppercase tracking-wide text-[var(--accent,#D71921)] mt-4 mb-2 font-display [overflow-wrap:anywhere] [word-break:break-word]"
+            className="font-bold text-sm uppercase tracking-wide text-[var(--accent,#6c4dff)] mt-4 mb-2 font-display [overflow-wrap:anywhere] [word-break:break-word]"
           >
             {renderLineSegments(title, lineKey)}
           </h3>
@@ -491,7 +491,7 @@ export const MathText = React.memo(function MathText({
         const body = orderedMatch[2];
         return (
           <div key={lineKey} dir="ltr" className="flex items-start gap-2 my-1 text-sm leading-relaxed min-w-0 max-w-full">
-            <span className="font-bold text-xs text-[var(--accent,#D71921)] min-w-[20px] select-none pt-0.5 shrink-0">
+            <span className="font-bold text-xs text-[var(--accent,#6c4dff)] min-w-[20px] select-none pt-0.5 shrink-0">
               {num}.
             </span>
             <div className="flex-1 min-w-0 [overflow-wrap:anywhere] [word-break:break-word]">
@@ -506,7 +506,7 @@ export const MathText = React.memo(function MathText({
         const body = bulletMatch[1];
         return (
           <div key={lineKey} dir="ltr" className="flex items-start gap-2 my-1 text-sm leading-relaxed min-w-0 max-w-full">
-            <span className="text-[var(--accent,#D71921)] select-none text-base leading-none pt-0.5 shrink-0">
+            <span className="text-[var(--accent,#6c4dff)] select-none text-base leading-none pt-0.5 shrink-0">
               &bull;
             </span>
             <div className="flex-1 min-w-0 [overflow-wrap:anywhere] [word-break:break-word]">

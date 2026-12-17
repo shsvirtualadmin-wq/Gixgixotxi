@@ -68,7 +68,7 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items, className = '' 
                 to={item.href}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full glass-pill text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
               >
-                {idx === 0 && <Home size={12} className="text-[#D71921]" />}
+                {idx === 0 && <Home size={12} className="text-accent-text" />}
                 <span>{item.label}</span>
               </Link>
             ) : (
@@ -76,7 +76,7 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items, className = '' 
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full glass-pill text-[var(--text-primary)] font-medium truncate max-w-[260px]"
                 aria-current={isLast ? 'page' : undefined}
               >
-                {idx === 0 && <Home size={12} className="text-[#D71921]" />}
+                {idx === 0 && <Home size={12} className="text-accent-text" />}
                 <span className="truncate">{item.label}</span>
               </span>
             )}

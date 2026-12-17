@@ -45,10 +45,10 @@ const PERKS_AND_POWERS = [
     glow: 'rgba(251, 191, 36, 0.25)',
   },
   {
-    icon: <Sparkles className="text-[#D71921]" size={24} />,
+    icon: <Sparkles className="text-accent-text" size={24} />,
     title: 'Monthly Grant Tracker',
     desc: 'Track your monthly Koban grants, remaining 5,000 Koban cap, and full payout history directly inside your Examiner Panel.',
-    glow: 'rgba(215, 25, 33, 0.25)',
+    glow: 'color-mix(in_srgb,var(--bodi-accent)_25%,transparent)',
   },
   {
     icon: <Flame className="text-orange-600 dark:text-orange-400" size={24} />,
@@ -103,7 +103,7 @@ export function NakamaCaptainsPage() {
           {/* ── Section A: Hero ── */}
           <section className="text-center space-y-6 pt-4 max-w-3xl mx-auto">
             <div className="section-chip section-chip-red">
-              <Sparkles size={14} className="text-[#D71921]" />
+              <Sparkles size={14} className="text-accent-text" />
               <span>Boardly Arena Live Quiz Host Program</span>
             </div>
 
@@ -111,7 +111,7 @@ export function NakamaCaptainsPage() {
               className="text-3xl sm:text-5xl lg:text-6xl font-black text-[var(--text)] tracking-tight leading-[1.1] font-dot"
               style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
             >
-              Become a <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#D71921] via-red-500 to-amber-500">{BOARDLY_EXAMINER_SINGULAR}</span>.
+              Become a <span className="text-accent-text">{BOARDLY_EXAMINER_SINGULAR}</span>.
               <br />
               <span className="text-[var(--text)]">Create live quizzes. Earn Kobans.</span>
             </h1>
@@ -143,12 +143,12 @@ export function NakamaCaptainsPage() {
 
           {/* ── Section B: Program Overview Glass Card ── */}
           <section className="max-w-2xl mx-auto">
-            <div className="glass-card relative p-7 sm:p-8 rounded-[28px] border-[#D71921]/40 shadow-[0_20px_50px_rgba(215,25,33,0.18)] overflow-hidden">
+            <div className="glass-card relative p-7 sm:p-8 rounded-[28px] border-accent/40 shadow-[0_20px_50px_color-mix(in_srgb,var(--bodi-accent)_18%,transparent)] overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 rounded-full blur-2xl pointer-events-none" />
 
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
                 <div className="shrink-0 flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--danger-border)] shadow-inner">
-                  <ShieldCheck size={34} className="text-[#D71921]" />
+                  <ShieldCheck size={34} className="text-accent-text" />
                   <span className="text-[10px] uppercase font-mono tracking-widest text-[var(--muted)] mt-1">
                     EXAMINER
                   </span>
@@ -235,7 +235,7 @@ export function NakamaCaptainsPage() {
                   className="glass-card p-6 rounded-[24px] space-y-3 relative overflow-hidden"
                 >
                   <span
-                    className="font-dot text-3xl font-extrabold text-[#D71921] opacity-75 block"
+                    className="font-dot text-3xl font-extrabold text-accent-text opacity-75 block"
                     style={{ fontFamily: 'var(--font-dot)' }}
                   >
                     {step.step}

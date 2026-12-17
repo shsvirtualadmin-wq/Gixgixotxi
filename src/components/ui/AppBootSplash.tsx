@@ -73,8 +73,8 @@ export const AppBootSplash: React.FC<AppBootSplashProps> = ({
             width: '26px',
             height: '26px',
             borderRadius: '9999px',
-            border: '2.5px solid rgba(215, 25, 33, 0.22)',
-            borderTopColor: 'var(--accent, #D71921)',
+            border: '2.5px solid color-mix(in_srgb,var(--bodi-accent)_22%,transparent)',
+            borderTopColor: 'var(--accent, #6c4dff)',
             animation: `b-spin 0.75s linear infinite`,
             animationDelay: spinDelay,
           }}

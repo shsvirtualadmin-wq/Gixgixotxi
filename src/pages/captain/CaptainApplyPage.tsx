@@ -411,7 +411,7 @@ export function CaptainApplyPage() {
         <div className="glass-panel p-6 sm:p-8 rounded-[32px] relative">
           <div>
             <div className="section-chip section-chip-red mb-3">
-              <Sparkles size={12} className="text-[#D71921]" />
+              <Sparkles size={12} className="text-accent-text" />
               <span>Boardly Arena Live Quiz Host</span>
             </div>
             <h1
@@ -485,7 +485,7 @@ export function CaptainApplyPage() {
                         onClick={() => toggleSubject(subj)}
                         className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#D71921] border-[#D71921] text-white'
+                            ? 'bg-accent border-accent text-white'
                             : 'bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--muted)] hover:text-[var(--text)]'
                         }`}
                       >

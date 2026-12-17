@@ -17,7 +17,7 @@ export function WallpaperThumbnail({
   return (
     <div
       className={`relative w-full aspect-video rounded-xl overflow-hidden border transition-all ${
-        selected ? 'border-[#D71921] ring-2 ring-[#D71921]/40' : 'border-[var(--border)] hover:border-white/30'
+        selected ? 'border-accent ring-2 ring-accent/40' : 'border-[var(--border)] hover:border-white/30'
       } ${className}`}
       style={{ backgroundColor: '#050508' }}
     >
@@ -43,7 +43,7 @@ const CrimsonArcArtwork = React.memo(function CrimsonArcArtwork({ isThumbnail = 
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle at 88% 12%, rgba(215, 25, 33, 0.32) 0%, rgba(140, 15, 20, 0.16) 35%, transparent 70%), radial-gradient(circle at 15% 85%, rgba(180, 20, 25, 0.12) 0%, transparent 50%)',
+              'radial-gradient(circle at 88% 12%, color-mix(in_srgb,var(--bodi-accent)_32%,transparent) 0%, rgba(140, 15, 20, 0.16) 35%, transparent 70%), radial-gradient(circle at 15% 85%, rgba(180, 20, 25, 0.12) 0%, transparent 50%)',
           }}
         />
       )}
@@ -60,7 +60,7 @@ const CrimsonArcArtwork = React.memo(function CrimsonArcArtwork({ isThumbnail = 
           {/* Subtle Dot Matrix Pattern */}
           <pattern id="crimson-dot-grid" width="32" height="32" patternUnits="userSpaceOnUse">
             <circle cx="2" cy="2" r="1" fill="rgba(255, 255, 255, 0.05)" />
-            <circle cx="18" cy="18" r="0.8" fill="rgba(215, 25, 33, 0.08)" />
+            <circle cx="18" cy="18" r="0.8" fill="color-mix(in_srgb,var(--bodi-accent)_8%,transparent)" />
           </pattern>
 
           {/* Glowing gradients for circuit lines */}
@@ -184,11 +184,11 @@ const EmberGridArtwork = React.memo(function EmberGridArtwork({ isThumbnail = fa
         />
 
         {/* Subtle Horizontal & Vertical Guide Accents */}
-        <g stroke="rgba(215, 25, 33, 0.1)" strokeWidth="0.8" fill="none">
+        <g stroke="color-mix(in_srgb,var(--bodi-accent)_10%,transparent)" strokeWidth="0.8" fill="none">
           <line x1="0" y1="450" x2="1440" y2="450" strokeDasharray="6 12" />
           <line x1="720" y1="0" x2="720" y2="900" strokeDasharray="6 12" />
-          <circle cx="720" cy="450" r="80" stroke="rgba(215, 25, 33, 0.15)" strokeWidth="1" />
-          <circle cx="720" cy="450" r="160" stroke="rgba(215, 25, 33, 0.08)" strokeDasharray="4 8" />
+          <circle cx="720" cy="450" r="80" stroke="color-mix(in_srgb,var(--bodi-accent)_15%,transparent)" strokeWidth="1" />
+          <circle cx="720" cy="450" r="160" stroke="color-mix(in_srgb,var(--bodi-accent)_8%,transparent)" strokeDasharray="4 8" />
         </g>
       </svg>
     </div>
@@ -224,7 +224,7 @@ const MidnightArtwork = React.memo(function MidnightArtwork({ isThumbnail = fals
         <defs>
           <pattern id="midnight-dots" width="48" height="48" patternUnits="userSpaceOnUse">
             <circle cx="12" cy="12" r="0.6" fill="rgba(255, 255, 255, 0.04)" />
-            <circle cx="36" cy="36" r="0.5" fill="rgba(215, 25, 33, 0.07)" />
+            <circle cx="36" cy="36" r="0.5" fill="color-mix(in_srgb,var(--bodi-accent)_7%,transparent)" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#midnight-dots)" opacity={isThumbnail ? 0.7 : 0.8} />
@@ -283,7 +283,7 @@ export const WallpaperBackground = React.memo(function WallpaperBackground() {
           <div
             className="boardly-ambient-glow absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full pointer-events-none"
             style={{
-              background: 'radial-gradient(circle, rgba(215, 25, 33, 0.16) 0%, rgba(215, 25, 33, 0) 70%)',
+              background: 'radial-gradient(circle, color-mix(in_srgb,var(--bodi-accent)_16%,transparent) 0%, color-mix(in_srgb,var(--bodi-accent)_0%,transparent) 70%)',
             }}
           />
           <div

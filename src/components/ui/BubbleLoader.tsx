@@ -542,7 +542,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
         <button
           type="button"
           onClick={handleRetry}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#D71921] text-white font-bold text-xs hover:opacity-95 transition-opacity cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-accent text-white font-bold text-xs hover:opacity-95 transition-opacity cursor-pointer"
         >
           <RefreshCw size={11} />
           <span>Retry</span>
@@ -579,7 +579,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
         style={{ willChange: 'transform, opacity' }}
       >
         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold leading-none">
-          <span className="font-mono font-bold text-[#D71921] tabular-nums">
+          <span className="font-mono font-bold text-accent-text tabular-nums">
             {activePercent}%
           </span>
           {onCancel && (
@@ -598,7 +598,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
         </div>
         <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-red-500/15">
           <div
-            className="h-full w-full bg-[#D71921] rounded-full"
+            className="h-full w-full bg-accent rounded-full"
             style={{
               transformOrigin: 'left center',
               transform: `scaleX(${scaleRatio})`,
@@ -635,7 +635,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
       >
         <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-red-500/15">
           <div
-            className="h-full w-full bg-[#D71921] rounded-full"
+            className="h-full w-full bg-accent rounded-full"
             style={{
               transformOrigin: 'left center',
               transform: `scaleX(${scaleRatio})`,
@@ -656,7 +656,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
           >
             {activeMessage}
           </span>
-          <span className="font-mono font-bold text-[#D71921] tabular-nums shrink-0">
+          <span className="font-mono font-bold text-accent-text tabular-nums shrink-0">
             {activePercent}%
           </span>
         </div>
@@ -699,7 +699,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
         <div className="w-full flex items-center justify-between text-xs font-semibold px-0.5">
           <Logo compact height={15} className="text-[var(--text)]" />
           <div className="flex items-center gap-2">
-            <span className="font-mono font-bold text-[#D71921] tabular-nums">
+            <span className="font-mono font-bold text-accent-text tabular-nums">
               {activePercent}%
             </span>
             {onCancel && (
@@ -718,7 +718,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
         {/* Thin straight RED progress line filling left-to-right via scaleX */}
         <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-red-500/15">
           <div
-            className="h-full w-full bg-[#D71921] rounded-full"
+            className="h-full w-full bg-accent rounded-full"
             style={{
               transformOrigin: 'left center',
               transform: `scaleX(${scaleRatio})`,

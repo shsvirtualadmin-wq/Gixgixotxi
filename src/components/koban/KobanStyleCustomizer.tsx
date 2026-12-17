@@ -226,7 +226,7 @@ export const KobanStyleCustomizer: React.FC<KobanStyleCustomizerProps> = ({
       )}
 
       {errorMsg && (
-        <div className="rounded-2xl px-4 py-3 bg-red-500/10 border border-red-500/30 text-xs font-semibold text-[#D71921] dark:text-red-300 flex items-center gap-2">
+        <div className="rounded-2xl px-4 py-3 bg-danger-bg border border-danger-border text-xs font-semibold text-danger flex items-center gap-2">
           <AlertTriangle size={14} className="shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -296,7 +296,7 @@ export const KobanStyleCustomizer: React.FC<KobanStyleCustomizerProps> = ({
                     <span
                       className={`inline-flex h-5 w-5 items-center justify-center rounded-full border shrink-0 ${
                         isSelected
-                          ? 'bg-[#D71921] border-[#D71921] text-white'
+                          ? 'bg-accent border-accent text-white'
                           : 'border-[var(--menu-divider)] text-transparent'
                       }`}
                     >
@@ -357,7 +357,7 @@ export const KobanStyleCustomizer: React.FC<KobanStyleCustomizerProps> = ({
                         onClick={() => handlePresetSelect(preset)}
                         className={`inline-flex items-center gap-2 min-h-[38px] px-3 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
                           isSelected
-                            ? 'border-[#D71921] bg-[#D71921]/12 text-[var(--menu-text)]'
+                            ? 'border-accent bg-accent/12 text-[var(--menu-text)]'
                             : 'border-[var(--menu-divider)] bg-[var(--menu-bg)] text-[var(--menu-subtext)] hover:text-[var(--menu-text)]'
                         }`}
                       >
@@ -499,7 +499,7 @@ export const KobanStyleCustomizer: React.FC<KobanStyleCustomizerProps> = ({
                       glow: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))),
                     }));
                   }}
-                  className="w-full accent-[#D71921] cursor-pointer"
+                  className="w-full accent-accent cursor-pointer"
                   aria-label="Glow strength"
                 />
                 <div className="flex justify-between text-[11px] font-mono text-[var(--menu-subtext)]">
@@ -527,7 +527,7 @@ export const KobanStyleCustomizer: React.FC<KobanStyleCustomizerProps> = ({
                         }}
                         className={`px-3 py-1 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#D71921] text-white'
+                            ? 'bg-accent text-white'
                             : 'text-[var(--menu-subtext)] hover:text-[var(--menu-text)]'
                         }`}
                       >

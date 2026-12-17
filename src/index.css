@@ -6734,7 +6734,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   border-radius: 999px;
   background-color: #f5c542;
   color: #16161a;
-  font-family: var(--cw-font-doto);
+  font-family: var(--font-heading);
   font-weight: 800;
   font-size: 13px;
   display: inline-flex;
@@ -12552,34 +12552,19 @@ input[type="search"]:active,
   }
 }
 
-/* ─── FORMULA LIBRARY SCREEN (BOARDLY DOT-MATRIX REFERENCE STYLES) ─────────── */
+/* Formula Vault shares the same surfaces as study resources. Math keeps its own typography. */
 .formula-library-page,
 .formula-enlarge-portal,
 .formula-sheet-overlay {
-  --fl-bg: #f2f2f0;
-  --fl-cd: #ffffff;
-  --fl-ink: #111111;
+  --fl-bg: var(--bg);
+  --fl-cd: var(--surface);
+  --fl-ink: var(--text-primary);
   --fl-mut: var(--text-muted);
-  --fl-ln: #e1e1dd;
-  --fl-rd: #6C4DFF;
-  --fl-dot: #d6d6d0;
-  font-family: 'Inter', var(--font-body, system-ui), sans-serif;
+  --fl-ln: var(--border);
+  --fl-rd: var(--accent);
+  --fl-dot: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  font-family: var(--font-body);
   color: var(--fl-ink);
-}
-
-.dark .formula-library-page,
-[data-theme="dark"] .formula-library-page,
-.dark .formula-enlarge-portal,
-[data-theme="dark"] .formula-enlarge-portal,
-.dark .formula-sheet-overlay,
-[data-theme="dark"] .formula-sheet-overlay {
-  --fl-bg: #121212;
-  --fl-cd: #1c1c1c;
-  --fl-ink: #f2f2f0;
-  --fl-mut: var(--text-muted);
-  --fl-ln: #363636;
-  --fl-rd: #6C4DFF;
-  --fl-dot: #2a2a2a;
 }
 
 .formula-library-page {
@@ -12607,7 +12592,7 @@ input[type="search"]:active,
 }
 
 .fl-doto {
-  font-family: "Doto", var(--font-dot, "Courier New"), monospace;
+  font-family: var(--font-heading);
   font-weight: 900;
   line-height: 1.1;
 }

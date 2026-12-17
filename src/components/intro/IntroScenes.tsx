@@ -216,7 +216,7 @@ export const SceneLogoReveal: React.FC<SceneRenderProps> = ({ localMs, aspect })
             aria-hidden="true"
             className="absolute -inset-6 rounded-full blur-3xl pointer-events-none"
             style={{
-              background: 'radial-gradient(circle, rgba(215,25,33,0.28) 0%, rgba(215,25,33,0) 70%)',
+              background: 'radial-gradient(circle, color-mix(in_srgb,var(--bodi-accent)_28%,transparent) 0%, color-mix(in_srgb,var(--bodi-accent)_0%,transparent) 70%)',
               opacity: 0.55 + logoP * 0.45,
             }}
           />
@@ -230,7 +230,7 @@ export const SceneLogoReveal: React.FC<SceneRenderProps> = ({ localMs, aspect })
 
       <div
         aria-hidden="true"
-        className="mt-4 h-[2px] w-14 rounded-full bg-[#D71921]"
+        className="mt-4 h-[2px] w-14 rounded-full bg-accent"
         style={{
           opacity: lineP,
           transform: `scaleX(${lineP})`,
@@ -290,7 +290,7 @@ const SceneProblem: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             isVertical ? 'text-[26px]' : 'text-[28px] sm:text-[34px]'
           }`}
         >
-          Boardly puts it in <span className="text-[#D71921]">one place.</span>
+          Boardly puts it in <span className="text-accent-text">one place.</span>
         </h2>
       </div>
 
@@ -324,7 +324,7 @@ const SceneProblem: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         })}
 
         <div
-          className="relative w-full max-w-[320px] rounded-[22px] border border-[#D71921]/50 bg-[#121216] p-4 sm:p-5 text-left"
+          className="relative w-full max-w-[320px] rounded-[22px] border border-accent/50 bg-[#121216] p-4 sm:p-5 text-left"
           style={{
             opacity: unifiedP,
             transform: `scale(${0.86 + unifiedP * 0.14})`,
@@ -332,7 +332,7 @@ const SceneProblem: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         >
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
             <Logo height={20} className="text-white" />
-            <span className="text-[11px] font-mono text-[#D71921]">Unified Cockpit</span>
+            <span className="text-[11px] font-mono text-accent-text">Unified Cockpit</span>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 text-[11.5px] text-white/80">
             <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2.5 py-2">
@@ -380,7 +380,7 @@ const SceneSubjectMcqs: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Subject MCQs
           </div>
           <h2
@@ -404,7 +404,7 @@ const SceneSubjectMcqs: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                 key={label}
                 className={`flex-1 text-center py-1.5 px-2 rounded-lg text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap truncate transition-colors duration-300 ${
                   activeTrackIdx === idx
-                    ? 'bg-[#D71921] text-white'
+                    ? 'bg-accent text-white'
                     : 'text-white/55'
                 }`}
               >
@@ -435,7 +435,7 @@ const SceneSubjectMcqs: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                   </div>
                   <div
                     style={MONO_FONT}
-                    className="text-[11.5px] font-semibold text-[#D71921] tabular-nums shrink-0"
+                    className="text-[11.5px] font-semibold text-accent-text tabular-nums shrink-0"
                   >
                     {ch.count} MCQs
                   </div>
@@ -478,7 +478,7 @@ const SceneTestCockpit: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Test Cockpit
           </div>
           <h2
@@ -514,7 +514,7 @@ const SceneTestCockpit: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                     style={MONO_FONT}
                     className={`w-6 h-6 rounded-lg text-[10.5px] font-bold flex items-center justify-center tabular-nums transition-colors duration-300 ${
                       isCurr
-                        ? 'bg-[#D71921] text-white'
+                        ? 'bg-accent text-white'
                         : isDone
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
                         : 'bg-white/[0.05] text-white/45'
@@ -527,7 +527,7 @@ const SceneTestCockpit: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             </div>
             <div
               style={MONO_FONT}
-              className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#D71921] tabular-nums"
+              className="inline-flex items-center gap-1.5 text-[12px] font-bold text-accent-text tabular-nums"
             >
               <Clock className="w-3.5 h-3.5" aria-hidden="true" />
               <span>29:{String(secLeft).padStart(2, '0')}</span>
@@ -615,7 +615,7 @@ const SceneTimedSprint: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Daily Drill
           </div>
           <h2
@@ -646,7 +646,7 @@ const SceneTimedSprint: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                 cy="60"
                 r="52"
                 fill="none"
-                stroke="#D71921"
+                stroke="var(--bodi-accent)"
                 strokeWidth="7"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -654,7 +654,7 @@ const SceneTimedSprint: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <Timer className="w-4 h-4 text-[#D71921] mb-1" aria-hidden="true" />
+              <Timer className="w-4 h-4 text-accent-text mb-1" aria-hidden="true" />
               <span
                 style={MONO_FONT}
                 className="text-[20px] font-bold text-white tabular-nums leading-none"
@@ -726,7 +726,7 @@ const SceneFormulaVault: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Formula Vault
           </div>
           <h2
@@ -756,7 +756,7 @@ const SceneFormulaVault: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                 }}
               >
                 <div className="min-w-0">
-                  <div className="text-[10.5px] text-[#D71921] font-medium">{c.topic}</div>
+                  <div className="text-[10.5px] text-accent-text font-medium">{c.topic}</div>
                   <div className="text-[11.5px] text-white/55 truncate mt-0.5">{c.note}</div>
                 </div>
                 <div className="text-[14px] text-white shrink-0">
@@ -792,7 +792,7 @@ const SceneAiMentor: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             AI Mentor
           </div>
           <h2
@@ -812,16 +812,16 @@ const SceneAiMentor: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         <div className="w-full max-w-[400px] rounded-[22px] border border-white/10 bg-[#121216] p-4 space-y-3">
           <div className="flex items-center justify-between text-[11px] text-white/55 pb-2 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-              <Sparkles className="w-3.5 h-3.5 text-[#D71921]" aria-hidden="true" />
+              <Sparkles className="w-3.5 h-3.5 text-accent-text" aria-hidden="true" />
               AI Mentor
             </span>
-            <span style={MONO_FONT} className="text-[#D71921] tabular-nums">
+            <span style={MONO_FONT} className="text-accent-text tabular-nums">
               300 credits / month on Plus
             </span>
           </div>
 
           <div
-            className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[#D71921] px-3.5 py-2.5 text-[12px] text-white leading-snug"
+            className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 text-[12px] text-white leading-snug"
             style={{
               opacity: qP,
               transform: `translate3d(0, ${(1 - qP) * 12}px, 0)`,
@@ -881,7 +881,7 @@ const SceneWeakChapters: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Diagnostics
           </div>
           <h2
@@ -901,7 +901,7 @@ const SceneWeakChapters: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         <div className="w-full max-w-[400px] rounded-[22px] border border-white/10 bg-[#121216] p-4 space-y-3">
           <div className="flex items-center justify-between text-[11px] text-white/55 pb-2 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-              <TrendingDown className="w-3.5 h-3.5 text-[#D71921]" aria-hidden="true" />
+              <TrendingDown className="w-3.5 h-3.5 text-accent-text" aria-hidden="true" />
               Marks lost by chapter
             </span>
             <span style={MONO_FONT} className="text-white/45">
@@ -919,14 +919,14 @@ const SceneWeakChapters: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                     <span className="text-white/85 font-medium truncate">{b.name}</span>
                     <span
                       style={MONO_FONT}
-                      className="text-[#D71921] font-semibold tabular-nums shrink-0"
+                      className="text-accent-text font-semibold tabular-nums shrink-0"
                     >
                       -{lostShown} marks
                     </span>
                   </div>
                   <div className="h-2.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#D71921] origin-left"
+                      className="h-full rounded-full bg-accent origin-left"
                       style={{
                         transform: `scaleX(${(b.pct / 100) * p})`,
                       }}
@@ -992,7 +992,7 @@ const SceneStudyCrew: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Live Leaderboards
           </div>
           <h2
@@ -1012,7 +1012,7 @@ const SceneStudyCrew: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         <div className="w-full max-w-[400px] rounded-[22px] border border-white/10 bg-[#121216] p-4 space-y-3">
           <div className="flex items-center justify-between text-[11px] text-white/55 pb-2 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-              <Users className="w-3.5 h-3.5 text-[#D71921]" aria-hidden="true" />
+              <Users className="w-3.5 h-3.5 text-accent-text" aria-hidden="true" />
               Class 12 Pre-Eng Board Ranks
             </span>
             <span style={MONO_FONT} className="tabular-nums text-white/55">
@@ -1026,7 +1026,7 @@ const SceneStudyCrew: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                 key={r.id}
                 className={`absolute inset-x-0 top-0 h-[40px] rounded-xl border px-3 flex items-center justify-between gap-2 ${
                   r.highlight
-                    ? 'border-[#D71921]/55 bg-[#D71921]/14 text-white z-10'
+                    ? 'border-accent/55 bg-accent/14 text-white z-10'
                     : 'border-white/8 bg-[#18181E] text-white/80'
                 }`}
                 style={{
@@ -1037,7 +1037,7 @@ const SceneStudyCrew: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                   <span
                     style={MONO_FONT}
                     className={`w-5 text-[11px] font-bold tabular-nums ${
-                      r.rank === 1 ? 'text-[#D71921]' : 'text-white/45'
+                      r.rank === 1 ? 'text-accent-text' : 'text-white/45'
                     }`}
                   >
                     #{r.rank}
@@ -1092,7 +1092,7 @@ const SceneCommons: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Commons &amp; Material
           </div>
           <h2
@@ -1122,11 +1122,11 @@ const SceneCommons: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
                 }}
               >
                 <div className="flex items-center justify-between text-[10.5px] text-white/50">
-                  <span className="text-[#D71921] font-medium">{item.kind}</span>
+                  <span className="text-accent-text font-medium">{item.kind}</span>
                   <span>{item.meta}</span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#D71921]/14 border border-[#D71921]/30 flex items-center justify-center text-[#D71921] shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-accent/14 border border-accent/30 flex items-center justify-center text-accent-text shrink-0">
                     {idx === 0 ? (
                       <FileText className="w-4 h-4" aria-hidden="true" />
                     ) : (
@@ -1174,7 +1174,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Boardly Arena &amp; Nakama Captain
           </div>
           <h2
@@ -1200,7 +1200,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             }}
           >
             <div className="min-w-0">
-              <div className="text-[10.5px] text-[#D71921] font-medium">Boardly Arena Mock</div>
+              <div className="text-[10.5px] text-accent-text font-medium">Boardly Arena Mock</div>
               <div className="text-[13px] font-semibold text-white truncate">
                 Full-Length Physics &amp; Math Challenge
               </div>
@@ -1212,7 +1212,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           </div>
 
           <div
-            className="rounded-[22px] border border-[#D71921]/45 bg-gradient-to-br from-[#161215] to-[#111116] p-4 space-y-2.5"
+            className="rounded-[22px] border border-accent/45 bg-gradient-to-br from-[#161215] to-[#111116] p-4 space-y-2.5"
             style={{
               opacity: certP,
               transform: `translate3d(0, ${(1 - certP) * 16}px, 0) scale(${0.95 + certP * 0.05})`,
@@ -1222,7 +1222,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               <span className="text-[10.5px] font-mono uppercase tracking-wider text-white/55">
                 Boardly Arena National Rank
               </span>
-              <span className="w-7 h-7 rounded-full bg-[#D71921]/20 border border-[#D71921]/50 flex items-center justify-center text-[#D71921]">
+              <span className="w-7 h-7 rounded-full bg-accent/20 border border-accent/50 flex items-center justify-center text-accent-text">
                 <Award className="w-4 h-4" aria-hidden="true" />
               </span>
             </div>
@@ -1260,7 +1260,7 @@ const SceneKobans: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           }}
           className="space-y-3"
         >
-          <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+          <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
             Kobans
           </div>
           <h2
@@ -1344,7 +1344,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           transform: `translate3d(0, ${(1 - headP) * 14}px, 0)`,
         }}
       >
-        <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
+        <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
           Simple Plans
         </div>
         <h2
@@ -1381,7 +1381,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         </div>
 
         <div
-          className="rounded-[22px] border border-[#D71921]/45 bg-[#161215] p-4 space-y-2"
+          className="rounded-[22px] border border-accent/45 bg-[#161215] p-4 space-y-2"
           style={{
             opacity: plusP,
             transform: `translate3d(0, ${(1 - plusP) * 16}px, 0)`,
@@ -1391,7 +1391,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             <span style={DOT_FONT} className="text-[17px] font-bold text-white">
               Pro
             </span>
-            <span className="text-[11px] text-[#D71921] font-medium">Everything in Plus</span>
+            <span className="text-[11px] text-accent-text font-medium">Everything in Plus</span>
           </div>
           <p className="text-[12px] text-white/70 leading-relaxed">
             Expanded AI Mentor limits, formula PDF exports, and full ad-free access.
@@ -1400,7 +1400,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
       </div>
 
       <div
-        className="rounded-full border border-[#D71921]/45 bg-[#D71921]/14 px-5 py-2 text-[13px] font-semibold text-white text-center"
+        className="rounded-full border border-accent/45 bg-accent/14 px-5 py-2 text-[13px] font-semibold text-white text-center"
         style={{
           opacity: codeP,
           transform: `translate3d(0, ${(1 - codeP) * 10}px, 0)`,
@@ -1441,7 +1441,7 @@ const SceneEndCard: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           opacity: ctaP,
           transform: `translate3d(0, ${(1 - ctaP) * 14}px, 0) scale(${0.95 + ctaP * 0.05})`,
         }}
-        className="rounded-full bg-[#D71921] px-7 py-3 shadow-[0_12px_32px_-8px_rgba(215,25,33,0.65)]"
+        className="rounded-full bg-accent px-7 py-3 shadow-[0_12px_32px_-8px_color-mix(in_srgb,var(--bodi-accent)_65%,transparent)]"
       >
         <span
           style={DOT_FONT}

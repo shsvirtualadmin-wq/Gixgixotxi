@@ -340,7 +340,7 @@ export const BoardlySelect: React.FC<BoardlySelectProps> = ({
         </span>
         <ChevronDown
           className={`w-4 h-4 shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#D71921]' : ''
+            open ? 'rotate-180 text-accent-text' : ''
           }`}
         />
       </button>

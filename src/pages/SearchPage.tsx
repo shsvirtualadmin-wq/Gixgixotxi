@@ -141,24 +141,24 @@ export const SearchPage: React.FC = () => {
 
         <section className="glass glass-panel rounded-[32px] p-6 sm:p-8 mb-8">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-2 h-2 rounded-full bg-[#D71921] shadow-[0_0_10px_#D71921]" />
+            <span className="w-2 h-2 rounded-full bg-accent shadow-[0_0_10px_var(--bodi-accent)]" />
             <span
               className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)]"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               COMMONS SEARCH
             </span>
           </div>
           <h1
             className="text-2xl sm:text-4xl text-[var(--text)] mb-5"
-            style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+            style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
           >
             Search Commons
           </h1>
 
           <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3 mb-5">
             <div className="relative flex-1 flex items-center rounded-full bg-[var(--input-bg)] border border-[var(--input-border)] transition-all min-h-[52px] px-4">
-              <Search size={18} className="text-[#D71921] shrink-0 mr-3" />
+              <Search size={18} className="text-accent-text shrink-0 mr-3" />
               <input
                 type="search"
                 value={queryText}
@@ -193,7 +193,7 @@ export const SearchPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 mb-5">
             <span
               className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)] mr-1"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               TRY:
             </span>
@@ -233,7 +233,7 @@ export const SearchPage: React.FC = () => {
                   onClick={() => setTypeFilter(tab.id)}
                   className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                     typeFilter === tab.id
-                      ? 'bg-[#D71921] text-white border-[#D71921] shadow-[0_6px_20px_rgba(215,25,33,0.35)]'
+                      ? 'bg-accent text-white border-accent shadow-[0_6px_20px_color-mix(in_srgb,var(--bodi-accent)_35%,transparent)]'
                       : 'glass-pill text-[var(--muted)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -263,7 +263,7 @@ export const SearchPage: React.FC = () => {
         {matchedChapters.length > 0 && (
           <section className="glass-panel p-6 sm:p-8 mb-8">
             <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-4 flex items-center gap-2">
-              <BookOpen size={18} className="text-[#D71921]" />
+              <BookOpen size={18} className="text-accent-text" />
               <span>Syllabus &amp; MCQ Chapters ({matchedChapters.length})</span>
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
@@ -274,7 +274,7 @@ export const SearchPage: React.FC = () => {
                   className="glass-card-interactive p-4 flex flex-col justify-between gap-2"
                 >
                   <div>
-                    <span className="text-[10px] font-semibold uppercase text-[#D71921]">
+                    <span className="text-[10px] font-semibold uppercase text-accent-text">
                       {ch.subjectLabel} · {ch.classLevel}
                     </span>
                     <h3 className="text-xs sm:text-sm font-bold text-[var(--text)] mt-0.5">
@@ -295,9 +295,9 @@ export const SearchPage: React.FC = () => {
         <section className="glass-panel p-6 sm:p-8">
           <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-4 flex items-center gap-2">
             {typeFilter === 'material' ? (
-              <FolderOpen size={18} className="text-[#D71921]" />
+              <FolderOpen size={18} className="text-accent-text" />
             ) : (
-              <MessageSquare size={18} className="text-[#D71921]" />
+              <MessageSquare size={18} className="text-accent-text" />
             )}
             <span>
               {typeFilter === 'material'
@@ -325,7 +325,7 @@ export const SearchPage: React.FC = () => {
                 return (
                   <Link key={post.id} to={dest} className="boardly-post-card glass-card-interactive p-4 block w-full max-w-full min-w-0 box-border overflow-x-hidden">
                     <div className="flex items-center justify-between gap-2 mb-1 min-w-0">
-                      <span className="text-[11px] font-semibold uppercase text-[#D71921] truncate">
+                      <span className="text-[11px] font-semibold uppercase text-accent-text truncate">
                         {post.subject || 'General'} · {hasFile ? 'Study Material' : 'Commons Post'}
                       </span>
                       <span className="text-[11px] text-[var(--muted)] shrink-0">

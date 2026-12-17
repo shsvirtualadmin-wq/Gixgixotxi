@@ -97,7 +97,7 @@ export const IntroPosterFrame: React.FC<{
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(60% 60% at 22% 18%, rgba(215, 25, 33, 0.14) 0%, rgba(8, 8, 10, 0) 72%), radial-gradient(50% 50% at 82% 82%, rgba(255, 255, 255, 0.04) 0%, rgba(8, 8, 10, 0) 70%)',
+            'radial-gradient(60% 60% at 22% 18%, color-mix(in_srgb,var(--bodi-accent)_14%,transparent) 0%, rgba(8, 8, 10, 0) 72%), radial-gradient(50% 50% at 82% 82%, rgba(255, 255, 255, 0.04) 0%, rgba(8, 8, 10, 0) 70%)',
         }}
       />
       <div
@@ -120,7 +120,7 @@ export const IntroPosterFrame: React.FC<{
               onPlayClick();
             }}
             aria-label="Play Boardly intro video"
-            className="inline-flex items-center gap-2 rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white px-5 py-2.5 text-sm font-semibold shadow-[0_10px_28px_-6px_rgba(215,25,33,0.75)] transition-transform active:scale-95 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-full bg-accent hover:bg-accent-hover text-white px-5 py-2.5 text-sm font-semibold shadow-[0_10px_28px_-6px_color-mix(in_srgb,var(--bodi-accent)_75%,transparent)] transition-transform active:scale-95 cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" aria-hidden="true" />
             <span>Play</span>
@@ -450,7 +450,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
             handleTogglePlay();
           }
         }}
-        className={`relative w-full overflow-hidden bg-[#08080A] select-none outline-none focus-visible:ring-2 focus-visible:ring-[#D71921] ${
+        className={`relative w-full overflow-hidden bg-[#08080A] select-none outline-none focus-visible:ring-2 focus-visible:ring-accent ${
           isFullscreen
             ? 'w-full h-full max-w-full max-h-full aspect-video'
             : aspect === '16:9'
@@ -479,7 +479,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
                 className="absolute -top-[20%] -left-[12%] w-[62%] h-[68%] rounded-full blur-3xl will-change-transform"
                 style={{
                   background:
-                    'radial-gradient(circle, rgba(215, 25, 33, 0.16) 0%, rgba(215, 25, 33, 0) 70%)',
+                    'radial-gradient(circle, color-mix(in_srgb,var(--bodi-accent)_16%,transparent) 0%, color-mix(in_srgb,var(--bodi-accent)_0%,transparent) 70%)',
                   transform: `translate3d(${orb1X}px, ${orb1Y}px, 0)`,
                 }}
               />
@@ -595,7 +595,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
             className="w-full h-2 rounded-full bg-white/10 overflow-hidden cursor-pointer group"
           >
             <div
-              className="h-full bg-[#D71921] rounded-full transition-none"
+              className="h-full bg-accent rounded-full transition-none"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -605,7 +605,7 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
               <button
                 type="button"
                 onClick={handleTogglePlay}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 {isActuallyPlaying ? (
                   <>

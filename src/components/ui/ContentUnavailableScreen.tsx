@@ -41,7 +41,7 @@ export const ContentUnavailableScreen: React.FC<ContentUnavailableScreenProps> =
 
           <div className="flex justify-center">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text-muted)]">
-              <AlertCircle size={14} className="text-[#D71921]" />
+              <AlertCircle size={14} className="text-danger" />
               <span>{badge}</span>
             </span>
           </div>
