@@ -43,15 +43,19 @@ html:root body header.bah-bar[data-app-header="true"] {
   backdrop-filter: var(--nav-frost) !important;
 }
 
-/* The generic dialog entrance would fade the blur along with its children.
-   Keep the surface opaque throughout opening and until the panel unmounts. */
+/* Keep the dialog surface opaque; let the dedicated liquid panel and backdrop
+   keyframes animate independently so the blur does not flash on. */
 html:root body .boardly-nav-shell--open > [role="dialog"],
 html:root body .boardly-nav-shell--open .boardly-menu-backdrop,
-html:root body dialog.bah-menu[open],
-html:root body dialog.bah-menu::backdrop {
+html:root body dialog.bah-menu[open] {
   animation: none !important;
   transition: none !important;
   opacity: 1 !important;
+}
+html:root body dialog.bah-menu::backdrop {
+  transition: none !important;
+  opacity: 1 !important;
+  animation: boardly-nav-backdrop-in 560ms ease-out both !important;
 }
 
 html:root body .boardly-nav-shell--open .boardly-menu-backdrop,
