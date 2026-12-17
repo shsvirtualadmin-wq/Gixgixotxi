@@ -380,7 +380,6 @@ export function AmbassadorDashboardPage() {
     const countSum = withAttempts.reduce((acc, t) => acc + (Number(t.attemptsCount) || 1), 0);
     return countSum > 0 ? Math.round(weightedSum / countSum) : 0;
   })();
-  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(filteredTestResults), [filteredTestResults]);
   const filteredTestResults = React.useMemo(() => {
     const query = resultSearch.trim().toLocaleLowerCase();
     const cutoff = resultDateRange === 'all' ? null : Date.now() - Number(resultDateRange) * 24 * 60 * 60 * 1000;
@@ -396,6 +395,7 @@ export function AmbassadorDashboardPage() {
       return Number(a.rank ?? Number.MAX_SAFE_INTEGER) - Number(b.rank ?? Number.MAX_SAFE_INTEGER);
     });
   }, [testResults, resultSearch, resultSort, resultDateRange]);
+  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(filteredTestResults), [filteredTestResults]);
   const resultTrend = React.useMemo(() => {
     const days = resultDateRange === '7' ? 7 : resultDateRange === '30' ? 30 : 14;
     const buckets = new Map<string, { label: string; count: number; average: number; total: number }>();
@@ -417,11 +417,11 @@ export function AmbassadorDashboardPage() {
 
   const exportStudentResults = () => {
     const selectedTest = myTests.find((test) => test.id === selectedResultTestId);
-    if (!selectedTest || testResults.length === 0) return;
+    if (!selectedTest || filteredTestResults.length === 0) return;
     const filename = 'boardly-' + selectedTest.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-results.csv';
     downloadCsv(filename, [
       ['Rank', 'Student', 'Score', 'Total Questions', 'Accuracy (%)', 'Time Taken (seconds)', 'Submission Date'],
-      ...testResults.map((row, index) => [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '']),
+      ...filteredTestResults.map((row, index) => [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '']),
     ]);
   };
 
