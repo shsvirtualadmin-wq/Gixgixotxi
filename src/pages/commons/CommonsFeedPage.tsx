@@ -990,43 +990,47 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   }, [hasAnyMore, hasLocalMore, hasMore, loadingMore, loading, handleLoadMore]);
 
   // Mobile pull-to-refresh
-  const [isPulling, setIsPulling] = useState(false);
-  const [pullDistance, setPullDistance] = useState(0);
-  const touchStartY = useRef(0);
-
+  // The indicator is outside layout. Dragging must not render the post list.
+  const pullCue = useRef<HTMLDivElement>(null);
+  const pull = useRef<{x:number; y:number; distance:number} | null>(null);
+  const cancelPull = () => {
+    if (!pull.current) return;
+    pull.current = null;
+    if (pullCue.current) pullCue.current.hidden = true;
+  };
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (getPageScrollY() <= 0) {
-      touchStartY.current = e.touches[0].clientY;
-      setIsPulling(true);
-    } else {
-      setIsPulling(false);
-    }
+    cancelPull();
+    if (e.touches.length !== 1 || getPageScrollY() > 0) return;
+    const touch = e.touches[0];
+    pull.current = { x: touch.clientX, y: touch.clientY, distance: 0 };
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (!isPulling) return;
-    if (getPageScrollY() > 0) {
-      setIsPulling(false);
-      setPullDistance(0);
-      return;
+    const drag = pull.current;
+    if (!drag) return;
+    if (e.touches.length !== 1) return cancelPull();
+    const dy = e.touches[0].clientY - drag.y;
+    const dx = e.touches[0].clientX - drag.x;
+    if (dy <= 0 || Math.abs(dx) > dy || getPageScrollY() > 0) return cancelPull();
+    const cue = pullCue.current;
+    if (!cue) return;
+    const previous = drag.distance;
+    drag.distance = Math.min(dy * 0.4, 72);
+    cue.hidden = drag.distance <= 8;
+    if (cue.hidden) return;
+    if (previous <= 8 || (previous > 52) !== (drag.distance > 52)) {
+      cue.textContent = drag.distance > 52 ? 'Release to refresh' : 'Pull to refresh';
     }
-    const diff = e.touches[0].clientY - touchStartY.current;
-    if (diff <= 0) {
-      setIsPulling(false);
-      setPullDistance(0);
-      return;
-    }
-    setPullDistance(Math.min(diff * 0.4, 72));
+    cue.style.transform = 'translate3d(-50%,' + Math.round(drag.distance) + 'px,0)';
   };
 
   const handleTouchEnd = () => {
-    if (!isPulling) return;
-    if (pullDistance > 52) {
+    const refresh = (pull.current?.distance ?? 0) > 52;
+    cancelPull();
+    if (refresh) {
       void loadPosts(true, feedTab);
       showToast('Refreshing feed…');
     }
-    setIsPulling(false);
-    setPullDistance(0);
   };
 
   // Composer trigger with auth gate
@@ -1288,6 +1292,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={cancelPull}
     >
       {isPublicRoute && (
         <PageMeta
@@ -1303,21 +1308,9 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
       <div className="cm-wrap">
         {/* Pull-to-refresh subtle visual cue */}
-        {pullDistance > 8 && (
-          <div
-            style={{
-              height: `${Math.round(pullDistance)}px`,
-              display: 'grid',
-              placeItems: 'center',
-              color: 'var(--cm-mut)',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              overflow: 'hidden',
-            }}
-          >
-            {pullDistance > 52 ? 'Release to refresh' : 'Pull to refresh'}
-          </div>
-        )}
+        <div ref={pullCue} hidden
+          className="pointer-events-none absolute left-1/2 top-0 z-40 whitespace-nowrap rounded-full bg-[var(--card)] px-4 py-2 text-xs font-semibold shadow-md"
+        />
 
         {/* 1. HEADER */}
         <header className="cm-hd">
