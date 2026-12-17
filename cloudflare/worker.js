@@ -5,7 +5,7 @@
 
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
-import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable } from './arenaSession.js';
+import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaReadQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
 
 const PUBLIC_PREVIEW = true;
 const GOOGLE_JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -1962,6 +1962,67 @@ export default {
 
         await db.batch(stmts);
         return jsonResponse(request, env, { ok: true, inserted, questionCount: totalQuestions });
+      }
+
+
+      // Server-authoritative question state: GET/POST /api/tests/:id/progress
+      const progressMatch = path.match(/^\\/api\\/tests\\/([^/]+)\\/progress$/);
+      if (progressMatch && (method === 'GET' || method === 'POST')) {
+        const testId = decodeURIComponent(progressMatch[1]);
+        const user = await authenticateRequest(request, env, true);
+        await ensureCaptainScheduleColumns(db);
+        const testRow = await db.prepare(`SELECT id, duration_minutes AS durationMinutes, visibility, status,
+            start_at AS startAt, end_at AS endAt, status_mode AS statusMode,
+            results_finalised AS resultsFinalised, force_close_attempts_at AS forceCloseAttemptsAt
+          FROM captain_tests WHERE id=?1`).bind(testId).first();
+        if (!testRow) return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
+        if (testRow.visibility === 'private') return errorResponse(request, env, 'This test is private.', 'FORBIDDEN', 403);
+        const session = await arenaGetSession(db, testId, user.uid);
+        if (!session) return errorResponse(request, env, 'Start the test before saving answers.', 'ATTEMPT_NOT_STARTED', 403);
+        const { results: qRows } = await db.prepare('SELECT id, position FROM test_questions WHERE test_id=?1 ORDER BY position ASC')
+          .bind(testId).all();
+        const questions = qRows || [];
+        if (!questions.length) return errorResponse(request, env, 'This test has no questions.', 'EMPTY_TEST', 400);
+        const now = Date.now();
+        let progress = await arenaEnsureQuestionProgress(db, testRow, user.uid, session, questions.length, now);
+
+        if (method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const action = String(body.action || '').toLowerCase();
+          const expectedPosition = Number(body.position);
+          if (!Number.isInteger(expectedPosition) || expectedPosition < 0 || expectedPosition >= questions.length) {
+            return errorResponse(request, env, 'Invalid question position.', 'INVALID_QUESTION_POSITION', 400);
+          }
+          if (action === 'answer') {
+            const question = questions[expectedPosition];
+            const selectedIndex = Number(body.selectedIndex);
+            let options = [];
+            const optionRow = await db.prepare('SELECT options_json FROM test_questions WHERE id=?1 AND test_id=?2')
+              .bind(String(body.questionId || ''), testId).first();
+            try { options = JSON.parse(optionRow?.options_json || '[]'); } catch { options = []; }
+            if (!question || String(question.id) !== String(body.questionId) ||
+                !Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex >= options.length) {
+              return errorResponse(request, env, 'Invalid answer selection.', 'INVALID_ANSWER', 400);
+            }
+            const saved = await arenaSaveQuestionAnswer(db, testId, user.uid, question.id, expectedPosition, selectedIndex, now);
+            if (!saved) return errorResponse(request, env, 'This question is locked or its time has expired.', 'QUESTION_LOCKED', 409);
+          } else if (action === 'advance') {
+            if (Number(progress.currentPosition) !== expectedPosition || progress.status !== 'active') {
+              return errorResponse(request, env, 'The active question has changed.', 'QUESTION_POSITION_MISMATCH', 409);
+            }
+            const moved = await arenaAdvanceQuestion(db, testRow, user.uid, session, questions.length, expectedPosition, now);
+            if (!moved) return errorResponse(request, env, 'The question could not be advanced.', 'QUESTION_ADVANCE_FAILED', 409);
+          } else if (action !== 'sync') {
+            return errorResponse(request, env, 'Unsupported question progress action.', 'INVALID_PROGRESS_ACTION', 400);
+          }
+          progress = await arenaSyncQuestionProgress(db, testRow, user.uid, session, questions.length, Date.now());
+        }
+
+        return jsonResponse(request, env, {
+          progress,
+          serverTimeMs: Date.now(),
+          questionCount: questions.length,
+        });
       }
 
       // 4. Submit Attempt & Server-Side Scoring: POST /api/tests/:id/attempts
