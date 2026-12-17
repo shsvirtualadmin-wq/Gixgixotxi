@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
-import type { D1UniversityRow } from '@/constants/d1Universities';
+import { PRE_SEEDED_UNIVERSITIES, type D1UniversityRow } from '@/constants/d1Universities';
 import {
   UNIVERSITY_LOGO_RETRY_DELAYS_MS,
   appendLogoRetryQuery,
@@ -255,6 +255,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
 }: UniversityBanksCarouselProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [selectedCategory, setSelectedCategory] = useState<'All' | 'Medical' | 'Engineering & CS' | 'Business & General' | 'National Test'>('All');
   const scrollFrame = useRef<number | null>(null);
   const snapPositions = useRef<number[]>([]);
   const lastActiveIndex = useRef(0);
@@ -286,7 +287,17 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
     setActiveBank(nextIdx);
   }, [setActiveBank]);
 
-  const hasCards = universities.length > 0;
+  const categoryBySlug = useMemo(
+    () => new Map(PRE_SEEDED_UNIVERSITIES.map((item) => [item.slug, item.category])),
+    []
+  );
+  const filteredUniversities = useMemo(
+    () => selectedCategory === 'All'
+      ? universities
+      : universities.filter((uni) => categoryBySlug.get(uni.slug) === selectedCategory),
+    [universities, selectedCategory, categoryBySlug]
+  );
+  const hasCards = filteredUniversities.length > 0;
   useEffect(() => {
     const track = trackRef.current;
     const firstCard = track?.firstElementChild as HTMLElement | null | undefined;
@@ -301,7 +312,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
       const step = cardWidth + gap;
       // Cards use center snaps; the first and last are clamped by the scrollport.
       const firstCenter = paddingLeft + (cardWidth - viewportWidth) / 2;
-      snapPositions.current = Array.from({ length: universities.length }, (_, idx) =>
+      snapPositions.current = Array.from({ length: filteredUniversities.length }, (_, idx) =>
         Math.max(0, Math.min(maxScroll, firstCenter + idx * step))
       );
       if (scrollFrame.current === null) updateActiveFromScroll();
@@ -316,13 +327,13 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
       scrollFrame.current = null;
       snapPositions.current = [];
     };
-  }, [universities, updateActiveFromScroll, hasCards]);
+  }, [filteredUniversities, updateActiveFromScroll, hasCards]);
 
   useEffect(() => {
     if (activeIndex >= universities.length && universities.length > 0) {
       setActiveBank(0);
     }
-  }, [activeIndex, setActiveBank, universities.length]);
+  }, [activeIndex, setActiveBank, filteredUniversities.length]);
 
   const handleScroll = useCallback(() => {
     if (scrollFrame.current !== null) return;
@@ -349,6 +360,29 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
         </span>
       </div>
       <p className="db-sub">Pick your target university to start practicing MCQs.</p>
+      <div className="db-uni-category" role="group" aria-label="Filter university banks by category">
+        {([
+          ['All', 'All'],
+          ['Medical', 'Medical'],
+          ['Engineering & CS', 'Engineering'],
+          ['Business & General', 'Business'],
+          ['National Test', 'National Tests'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={selectedCategory === value}
+            className={selectedCategory === value ? 'is-active' : ''}
+            onClick={() => {
+              setSelectedCategory(value);
+              setActiveBank(0);
+              if (trackRef.current) trackRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {loading && universities.length === 0 ? (
         <div className="db-car" aria-label="Loading university test banks">
@@ -384,7 +418,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
         </div>
       ) : universities.length === 0 ? (
         <div className="db-empty">
-          <b>No live test banks yet</b>
+          <b>No live test banks in this category</b>
           <p style={{ margin: 0 }}>
             Live university MCQ banks will appear here as soon as they are published.
           </p>
@@ -396,7 +430,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
             className="db-car"
             onScroll={handleScroll}
           >
-            {universities.map((uni, idx) => (
+            {filteredUniversities.map((uni, idx) => (
               <UniversityBankCard
                 key={`${uni.id}:${uni.logo_url || ''}`}
                 uni={uni}
@@ -408,7 +442,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
             ))}
           </div>
 
-          {universities.length > 1 && (
+          {filteredUniversities.length > 1 && (
             <div className="db-pg" role="tablist" aria-label="Select university bank">
               {universities.map((uni, idx) => (
                 <button
