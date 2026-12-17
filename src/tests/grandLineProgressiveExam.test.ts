@@ -8,7 +8,7 @@ const service = fs.readFileSync(path.join(rootDir, 'src/services/ambassadorTestS
 
 // Arena remains a single-question-at-a-time experience with a fixed per-question slice.
 assert.match(runner, /const perQuestionSeconds = Math\.max\(1, Math\.floor\(\(\(test\.durationMinutes \|\| 20\) \* 60\) \/ Math\.max\(1, test\.questions\.length\)\)\)/);
-assert.match(runner, /Question time:/, 'The active question countdown must be visible');
+assert.match(runner, /Question time left:/, 'The active question countdown must be visible');
 assert.match(runner, /expiredQuestionRef\.current = currentIndex/, 'Each question timeout must be handled once');
 assert.match(runner, /setCurrentIndex\(\(index\) => Math\.min\(test\.questions\.length - 1, index \+ 1\)\)/, 'Question timeout must advance to the next question');
 assert.doesNotMatch(runner, /Previous<\/button>/, 'Progressive exams must not allow returning to an earlier question');
