@@ -148,7 +148,6 @@ function installMotion() {
   const pending = new Set<Element>();
   const counts = new Map<Text, () => boolean>();
   let tick = 0;
-  let sequence = 0;
   function play(el: Element, frames: Keyframe[], duration = 480, delay = 0) {
     const animation = el.animate(frames, {
       duration,
@@ -238,26 +237,15 @@ function installMotion() {
       if (el.matches(stat)) count(el, delay);
       if (el.hasAttribute("data-boardly-route-enter") && !inHero) continue;
       if (el.matches("section") && el.querySelector(".grid,h1,h2")) continue;
-      const kind = 0;
-      sequence += 1;
-      const from = effects[0];
-      if (kind === 5 && el.matches("h2") && !el.children.length) {
-        el.dataset.motionBlur = el.textContent || "";
-        const timer = play(el, [{ opacity: 0 }, { opacity: 1 }], 550, delay);
-        timer.finished
-          .catch(() => {})
-          .finally(() => delete el.dataset.motionBlur);
-      } else {
-        play(
-          el,
-          [
-            { opacity: 0, transform: from },
-            { opacity: 1, transform: "none" },
-          ],
-          520,
-          delay,
-        );
-      }
+      play(
+        el,
+        [
+          { opacity: 0, transform: effects[0] },
+          { opacity: 1, transform: "none" },
+        ],
+        520,
+        delay,
+      );
     }
   });
   const tabs = new WeakMap<Element, DOMRect>();
