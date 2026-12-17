@@ -265,6 +265,8 @@ export const MaterialLibraryPage: React.FC = () => {
   const query = React.useDeferredValue(searchQuery.trim().toLowerCase());
   const filteredMaterials = useMemo(() => {
     return materials.filter((item) => {
+      const description = maskPublicUserText(item.description).slice(0, 2000);
+      if (!hasStudyMaterialContent(stripMarkdown(item.title) || item.title, stripMarkdown(description) || description, item.files?.length || 0)) return false;
       if (activeSilo) {
         const subj = (item.subject || '').toLowerCase();
         const title = (item.title || '').toLowerCase();
@@ -549,8 +551,8 @@ export const MaterialLibraryPage: React.FC = () => {
             {/* Short Inter description: Signed-in vs Signed-out copy */}
             <p className="text-[14px] sm:text-[15px] text-[var(--text-secondary)] font-sans leading-relaxed max-w-2xl">
               {isSignedIn
-                ? 'Browse, download and share study material.'
-                : 'Sign in to download full PDFs or upload your own notes.'}
+                ? 'Read and share notes. PDF downloads depend on your plan.'
+                : 'Read notes free. Sign in to upload your own. PDF downloads require a paid plan.'}
             </p>
 
             {/* Full-width red "Upload Study Material" pill with glow */}

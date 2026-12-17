@@ -450,7 +450,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
       {/* Title & Body */}
       {post.title && (
         <h3 className="cm-pt">
-          <CommonsMathText text={post.title} highlightTerms={highlightTerms} />
+          <CommonsMathText text={post.title.replace(/\*\*/g, '')} highlightTerms={highlightTerms} />
         </h3>
       )}
 

@@ -1,3 +1,4 @@
+import workedChapters from './workedChapters.json';
 export interface SampleMcqItem {
   id: string;
   question: string;
@@ -309,44 +310,7 @@ const CURATED_SUBJECT_QUESTION_IDS: Partial<Record<string, string[]>> = {
   'eng12-04': ['sample-eng-3'],
 };
 
-const CHAPTER_PREVIEWS: Partial<Record<string, SampleMcqItem[]>> = {
-  'phy11-01': [
-    {
-      id: 'measurement-si-unit',
-      question: 'Which of these is an SI base unit?',
-      options: ['Newton', 'Joule', 'Kelvin', 'Pascal'],
-      correctIndex: 2,
-      explanation: 'Kelvin is the SI base unit of thermodynamic temperature. The other three units are derived.',
-      difficulty: 'Easy',
-    },
-    {
-      id: 'measurement-significant-figures',
-      question: 'How many significant figures are in the measurement 0.00450 m?',
-      options: ['2', '3', '4', '5'],
-      correctIndex: 1,
-      explanation: 'The leading zeros locate the decimal point. The 4, 5, and trailing zero are significant.',
-      difficulty: 'Easy',
-    },
-  ],
-  'math11-01': [
-    {
-      id: 'number-systems-irrational',
-      question: 'Which of the following numbers is irrational?',
-      options: ['$0.125$', '$-7$', '$3/11$', '$\\sqrt{5}$'],
-      correctIndex: 3,
-      explanation: 'The square root of a positive integer that is not a perfect square is irrational. Each of the other choices is a ratio of integers.',
-      difficulty: 'Easy',
-    },
-    {
-      id: 'number-systems-closure',
-      question: 'Which operation is not closed on the set of integers?',
-      options: ['Addition', 'Multiplication', 'Division by a nonzero integer', 'Subtraction'],
-      correctIndex: 2,
-      explanation: 'Dividing one integer by a nonzero integer can produce a non-integer, such as 1/2.',
-      difficulty: 'Easy',
-    },
-  ],
-};
+const CHAPTER_PREVIEWS = workedChapters as Partial<Record<string, SampleMcqItem[]>>;
 
 // The public question-bank endpoint intentionally omits answer keys. Curated questions
 // provide self-contained previews without exposing keyed bank data or guessing the chapter.

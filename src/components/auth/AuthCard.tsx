@@ -1262,6 +1262,12 @@ export function AuthCard({
         )}
       </div>
 
+      {mode === 'signup' && (
+        <p className="mb-4 text-sm text-center">
+          Save your board and entry test scores with a free account.{' '}
+          <a className="underline font-semibold" href="/mcqs">Practice without signing up</a>
+        </p>
+      )}
       {/* 4. Email Form + Primary Action Button */}
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {/* Full Name (Sign Up only) */}

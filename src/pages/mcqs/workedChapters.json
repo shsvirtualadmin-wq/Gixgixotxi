@@ -1,0 +1,192 @@
+{
+  "math11-01": [
+    {
+      "id": "number-systems-irrational",
+      "question": "Which of the following numbers is irrational?",
+      "options": [
+        "$0.125$",
+        "$-7$",
+        "$3/11$",
+        "$\\sqrt{5}$"
+      ],
+      "correctIndex": 3,
+      "explanation": "The square root of a positive integer that is not a perfect square is irrational. Each of the other choices is a ratio of integers.",
+      "difficulty": "Easy"
+    },
+    {
+      "id": "number-systems-closure",
+      "question": "Which operation is not closed on the set of integers?",
+      "options": [
+        "Addition",
+        "Multiplication",
+        "Division by a nonzero integer",
+        "Subtraction"
+      ],
+      "correctIndex": 2,
+      "explanation": "Dividing one integer by a nonzero integer can produce a non-integer, such as 1/2.",
+      "difficulty": "Easy"
+    },
+    {
+      "id": "practice-math11-01-0",
+      "question": "Which expression is rational?",
+      "options": [
+        "√2 + √3",
+        "√8 ÷ √2",
+        "√5 − 1",
+        "π ÷ 2"
+      ],
+      "correctIndex": 1,
+      "explanation": "√8 ÷ √2 = √4 = 2. Each other expression is irrational.",
+      "difficulty": "Medium"
+    },
+    {
+      "id": "practice-math11-01-1",
+      "question": "For a nonzero irrational x, which must be rational?",
+      "options": [
+        "x²",
+        "2x",
+        "x + 1",
+        "x ÷ x"
+      ],
+      "correctIndex": 3,
+      "explanation": "Every nonzero number divided by itself is 1. Squaring an irrational can still give an irrational, for example when x is the fourth root of 2.",
+      "difficulty": "Medium"
+    }
+  ],
+  "phy11-01": [
+    {
+      "id": "measurement-si-unit",
+      "question": "Which of these is an SI base unit?",
+      "options": [
+        "Newton",
+        "Joule",
+        "Kelvin",
+        "Pascal"
+      ],
+      "correctIndex": 2,
+      "explanation": "Kelvin is the SI base unit of thermodynamic temperature. The other three units are derived.",
+      "difficulty": "Easy"
+    },
+    {
+      "id": "measurement-significant-figures",
+      "question": "How many significant figures are in the measurement 0.00450 m?",
+      "options": [
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "correctIndex": 1,
+      "explanation": "The leading zeros locate the decimal point. The 4, 5, and trailing zero are significant.",
+      "difficulty": "Easy"
+    },
+    {
+      "id": "practice-phy11-01-2",
+      "question": "A length is 2.50 ± 0.05 m. What is its percentage uncertainty?",
+      "options": [
+        "0.02%",
+        "0.5%",
+        "2%",
+        "5%"
+      ],
+      "correctIndex": 2,
+      "explanation": "Divide the absolute uncertainty by the length and multiply by 100. This gives 0.05 ÷ 2.50 × 100 = 2%.",
+      "difficulty": "Medium"
+    },
+    {
+      "id": "practice-phy11-01-3",
+      "question": "Which pair has identical physical dimensions?",
+      "options": [
+        "Work and torque",
+        "Power and energy",
+        "Force and impulse",
+        "Speed and acceleration"
+      ],
+      "correctIndex": 0,
+      "explanation": "Both work and torque multiply force by distance, giving mass × length² ÷ time². They describe different physical quantities.",
+      "difficulty": "Medium"
+    }
+  ],
+  "phy11-02": [
+    {
+      "id": "practice-phy11-02-4",
+      "question": "Two perpendicular forces of 6 N and 8 N act on a point. Find their resultant magnitude.",
+      "options": [
+        "2 N",
+        "7 N",
+        "10 N",
+        "14 N"
+      ],
+      "correctIndex": 2,
+      "explanation": "The components form a right triangle. The hypotenuse is √(36 + 64) = 10 N.",
+      "difficulty": "Medium"
+    },
+    {
+      "id": "practice-phy11-02-5",
+      "question": "A 20 N force makes an angle of 60° above the horizontal. Find its horizontal component.",
+      "options": [
+        "10 N",
+        "20 N",
+        "17.3 N",
+        "40 N"
+      ],
+      "correctIndex": 0,
+      "explanation": "The adjacent component is 20 cos 60° = 10 N.",
+      "difficulty": "Medium"
+    },
+    {
+      "id": "practice-phy11-02-6",
+      "question": "A 12 N force acts 0.25 m from a pivot at right angles. What opposite force balances it at 0.6 m, also perpendicular?",
+      "options": [
+        "3 N",
+        "4 N",
+        "5 N",
+        "6 N"
+      ],
+      "correctIndex": 2,
+      "explanation": "Equate moments about the pivot. The first is 12 × 0.25 = 3 N m, so the balancing force is 3 ÷ 0.6 = 5 N.",
+      "difficulty": "Medium"
+    }
+  ],
+  "math11-02": [
+    {
+      "id": "practice-math11-02-7",
+      "question": "Of 40 students, 22 study physics and 25 study maths. All study at least one. How many study both?",
+      "options": [
+        "3",
+        "7",
+        "15",
+        "18"
+      ],
+      "correctIndex": 1,
+      "explanation": "Adding the two counts counts the intersection twice. Subtract the union to obtain 22 + 25 − 40 = 7.",
+      "difficulty": "Medium"
+    },
+    {
+      "id": "practice-math11-02-8",
+      "question": "If f(x) = 2x + 1 and g(x) = x², what is f(g(3))?",
+      "options": [
+        "13",
+        "36",
+        "49",
+        "19"
+      ],
+      "correctIndex": 3,
+      "explanation": "Evaluate the inner function first. g(3) = 9 and f(9) = 2 × 9 + 1 = 19.",
+      "difficulty": "Medium"
+    },
+    {
+      "id": "practice-math11-02-9",
+      "question": "Which operation makes the integers a group?",
+      "options": [
+        "Addition",
+        "Division",
+        "Subtraction",
+        "Multiplication"
+      ],
+      "correctIndex": 0,
+      "explanation": "Addition is closed and associative, has identity zero and gives every integer an inverse, its negative.",
+      "difficulty": "Medium"
+    }
+  ]
+}

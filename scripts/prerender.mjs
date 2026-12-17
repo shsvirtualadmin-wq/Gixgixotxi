@@ -160,7 +160,7 @@ function trimWordsClean(text, maxLen) {
 
 function formatOgTitle(rawTitle, maxLen = 60) {
   const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return 'Boardly — Smart Exam Prep & Student Community';
+  if (!clean) return 'Free MDCAT, NUST NET, FAST & ECAT MCQs | Boardly';
   const hasBrand = /\bboardly\b/i.test(clean);
   const candidate = hasBrand ? clean : `${clean} | Boardly`;
   if (candidate.length <= maxLen) return candidate;
@@ -516,30 +516,12 @@ function buildPageHtml(
   }
 
   // Render normally inside the React mount so the app replaces the same article on startup.
-  if (canonicalPath?.startsWith('/guides')) {
+  {
     const marker = '<div id="root"></div>';
     if (!html.includes(marker)) throw new Error('Missing guide mount');
     return html.replace(marker, () => '<div id="root"><style>.boardly-prerender-shell h2,.boardly-prerender-shell h3{font-weight:bold;font-size:1.35rem;margin:1.6rem 0 .5rem}.boardly-prerender-shell p{margin:1rem 0}.boardly-prerender-shell a{text-decoration:underline}</style>' + bodyHtml + '</div>');
   }
 
-  // Preserve <div id="root"> with its inline #b-app-boot-splash static loader intact.
-  // Place prerendered SEO/GEO content OUTSIDE #root in a visually-hidden container
-  // (clip-path inset 50%, never hiding from crawlers) so bots read it while users only see the boot splash.
-  const rootStartIdx = html.indexOf('<div id="root">');
-  const bodyCloseIdx = html.lastIndexOf('</body>');
-  if (rootStartIdx === -1 || bodyCloseIdx === -1 || bodyCloseIdx <= rootStartIdx) {
-    throw new Error('[prerender] Could not locate <div id="root">...</body> in built dist/index.html');
-  }
-  const existingSeoIdx = html.indexOf('<div id="boardly-seo-prerender"');
-  const insertAtIdx = existingSeoIdx !== -1 && existingSeoIdx < bodyCloseIdx ? existingSeoIdx : bodyCloseIdx;
-  const beforeInsert = html.slice(0, insertAtIdx);
-  const afterBodyClose = html.slice(bodyCloseIdx);
-  const visuallyHiddenStyle =
-    'position:absolute;top:0;left:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;pointer-events:none;';
-  const hiddenSeoBlock = `    <div id="boardly-seo-prerender" aria-hidden="true" inert style="${visuallyHiddenStyle}">\n${bodyHtml}\n    </div>\n  `;
-  html = `${beforeInsert}${hiddenSeoBlock}${afterBodyClose}`;
-
-  return html;
 }
 
 function writeHtmlForRoute(routePath, html) {
@@ -556,6 +538,7 @@ function writeHtmlForRoute(routePath, html) {
   return outFile;
 }
 
+const worked = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/pages/mcqs/workedChapters.json'), 'utf8'));
 const SUBJECT_OVERVIEWS = {
   physics:
     'Physics across Class 11 (HSSC-I) and Class 12 (HSSC-II) forms a decisive portion of FBISE, Punjab, Sindh, and KPK board exams as well as PMDC MDCAT, NUST NET, UET ECAT, FAST-NUCES, and GIKI admission tests. Strong performance depends on mastering unit conversions, vector resolution, kinematics graphs, energy conservation, simple harmonic motion, thermodynamics, electrostatics, DC and AC circuits, electromagnetic induction, and modern nuclear physics. Use the chapter index below to focus your preparation on one syllabus unit at a time, review key formulas, and build speed under realistic exam timing.',
@@ -685,7 +668,7 @@ function buildStaticPages(syllabus, posts, pricing) {
   const pages = [
     {
       path: '/',
-      title: 'Boardly — Smart Exam Prep & Student Community',
+      title: 'Free MDCAT, NUST NET, FAST & ECAT MCQs | Boardly',
       description:
         'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes, formula sheets, and solved past papers on Boardly.',
       priority: '1.0',
@@ -713,7 +696,7 @@ function buildStaticPages(syllabus, posts, pricing) {
             ).join('')}
           </ul>
           <h2>Built Around Pakistani Student Schedules</h2>
-          <p>Daily practice targets and study streaks refresh automatically at 12:00 AM Pakistan Standard Time (PKT, Asia/Karachi). Students can browse syllabus chapters, formula sheets, and Boardly Commons study notes openly without a login wall, or sign in for free to save progress, run timed mock tests with authentic negative marking, and download full PDF resources.</p>
+          <p>Daily practice targets and study streaks refresh automatically at 12:00 AM Pakistan Standard Time (PKT, Asia/Karachi). Students can browse syllabus chapters, formula sheets, and Boardly Commons study notes openly without a login wall, or sign in for free to save progress, and run timed mock tests. PDF downloads require a paid plan.</p>
         `,
       }),
     },
@@ -828,7 +811,7 @@ function buildStaticPages(syllabus, posts, pricing) {
           <h2>Which Pakistani boards, subjects, and university entry tests are covered?</h2>
           <p>Boardly covers Class 11 (HSSC-I) and Class 12 (HSSC-II) Physics, Chemistry, Biology, Mathematics, Computer Science, and English across FBISE, Punjab (BISE Lahore, Rawalpindi, Multan, Faisalabad, Gujranwala), Sindh, KPK, and Balochistan curricula, alongside dedicated tracks for PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI.</p>
           <h2>Do I need an account to browse study material and syllabus chapters?</h2>
-          <p>No. Visitors can freely explore our public Subject MCQs directory, chapter syllabi, Formula Vault, Study Material Library, and Boardly Commons discussions without creating an account. Signing in for free unlocks saved attempt history, personalized weak-topic analytics, PDF downloads, posting in Commons, and full timed mock sessions.</p>
+          <p>No. Visitors can freely explore our public Subject MCQs directory, chapter syllabi, Formula Vault, Study Material Library, and Boardly Commons discussions without creating an account. Signing in for free unlocks saved attempt history, personalized weak-topic analytics, posting in Commons, and full timed mock sessions.</p>
           <h2>What is Boardly Commons and how does peer note sharing work?</h2>
           <p>Boardly Commons is our open student academic community where students and educators share handwritten notes, solved past papers, concise formula sheets, and conceptual doubts. Every public post can be read by visitors, while signed-in students can upload study resources, upvote helpful guides, comment with step-by-step solutions, and report inaccurate material for moderator review.</p>
           <h2>What are Boardly Arena public mocks and who are Boardly Examiners?</h2>
@@ -1023,7 +1006,7 @@ function buildStaticPages(syllabus, posts, pricing) {
         ],
         bodyHtml: `
           <p>Boardly Commons is an open academic study community created so Pakistani students no longer have to hunt through broken links and unorganized group chats to find quality revision material. Students and educators upload chapter summaries, handwritten notes, solved past papers, formula sheets, and conceptual doubts organized cleanly by subject and exam target.</p>
-          <p>Anyone can read Commons posts openly without signing in. Creating a free account allows you to publish study guides, upvote accurate explanations, ask follow-up questions in comments, and download attached PDF notes. Please review our <a href="/guidelines">Community Guidelines</a> before posting.</p>
+          <p>Anyone can read Commons posts openly without signing in. Creating a free account allows you to publish study guides, upvote accurate explanations, ask follow-up questions in comments and read notes online. Please review our <a href="/guidelines">Community Guidelines</a> before posting.</p>
           <p><a href="/commons">Open Boardly Commons Feed</a> &middot; <a href="/material">Browse Study Material Library</a></p>
         `,
       }),
@@ -1364,10 +1347,9 @@ function buildStaticPages(syllabus, posts, pricing) {
   return pages;
 }
 
-function buildNoindexPages(syllabus) {
+function buildDirectoryPages(syllabus) {
   const pages = [];
-  // Chapter shells need their own metadata before JavaScript; curated public
-  // previews are not substantive, so keep them out of the sitemap and index.
+  // Only expose full exam directories and canonical chapters with worked examples.
   for (const [subjectSlug, info] of Object.entries(syllabus)) {
     const chapters = [...info.class11, ...info.class12];
     const tracks = [null, ...UNIVERSITY_TRACKS.filter((uni) => uni.subjects.includes(subjectSlug))];
@@ -1382,13 +1364,13 @@ function buildNoindexPages(syllabus) {
       ];
       if (uni) {
         pages.push({
-          path: parent,
+          path: parent, indexable: chapters.length > 0,
           title: `${subjectName} MCQs | Boardly`,
           description: `Browse ${subjectName} chapters and public practice on Boardly.`,
           bodyHtml: renderSharedShell({
             heading: `${subjectName} Chapters & MCQs`,
             breadcrumbs,
-            bodyHtml: `<ul>${chapters.map((name) =>
+            bodyHtml: `<p>${escapeHtml(uni.overview)}</p><p>${escapeHtml(SUBJECT_OVERVIEWS[subjectSlug] || "")}</p><ul>${chapters.map((name) =>
               `<li><a href="${parent}/${publicChapterSlug(name)}">${escapeHtml(name)}</a></li>`
             ).join('')}</ul>`,
           }),
@@ -1396,15 +1378,19 @@ function buildNoindexPages(syllabus) {
       }
       for (const [position, name] of chapters.entries()) {
         const next = chapters[position + 1];
+        const prefix = { mathematics:'math', physics:'phy' }[subjectSlug];
+        const samples = prefix && position < info.class11.length ? worked[prefix+'11-'+String(position+1).padStart(2,'0')] : null;
         const description = `Explore ${name} in the ${subjectName} practice directory on Boardly.`;
         pages.push({
           path: `${parent}/${publicChapterSlug(name)}`,
+          indexable: !uni && samples?.length >= 3,
           title: `${name} MCQs — ${subjectName} | Boardly`,
           description,
           bodyHtml: renderSharedShell({
             heading: `${name} — ${subjectName} MCQs`,
             breadcrumbs: [...breadcrumbs, { label: name }],
             bodyHtml: `<p>${escapeHtml(description)}</p>
+              ${(samples || []).map(q => '<h2>'+escapeHtml(q.question)+'</h2><ol>'+q.options.map(o=>'<li>'+escapeHtml(o)+'</li>').join('')+'</ol><details><summary>Show answer</summary>'+escapeHtml(q.options[q.correctIndex])+' — '+escapeHtml(q.explanation)+'</details>').join('')}
               <p>Open this page with JavaScript for an interactive preview, or browse the <a href="${parent}">${escapeHtml(subjectName)} chapter list</a>.</p>
               ${next ? `<p><a href="${parent}/${publicChapterSlug(next)}">Next chapter: ${escapeHtml(next)}</a></p>` : ''}`,
           }),
@@ -1635,13 +1621,14 @@ function main() {
   }
 
   // 4. Build explicit noindex pages (empty subjects, thin utility routes, redundant aliases)
-  const noindexPages = buildNoindexPages(syllabus);
+  const noindexPages = buildDirectoryPages(syllabus);
   for (const page of noindexPages) {
+    if (page.indexable) staticSitemapEntries.push({ loc: normalizeCanonicalUrl(page.path), lastmod: buildIso, changefreq: 'weekly', priority: '0.7' });
     const html = buildPageHtml(templateHtml, {
       title: page.title,
       description: page.description,
       canonicalPath: page.canonicalPath || page.path,
-      noindex: true,
+      noindex: !page.indexable,
       bodyHtml: page.bodyHtml,
     });
     writeHtmlForRoute(page.path, html);

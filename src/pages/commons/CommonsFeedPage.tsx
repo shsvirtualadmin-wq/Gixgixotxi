@@ -1504,14 +1504,16 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
         {/* 4. STORIES ROW */}
         <div className="cm-stories-slot">
-          <CommonsStoriesRow
+          {stories.length === 0 && !loadingStories && !storyError ? (
+            <button type="button" className="px-4 py-2 text-sm font-medium" onClick={() => openComposer({ isStory: true })}>+ Share a study tip</button>
+          ) : <CommonsStoriesRow
             pending={loadingStories}
             retry={storyError ? () => void retryStories() : undefined}
             stories={stories}
             seenIds={seenIds}
             onCreateStory={() => openComposer({ isStory: true })}
             onOpenStoryIndex={(idx) => setActiveStoryIndex(idx)}
-          />
+          />}
         </div>
 
         {/* 5. STICKY FILTER STRIP */}

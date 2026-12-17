@@ -167,24 +167,10 @@ export const HeroSection = React.memo(function HeroSection() {
               ))}
             </nav>
             {/* Direct public resource links (reachable in 1 click on mobile & desktop) */}
-            <nav
-              aria-label="Quick public study access"
-              className="mt-5 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs font-semibold text-[var(--text-secondary)]"
-            >
-              <Link to="/material" className="hover:underline">Study Material Library</Link>
-              <Link to="/commons" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
-                Boardly Commons
-              </Link>
-              <Link to="/formulas" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
-                Formula Vault
-              </Link>
-              <Link to="/features" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
-                Platform Features
-              </Link>
-              <Link to="/signup" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
-                Create Free Account
-              </Link>
-            </nav>
+            <div className="mt-5 flex flex-wrap justify-center gap-4 text-sm">
+              <Link to="/material" className="underline">Study materials</Link>
+              <a href="https://chat.whatsapp.com/L3EYfjDXFNOGTzZjAjRuvg" target="_blank" rel="noopener noreferrer" className="underline">Join our WhatsApp community</a>
+            </div>
             <div className="mt-5">
             {/* Short About line */}
             <p className="text-xs sm:text-sm text-[var(--text)] font-medium mb-6">
