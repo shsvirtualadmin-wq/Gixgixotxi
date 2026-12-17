@@ -109,10 +109,12 @@ export const McqChapterPage: React.FC = () => {
 
   const { chapterQuestions, sampleQuestions } = getPublicMcqPreview(syllabusKey, chapterId);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
+  const [generalVisible, setGeneralVisible] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setSelectedAnswers({});
+    setGeneralVisible(false);
     setCopied(false);
   }, [subjectPath, chapterSlug]);
 
@@ -199,7 +201,7 @@ export const McqChapterPage: React.FC = () => {
           uniMeta ? uniMeta.fullName : 'FBISE, Punjab Board, MDCAT, NUST NET, and ECAT'
         } on Boardly.`}
         canonicalPath={canonicalPath}
-        noindex
+        noindex={Boolean(universityKey) || (chapterQuestions?.length ?? 0) < 3}
         jsonLd={chapterQuestions ? jsonLd : undefined}
       />
 
@@ -237,8 +239,10 @@ export const McqChapterPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(`${window.location.origin}${canonicalPath}`);
+                onClick={async () => {
+                  const link = `${window.location.origin}${canonicalPath}`;
+                  try { await navigator.clipboard.writeText(link); }
+                  catch { setCopied(false); window.prompt('Copy this link manually', link); return; }
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 }}
@@ -318,11 +322,12 @@ export const McqChapterPage: React.FC = () => {
 
           {!chapterQuestions && (
             <p className="text-sm text-[var(--text-secondary)]">
-              No public sample questions are available for this chapter yet. The questions below cover general {subjectName}, not this chapter specifically.
+              No public sample questions are available for this chapter yet. <Link className="underline" to={subjectPath}>Choose another chapter</Link> or open the optional subject review below.
             </p>
           )}
 
-          {sampleQuestions.map((mcq, qIdx) => {
+          {!chapterQuestions && <button type="button" className="btn-secondary px-4 py-3" onClick={() => setGeneralVisible(v => !v)}>{generalVisible ? 'Hide' : 'Show'} general {subjectName} practice</button>}
+          {(chapterQuestions || generalVisible) && sampleQuestions.map((mcq, qIdx) => {
             const chosenIdx = selectedAnswers[mcq.id];
             const hasAnswered = chosenIdx !== undefined;
             const isCorrect = chosenIdx === mcq.correctIndex;
@@ -454,7 +459,7 @@ export const McqChapterPage: React.FC = () => {
         </section>
 
         {/* Ad Slot at end of MCQ chapter */}
-        <AdSlot slotId={AD_SLOTS.mcq_chapter_end} wrapperClassName="my-6 sm:my-8 mb-10" />
+
 
         {/* Sign in to Practice & Save Progress Banner */}
         <section className="glass-panel p-8 text-center mb-8">
@@ -482,6 +487,7 @@ export const McqChapterPage: React.FC = () => {
             </Link>
           </div>
         </section>
+        <AdSlot slotId={AD_SLOTS.mcq_chapter_end} wrapperClassName="my-6 sm:my-8 mb-10" />
 
         {/* Related Chapters in Subject */}
         {relatedChapters.length > 0 && (

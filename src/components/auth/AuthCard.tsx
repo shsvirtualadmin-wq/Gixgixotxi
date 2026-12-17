@@ -1262,6 +1262,68 @@ export function AuthCard({
         )}
       </div>
 
+      {mode === 'signup' && (
+        <p className="mb-4 text-sm text-center">
+          Save your board and entry test scores with a free account.{' '}
+          <a className="underline font-semibold" href="/mcqs">Practice without signing up</a>
+        </p>
+      )}
+      {/* 6. Continue with Google (white pill), then 7. Continue as guest (glass pill) */}
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={googleLoading || loading}
+          className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
+          aria-label={t('auth.continueWithGoogle')}
+        >
+          {googleLoading ? (
+            <Loader2 size={18} className="animate-spin shrink-0 text-[#D71921]" />
+          ) : (
+            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
+              />
+            </svg>
+          )}
+          <span>{t('auth.continueWithGoogle')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleStartGuestMode}
+          disabled={googleLoading || loading}
+          className="btn-secondary w-full min-h-[52px] px-5 rounded-full text-xs sm:text-sm font-semibold text-[var(--text)] cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
+        >
+          <UserCheck size={16} className="text-[#D71921] shrink-0" />
+          <span>{t('auth.continueAsGuest')}</span>
+        </button>
+      </div>
+      {/* 5. Dotted Divider: "OR" */}
+      <div className="flex items-center gap-3 py-0.5" aria-hidden="true">
+        <div className="flex-1 dotted-divider" />
+        <span
+          className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]"
+          style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+        >
+          {t('auth.orDivider')}
+        </span>
+        <div className="flex-1 dotted-divider" />
+      </div>
+
       {/* 4. Email Form + Primary Action Button */}
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {/* Full Name (Sign Up only) */}
@@ -1626,62 +1688,7 @@ export function AuthCard({
         </button>
       </form>
 
-      {/* 5. Dotted Divider: "OR" */}
-      <div className="flex items-center gap-3 py-0.5" aria-hidden="true">
-        <div className="flex-1 dotted-divider" />
-        <span
-          className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]"
-          style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
-        >
-          {t('auth.orDivider')}
-        </span>
-        <div className="flex-1 dotted-divider" />
-      </div>
 
-      {/* 6. Continue with Google (white pill), then 7. Continue as guest (glass pill) */}
-      <div className="flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={googleLoading || loading}
-          className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
-          aria-label={t('auth.continueWithGoogle')}
-        >
-          {googleLoading ? (
-            <Loader2 size={18} className="animate-spin shrink-0 text-[#D71921]" />
-          ) : (
-            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
-              />
-            </svg>
-          )}
-          <span>{t('auth.continueWithGoogle')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleStartGuestMode}
-          disabled={googleLoading || loading}
-          className="btn-secondary w-full min-h-[52px] px-5 rounded-full text-xs sm:text-sm font-semibold text-[var(--text)] cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
-        >
-          <UserCheck size={16} className="text-[#D71921] shrink-0" />
-          <span>{t('auth.continueAsGuest')}</span>
-        </button>
-      </div>
     </div>
   );
 }

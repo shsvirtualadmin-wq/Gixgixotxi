@@ -233,8 +233,10 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             <div className="flex flex-wrap gap-3 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(`${window.location.origin}/mcqs/${uniKey}`);
+                onClick={async () => {
+                  const link = `${window.location.origin}/mcqs/${uniKey}`;
+                  try { await navigator.clipboard.writeText(link); }
+                  catch { setCopied(false); window.prompt('Copy this link manually', link); return; }
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 }}
@@ -387,7 +389,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
           uniMeta ? `${uniMeta.name} ` : 'Class 11 and Class 12 '
         }${subjectName} chapters on Boardly. Practice topic-wise MCQs for FBISE, Punjab Board, MDCAT, NUST NET, and ECAT with instant explanations.`}
         canonicalPath={canonicalPath}
-        noindex={isSubjectsRoute || Boolean(uniMeta)}
+        noindex={isSubjectsRoute || Boolean(uniMeta && !UNIVERSITY_SUBJECTS[rawUniversity as keyof typeof UNIVERSITY_SUBJECTS]?.some(subject => subject === canonicalSlug))}
         jsonLd={jsonLd}
       />
 
@@ -432,8 +434,10 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
           <div className="flex flex-wrap gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(`${window.location.origin}${canonicalPath}`);
+              onClick={async () => {
+                  const link = `${window.location.origin}${canonicalPath}`;
+                  try { await navigator.clipboard.writeText(link); }
+                  catch { setCopied(false); window.prompt('Copy this link manually', link); return; }
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}

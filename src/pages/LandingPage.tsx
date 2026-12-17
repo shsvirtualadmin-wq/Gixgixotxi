@@ -1,9 +1,6 @@
 import studyIntro from '../studyIntro.json';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { HeroSection } from '../components/landing/HeroSection';
-import { MissionSection } from '../components/landing/MissionSection';
-import { FeaturesGrid } from '../components/landing/FeaturesGrid';
-import { ScrollDrivenPreview } from '../components/landing/ScrollDrivenPreview';
 import { ArenaStrip } from '../components/landing/ArenaStrip';
 import { HowItWorks } from '../components/landing/HowItWorks';
 import { PricingSection } from '../components/landing/PricingSection';
@@ -114,45 +111,24 @@ export function LandingPage() {
   return (
     <>
       <PageMeta
-        title="Boardly — Education for everyone. Practice MCQs. Learn together."
-        description="Boardly: making education accessible to everyone. Free to start, affordable to grow. A project of SHS Virtual Academy."
+        title="Free MDCAT, NUST NET, FAST & ECAT MCQs | Boardly"
+        description="Try free MCQs for Class 11 and 12, MDCAT, NUST NET, FAST and ECAT. Check worked answers before creating an account."
         canonicalPath="/"
         jsonLd={homeJsonLd}
       />
       <main className="w-full">
         <HeroSection />
-        {/* Gap before "Why We Built Boardly / Our Mission" */}
-        <RotatingBoardlyAd
-          variant="card"
-          slotKey="home_before_mission"
-          wrapperClassName="boardly-container py-4 sm:py-6"
-        />
-        <MissionSection />
-        {/* Gap before "Platform Capabilities" */}
-        <RotatingBoardlyAd
-          variant="card"
-          slotKey="home_before_capabilities"
-          wrapperClassName="boardly-container py-4 sm:py-6"
-        />
-        <FeaturesGrid />
-        <ScrollDrivenPreview />
-        {/* Blank space directly under Crew tabs and "Sample preview" */}
-        <RotatingBoardlyAd
-          variant="card"
-          slotKey="home_after_preview"
-          wrapperClassName="boardly-container py-4 sm:py-6"
-        />
-        <ArenaStrip />
         <HowItWorks />
+        <ArenaStrip />
         <AdSlot slotId={AD_SLOTS.home_mid} wrapperClassName="boardly-container py-6 sm:py-8" />
         <PricingSection />
-        <section className="relative mx-auto max-w-3xl px-5 py-12 text-base leading-8" aria-label="Studying with Boardly">
+        <details className="relative mx-auto max-w-3xl px-5 py-6 text-base leading-8"><summary className="cursor-pointer font-semibold">Study strategies and exam guides</summary>
           <a href="/guides" className="underline underline-offset-4 font-bold">Explore all eight exam guides →</a>
           {studyIntro.map(section => <div key={section.heading}>
             <h2 className="mt-7 mb-4 text-2xl font-bold tracking-tight">{section.heading}</h2>
             {section.paragraphs.map(p => <p key={p} className="mb-4">{p}</p>)}
           </div>)}
-        </section>
+        </details>
         <FaqSection />
         {/* Big Hero Poster Carousel directly above "Test Cockpit" */}
         <RotatingBoardlyAd
