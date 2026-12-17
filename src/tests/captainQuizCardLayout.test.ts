@@ -126,4 +126,21 @@ for (const pagePath of [
   );
 }
 
+// 6. Arena result requests distinguish an empty leaderboard from a failed API request.
+const ambassadorServiceSource = readSource('src/services/ambassadorTestService.ts');
+const grandLineLeaderboardService = ambassadorServiceSource.slice(
+  ambassadorServiceSource.indexOf('export async function getGrandLineLeaderboard'),
+  ambassadorServiceSource.indexOf('export type AmbassadorTestDoc')
+);
+assert.doesNotMatch(
+  grandLineLeaderboardService,
+  /catch\s*\{\s*return\s*\[\];\s*\}/,
+  'Grand Line leaderboard service must propagate API errors instead of presenting outages as zero attempts'
+);
+
+const examinerDashboardSource = readSource('src/pages/dashboard/AmbassadorDashboardPage.tsx');
+assert.match(examinerDashboardSource, /resultsRequestIdRef/, 'Examiner results must ignore late responses from previously selected tests');
+assert.match(examinerDashboardSource, /Could not load student results/, 'Examiner results must distinguish request failures from a genuinely empty test');
+assert.match(examinerDashboardSource, /Refresh results/, 'Examiners must have a manual results refresh action');
+
 console.log('captainQuizCardLayout tests passed!');
