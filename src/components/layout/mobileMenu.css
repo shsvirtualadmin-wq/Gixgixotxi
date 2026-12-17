@@ -1,0 +1,111 @@
+#boardly-navigation {
+  position: fixed;
+  inset: max(10px, env(safe-area-inset-top)) 0 auto;
+  margin: 0 auto;
+  width: min(480px, 94vw);
+  max-width: none;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text, #18181b);
+  font: 600 14px/1.3 var(--font-heading, sans-serif);
+  opacity: 0;
+  transform: translateY(-12px);
+  transition: opacity 180ms, transform 230ms cubic-bezier(.2,.8,.2,1), display 230ms allow-discrete, overlay 230ms allow-discrete;
+}
+#boardly-navigation[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 1;
+  transform: none;
+}
+#boardly-navigation::backdrop {
+  background: rgb(17 19 28 / 40%);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  transition: opacity 180ms, display 230ms allow-discrete, overlay 230ms allow-discrete;
+}
+#boardly-navigation[open]::backdrop { opacity: 1; }
+@starting-style {
+  #boardly-navigation[open] { opacity: 0; transform: translateY(-12px); }
+  #boardly-navigation[open]::backdrop { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #boardly-navigation, #boardly-navigation::backdrop { transition: none; }
+}
+#boardly-navigation .bm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 20px;
+  background: linear-gradient(110deg, #821326, #bf1933);
+  color: white;
+  border-radius: 40px;
+}
+#boardly-navigation .bm-top button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffff24;
+  color: white;
+}
+#boardly-navigation nav {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 24px;
+  padding: 8px 14px;
+  background: #fffffff2;
+  background: color-mix(in srgb, var(--bg, white) 93%, transparent);
+  border: 1px solid #ffffff55;
+}
+#boardly-navigation h3 {
+  margin: 0;
+  padding: 9px 8px 3px;
+  font: 700 11px/1.4 var(--font-heading, sans-serif);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--text-muted, #626670);
+}
+#boardly-navigation nav > * + * { border-top: 1px solid #80808032; }
+#boardly-navigation .bm-grid, #boardly-navigation .bm-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(128px, 45%), 1fr));
+  gap: 2px 6px;
+  padding-bottom: 5px;
+}
+#boardly-navigation nav a, #boardly-navigation nav button, #boardly-navigation summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 7px;
+  padding: 4px 7px;
+  color: inherit;
+  border-radius: 12px;
+  cursor: pointer;
+  word-break: normal;
+  overflow-wrap: normal;
+  white-space: normal;
+}
+#boardly-navigation svg { flex-shrink: 0; }
+#boardly-navigation .bm-grid a:last-child:nth-child(odd),
+#boardly-navigation .bm-actions button { grid-column: 1 / -1; }
+#boardly-navigation nav a:is(:hover, [aria-current]), #boardly-navigation button[aria-pressed=true] {
+  background: #df182015;
+  color: var(--accent-red, #ba1422);
+}
+#boardly-navigation summary { justify-content: space-between; }
+#boardly-navigation summary::after { content: '+'; font-size: 20px; }
+#boardly-navigation details[open] summary::after { content: '−'; }
+#boardly-navigation .bm-actions { padding-top: 10px; }
+#boardly-navigation .bm-actions a {
+  justify-content: center;
+  border: 1px solid #8885;
+  border-radius: 40px;
+}
+#boardly-navigation .bm-actions a:nth-child(2) { background: #cc1420; color: white; }
+#boardly-navigation .bm-actions button { justify-content: center; font-size: 13px; }
+#boardly-navigation .bm-theme { display: flex; justify-content: center; text-transform: capitalize; }
