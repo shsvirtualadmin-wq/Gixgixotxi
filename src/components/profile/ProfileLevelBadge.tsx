@@ -51,11 +51,11 @@ export function ProfileLevelCollection({ progress }: { progress: ProfileLevelSum
           <LevelMeter label="Public Commons posts" value={posts} goal={next.posts} />
         </div>
       )}
-      <ul className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <ul className="mt-5 grid grid-flow-col auto-cols-[8rem] overflow-x-auto snap-x pb-2 gap-2.5">
         {profileLevels.map((milestone) => {
           const earned = !!progress && milestone.level <= badge.level;
           return (
-            <li className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2 text-center" key={milestone.level}>
+            <li className="snap-start min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2 text-center" key={milestone.level}>
               <div className="relative mx-auto grid w-12 place-items-center">
                 <span className={earned ? '' : 'profile-level-locked'}><ProfileLevelShield decorative level={milestone.level} size={48} lazy /></span>
                 {progress && !earned && <Lock className="absolute -bottom-0.5 end-0 rounded-full bg-[var(--card)] p-0.5 text-[var(--text-muted)]" size={15} aria-hidden="true" />}

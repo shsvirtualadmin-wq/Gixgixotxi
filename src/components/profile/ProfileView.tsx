@@ -1,3 +1,6 @@
+import { profileLevels } from '@/lib/profileLevels';
+import { BodiStudio } from './BodiStudio';
+import './communityProfile.css';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
   doc,
@@ -615,7 +618,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (previewMode) return toSafeCount(propData?.followingCount);
     return uid ? getCachedFollowCount(uid, 'following') : null;
   });
-  const [, setPostsCount] = useState(0);
+  const [postsCount, setPostsCount] = useState<number | null>(null);
   const followsReqIdRef = useRef(0);
   const tRef = useRef(t);
   tRef.current = t;
@@ -683,6 +686,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editError, setEditError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [section,setSection] = useState<'Posts'|'Comments'|'Achievements'|'About'>('Posts');
+  useEffect(()=>{setSection('Posts');setPostsCount(null);},[uid]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
 
@@ -1996,8 +2001,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePhotoUpload = async (file?: File) => {
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
     if (!canEditCustomMedia) {
@@ -2199,8 +2203,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleBannerUpload = async (file?: File) => {
     if (bannerInputRef.current) bannerInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
     if (!canEditCustomMedia) {
@@ -2810,6 +2813,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     ? Number(wallet.balance || 0)
     : Number(profile.kobans ?? profile.stats?.xp ?? 0);
 
+  const earned = profileLevels.filter(b=>profileLevel && b.level <= profileLevel.level);
+  const latest = earned[earned.length - 1];
+  const sections = ['Posts','Comments','Achievements','About'] as const;
+  const current = previewMode ? 'About' : section;
   const openEditAction = () => {
     if (propOnEditProfile) {
       propOnEditProfile();
@@ -2825,9 +2832,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     <div className="relative min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] overflow-x-clip pb-12">
       {topBar}
 
-      <div className="relative z-10 max-w-[640px] mx-auto px-4 pt-3 pb-8 space-y-5">
+      <div className={`bp-layout ${isFullPage && !isModal ? "bp-page" : ""}`}>
         {/* 1. PROFILE HERO CARD */}
-        <section className="relative rounded-[32px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] overflow-hidden">
+        <section className="bp-identity">
           {/* Unified Plan-Aware Profile Banner */}
           <Banner
             uid={profile.uid}
@@ -2836,17 +2843,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             planTier={isOwnProfile ? ownMediaPlan : undefined}
             isAdmin={isOwnProfile ? isTargetAdmin : undefined}
             isGuest={isOwnProfile ? isGuest : undefined}
-            className="h-32 sm:h-40 w-full"
+            className="bp-cover w-full"
           />
 
           {/* Main Hero Body */}
           <div className="relative px-4 sm:px-6 pb-5 pt-0">
             {/* Overlapping Avatar */}
-            <div className="relative -mt-12 sm:-mt-14 mb-2 flex items-end">
+            <div className="relative -mt-12 mb-3 flex items-end justify-between gap-3">
               <div className="relative inline-flex items-center justify-center shrink-0">
                 <div className="rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md">
                   <UserAvatar
-                    size={88}
+                    size={96}
                     user={{
                       ...profile,
                       displayName,
@@ -2861,18 +2868,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     priority={5}
                   />
                 </div>
+                <span role="img" aria-label={getProfileStatusOption(profile.status).label}
+                  title={getProfileStatusOption(profile.status).label}
+                  className={`absolute top-2 end-1 z-20 size-5 rounded-full border-[3px] border-[var(--card)] ${getProfileStatusOption(profile.status).dotColorClass}`} />
                 {!profileLevel && (
                   <span className="absolute -bottom-1 right-0 z-20 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--accent)] text-white font-doto-title text-[11px] tracking-wider border-2 border-[var(--card)] shadow-sm">
                     LV {levelInfo.level}
                   </span>
                 )}
               </div>
+              {isOwnProfile && !previewMode && !isGuest && (
+                <button type="button" className="bp-customize" onClick={openEditAction}>
+                  <Sparkles size={16} aria-hidden="true" /> {t('profile.editProfile')}
+                </button>
+              )}
             </div>
 
             {/* Display Name + Canonical UserBadges (PlanSeal + ExaminerBadge ONLY) */}
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 data-boardly-motion-title className="text-[22px] sm:text-[24px] font-bold tracking-tight text-[var(--text)] leading-tight break-words">
+                <h2 data-boardly-motion-title className="bp-name">
                   {displayName}
                 </h2>
                 {profileLevel && <ProfileLevelShield level={profileLevel.level} animated />}
@@ -2896,44 +2911,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
             </div>
 
-            {/* Status Chip */}
-            <div className="mt-3 flex items-center gap-2 flex-wrap">
-              {(() => {
-                const statusOpt = getProfileStatusOption(profile.status);
-                return (
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border ${statusOpt.chipClass}`}
-                  >
-                    <span className={`w-2 h-2 rounded-full ${statusOpt.dotColorClass}`} />
-                    {statusOpt.label}
-                  </span>
-                );
-              })()}
-            </div>
-
+            {profile.bio?.trim() && <p className="bp-bio">{profile.bio}</p>}
+            {latest && !previewMode && (
+              <button type="button" className="bp-earned" onClick={()=>setSection('Achievements')}>
+                <span className="flex -space-x-1.5" aria-hidden="true">
+                  {earned.slice(-3).map(b=><ProfileLevelShield key={b.level} level={b.level} decorative size={28} />)}
+                </span>
+                <span>{latest.name} · Level {latest.level}</span>
+                <ChevronLeft size={16} className="ms-auto rotate-180 rtl:rotate-0"/>
+              </button>
+            )}
             {/* Stats Row: Level, Kobans, Followers, Following */}
-            <div className="mt-4 rounded-[22px] bg-[var(--bg)] border border-[var(--border)] p-2.5 grid grid-cols-4 items-center text-center divide-x rtl:divide-x-reverse divide-[var(--border)]">
-              <div className="px-1 py-1">
-                <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {formatNumber(profileLevel?.level ?? levelInfo.level)}
-                </div>
-                <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
-                  {t('profile.levelLabel')}
-                </div>
-              </div>
-
-              <div className="px-1 py-1">
-                <div
-                  className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold"
-                  style={{ color: 'var(--koban)' }}
-                >
-                  {formatNumber(kobanDisplayCount)}
-                </div>
-                <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
-                  Kobans
-                </div>
-              </div>
-
+            <div className="bp-stats">
+              <button type="button" disabled={previewMode} onClick={()=>setSection('Posts')}>
+                <strong>{postsCount===null ? '—' : formatNumber(postsCount)}</strong>
+                <small>{t('profile.posts')}</small>
+              </button>
               <button
                 type="button"
                 onClick={() => openFollowList('followers')}
@@ -2959,6 +2952,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {t('profile.following')}
                 </div>
               </button>
+              <div>
+                <strong>{formatNumber(kobanDisplayCount)}</strong>
+                <small>Kobans</small>
+              </div>
             </div>
 
             {followsError && (
@@ -2974,30 +2971,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             )}
 
-            {/* Dot-Matrix ID Strip */}
-            <div className="mt-3 px-3.5 py-2 rounded-2xl bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between gap-3">
-              <div
-                className="flex-1 h-4 opacity-50"
-                aria-hidden="true"
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(90deg, var(--text) 0px, var(--text) 2px, transparent 2px, transparent 5px, var(--accent) 5px, var(--accent) 6px, transparent 6px, transparent 9px)',
-                  maskImage: 'radial-gradient(circle, black 1.4px, transparent 1.4px)',
-                  WebkitMaskImage: 'radial-gradient(circle, black 1.4px, transparent 1.4px)',
-                  maskSize: '4px 4px',
-                  WebkitMaskSize: '4px 4px',
-                }}
-              />
-              <span className="font-mono ltr-nums text-[12px] font-semibold tracking-wider text-[var(--text-muted)] shrink-0">
-                ID #{canonicalShortId}
-              </span>
-            </div>
-
             {/* Action Buttons: zero truncation or clipping at 360px */}
             {!previewMode && (
-              <div className={`mt-4 grid ${isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+              <div className={`bp-actions mt-3 grid ${isOwnProfile && !isGuest ? 'grid-cols-2' : isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
                 {isOwnProfile ? (
                   <>
+                    {isGuest && (
                     <button
                       type="button"
                       onClick={openEditAction}
@@ -3007,6 +2986,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <span className="hidden min-[400px]:inline truncate">{t('profile.editProfile')}</span>
                       <span className="min-[400px]:hidden truncate">{t('common.edit')}</span>
                     </button>
+                    )}
 
                     <button
                       type="button"
@@ -3102,18 +3082,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </section>
 
-        {isOwnProfile && !previewMode && !isGuest && (
+        <div className="bp-activity">
+        {!previewMode && (
+          <nav aria-label="Profile sections" className="bp-nav">
+            {sections.map((label) => (
+              <button key={label} type="button" aria-pressed={current===label}
+                onClick={()=>setSection(label)}>{label}</button>
+            ))}
+            <span aria-hidden="true" data-index={sections.indexOf(current)} />
+          </nav>
+        )}
+        {current==='Achievements' && (
           <>
-            <ProfileLevelCollection progress={profileLevel} />
-            <PracticeEmailPreference uid={profile.uid} />
-            <MockExamEmailPreference uid={profile.uid} />
-            {profileLevel && <p className="px-1 text-xs text-[var(--text-muted)]">Legacy XP level: {formatNumber(levelInfo.level)}</p>}
+            {isOwnProfile ? <ProfileLevelCollection progress={profileLevel} /> :
+              profileLevel ? <section className="bp-collection"><h3>Earned badges</h3><ul>
+                {earned.map(b=><li key={b.level}><ProfileLevelShield level={b.level} size={58}/>{b.name}</li>)}
+              </ul></section> :
+              <p>No public badges available.</p>}
+
+
           </>
         )}
-
-        {/* 2. OVERVIEW & POSTS */}
         <div className="space-y-4">
-          {/* About me card */}
+          {current==='About' && <>
           <div className="rounded-[24px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] p-5 text-start">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-[14px] font-medium text-[var(--text-muted)]">{t('profile.aboutMe')}</h3>
@@ -3143,10 +3134,36 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </button>
             )}
           </div>
-
-          {/* Posts Section (loads independently) */}
+            <details className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4">
+              <summary className="cursor-pointer font-semibold">Student ID</summary>
+            {/* Dot-Matrix ID Strip */}
+            <div className="mt-3 px-3.5 py-2 rounded-2xl bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between gap-3">
+              <div
+                className="flex-1 h-4 opacity-50"
+                aria-hidden="true"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(90deg, var(--text) 0px, var(--text) 2px, transparent 2px, transparent 5px, var(--accent) 5px, var(--accent) 6px, transparent 6px, transparent 9px)',
+                  maskImage: 'radial-gradient(circle, black 1.4px, transparent 1.4px)',
+                  WebkitMaskImage: 'radial-gradient(circle, black 1.4px, transparent 1.4px)',
+                  maskSize: '4px 4px',
+                  WebkitMaskSize: '4px 4px',
+                }}
+              />
+              <span className="font-mono ltr-nums text-[12px] font-semibold tracking-wider text-[var(--text-muted)] shrink-0">
+                ID #{canonicalShortId}
+              </span>
+            </div>
+            </details>
+            {isOwnProfile && !previewMode && !isGuest && <>
+              <p className="px-1 text-xs text-[var(--text-muted)]">Legacy XP level: {formatNumber(levelInfo.level)}</p>
+              <PracticeEmailPreference uid={profile.uid} />
+              <MockExamEmailPreference uid={profile.uid} />
+            </>}
+          </>}
           {!previewMode && (
-            <ProfilePostsSection
+            <div hidden={current!=='Posts' && current!=='Comments'}>
+            <ProfilePostsSection key={profile.uid} discussions={current==='Comments'}
               targetUid={profile.uid}
               isOwnProfile={isOwnProfile}
               authorDisplayName={displayName}
@@ -3156,11 +3173,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               authorPlan={targetPlan}
               isPro={isTargetPro}
               onCountChange={setPostsCount}
-            />
+            /></div>
           )}
         </div>
       </div>
 
+      </div>
       {/* Followers / Following Modal */}
       {followListModal && (
         <div
@@ -3370,7 +3388,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 )}
 
-                {/* Custom Photo Upload (Pro / Max only) */}
+                  {canEditCustomMedia && <BodiStudio photo={handlePhotoUpload} cover={handleBannerUpload}
+                    busy={uploadingPhoto || uploadingBanner || saving} level={profileLevel?.level ?? 1} />}
+                {/* Custom photo */}
                 <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)]">
                   <UserAvatar
                     size={60}
@@ -3413,7 +3433,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             ref={fileInputRef}
                             type="file"
                             accept="image/*"
-                            onChange={handlePhotoUpload}
+                            onChange={e=>void handlePhotoUpload(e.target.files?.[0])}
                             className="hidden"
                           />
                           <button
@@ -3459,7 +3479,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 </div>
 
-                {/* Custom Profile Banner Upload (Pro / Max only) */}
+
                 <div className="p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] space-y-3">
                   <Banner
                     uid={profile.uid}
@@ -3496,7 +3516,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             ref={bannerInputRef}
                             type="file"
                             accept="image/*"
-                            onChange={handleBannerUpload}
+                            onChange={e=>void handleBannerUpload(e.target.files?.[0])}
                             className="hidden"
                           />
                           <button
