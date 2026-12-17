@@ -15,7 +15,7 @@ import {
 import type { PlanTier } from '@/lib/planTier';
 import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { BoardlyAvatar, type BoardlyAvatarProps } from '@/components/ui/BoardlyAvatar';
-import { DefaultDotMatrixBanner } from '@/components/koban/artwork/bannerArtwork';
+
 
 export { canUseCustomMedia, getAvatar, getBanner };
 export type { UserMediaSubject };
@@ -95,11 +95,12 @@ export const DefaultBannerSurface: React.FC<{
       className={`relative overflow-hidden bg-neutral-950 ${className}`.trim()}
       data-banner-source="default"
     >
-      <DefaultDotMatrixBanner
-        showReadabilityOverlay={false}
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 to-transparent" />
+      <div aria-hidden="true" className="absolute inset-0" style={{
+        background: 'radial-gradient(ellipse at 75% 120%, var(--bodi-violet-glow,#916aff), transparent 60%), linear-gradient(120deg, #15112d, var(--bodi-violet-deep,#5921cc))'
+      }}>
+        {[0,1,2,3,4].map(i=><span key={i} className="absolute rounded-full border border-white/20"
+          style={{width:'78%',aspectRatio:'1',right:(-30+i*6)+'%',top:(-115+i*13)+'%'}} />)}
+      </div>
       {children}
     </div>
   );

@@ -1,0 +1,104 @@
+.bp-actions button {
+  min-height: 44px;
+  padding-inline: 4px;
+  font-size: clamp(11px, 3.3vw, 13px);
+  gap: 4px;
+}
+.bp-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  position: relative;
+  isolation: isolate;
+  background: var(--surface-2, var(--card));
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.bp-nav button {
+  font-size: clamp(10px, 2.8vw, 14px);
+  min-height: 48px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.bp-nav button[aria-pressed="true"] {
+  color: white;
+}
+.bp-nav span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 25%;
+  border: 4px solid transparent;
+  background: var(--accent) padding-box;
+  border-radius: 17px;
+  z-index: -1;
+}
+
+.bp-nav span {
+  left: unset;
+  inset-inline-start: 0;
+  transform: translate(calc(var(--x, 0%) * var(--direction, 1)), var(--y, 0%));
+}
+.bp-nav:dir(rtl) {
+  --direction: -1;
+}
+.bp-nav span[data-index="1"] {
+  --x: 100%;
+}
+.bp-nav span[data-index="2"] {
+  --x: 200%;
+}
+.bp-nav span[data-index="3"] {
+  --x: 300%;
+}
+@media (max-width: 440px) {
+  .bp-nav {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 1fr;
+  }
+  .bp-nav span {
+    width: 50%;
+    height: 50%;
+  }
+  .bp-nav span[data-index="2"] {
+    --x: 0%;
+    --y: 100%;
+  }
+  .bp-nav span[data-index="3"] {
+    --x: 100%;
+    --y: 100%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bp-nav span {
+    transition: transform 0.34s cubic-bezier(0.2, 0.85, 0.25, 1.13);
+  }
+  .bp-nav button {
+    transition:
+      color 0.2s,
+      background-color 0.2s;
+  }
+}
+.bp-studio {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+}
+.bp-studio select,
+.bp-studio button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  width: 100%;
+  background: var(--bg);
+  font-size: 14px;
+}
+.bp-studio button:first-of-type {
+  background: var(--accent);
+  color: white;
+}
+.bp-studio button:disabled {
+  opacity: 0.55;
+}

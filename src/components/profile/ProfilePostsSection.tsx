@@ -258,6 +258,7 @@ export interface ProfilePostsSectionProps {
   accentColor?: string;
   theme?: 'dark' | 'light';
   variant?: 'default' | 'retro' | 'compact';
+  discussions?: boolean;
   onCountChange?: (count: number) => void;
 }
 
@@ -347,6 +348,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
   authorFrame,
   authorProBadge,
   authorPlusBadge,
+  discussions=false,
   onCountChange,
 }) => {
   const { user, profile: viewerProfile, isGuest } = useAuth();
@@ -895,7 +897,8 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Section Header with Count Chip */}
+      {discussions ? <p className="text-sm text-[var(--text-muted)]">Comments on this profile’s posts. Select a thread to read replies.</p> : <>
+
       <div className="flex items-center justify-between px-1">
         <h3 className="text-[14px] font-medium text-[var(--text-muted)]">{t('profile.posts')}</h3>
         <span className="inline-flex items-center px-3 py-1 rounded-full text-[12px] font-semibold font-inter-num ltr-nums text-[var(--text-muted)] bg-[var(--card)] border border-[var(--border)]">
@@ -1009,6 +1012,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
         </form>
       )}
 
+      </>}
       {/* Posts Feed */}
       {loading ? (
         <div className="space-y-3">
@@ -1040,6 +1044,8 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
             <span>{t('common.retry')}</span>
           </button>
         </div>
+      ) : discussions && !posts.some(p=>p.commentsCount>0) ? (
+        <p className="text-center p-5">No discussions yet.</p>
       ) : posts.length === 0 ? (
         <div className="rounded-[24px] p-7 text-center border border-dashed border-[var(--border)] bg-[var(--card)]">
           <p className="text-[15px] font-semibold text-[var(--text)]">{t('profile.noPostsTitle')}</p>
@@ -1051,7 +1057,14 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {posts.map((post) => {
+          {posts.filter(p=>!discussions || p.commentsCount>0).map((post) => {
+            if (discussions && openCommentsPostId!==post.id) return (
+              <button key={post.id} type="button" onClick={()=>void handleToggleCommentsDrawer(post.id)}
+                className="block w-full text-start bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4">
+                <span className="line-clamp-2 break-words">{decodeHtmlEntities(post.title || post.description || 'Post')}</span>
+                <span className="text-sm font-semibold text-[var(--accent)]">{post.commentsCount} {post.commentsCount===1?'comment':'comments'} →</span>
+              </button>
+            );
             const isCommentsOpen = openCommentsPostId === post.id;
             const postComments = commentsByPost[post.id] || [];
             const loadingComments = Boolean(commentsLoadingByPost[post.id]);
