@@ -7,7 +7,7 @@ const runner = fs.readFileSync('src/pages/GrandLineTestRunnerPage.tsx', 'utf8');
 const service = fs.readFileSync('src/services/ambassadorTestService.ts', 'utf8');
 
 // The Worker exposes a protected progress endpoint and persists only server-accepted answers.
-assert.match(worker, /path\.match\(\/\^\\\/api\\\/tests\\\/\(\[\^\/\]\+\)\\\/progress\$\//);
+assert.ok(worker.includes("const progressMatch = path.match(/^\\/api\\/tests\\/([^/]+)\\/progress$/);"), "Progress route must match the test-specific endpoint");
 assert.match(worker, /action === 'answer'/);
 assert.match(worker, /action === 'advance'/);
 assert.match(worker, /arenaSaveQuestionAnswer\(db, testId, user\.uid/);
