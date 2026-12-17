@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { PRE_SEEDED_UNIVERSITIES, type D1UniversityRow } from '@/constants/d1Universities';
 import {
@@ -330,7 +330,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
   }, [filteredUniversities, updateActiveFromScroll, hasCards]);
 
   useEffect(() => {
-    if (activeIndex >= universities.length && universities.length > 0) {
+    if (activeIndex >= filteredUniversities.length && filteredUniversities.length > 0) {
       setActiveBank(0);
     }
   }, [activeIndex, setActiveBank, filteredUniversities.length]);
@@ -356,11 +356,11 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
       <div className="db-sh">
         <h2>University test banks</h2>
         <span>
-          {universities.length} {universities.length === 1 ? 'bank' : 'banks'}
+          {filteredUniversities.length} {filteredUniversities.length === 1 ? 'bank' : 'banks'}
         </span>
       </div>
       <p className="db-sub">Pick your target university to start practicing MCQs.</p>
-      <div className="db-uni-category" role="group" aria-label="Filter university banks by category">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 mb-4" role="group" aria-label="Filter university banks by category">
         {([
           ['All', 'All'],
           ['Medical', 'Medical'],
@@ -372,7 +372,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
             key={value}
             type="button"
             aria-pressed={selectedCategory === value}
-            className={selectedCategory === value ? 'is-active' : ''}
+            className={`min-h-11 px-2 text-sm font-semibold transition-all duration-300 rounded-md ${selectedCategory === value ? 'bg-[var(--accent)] text-white shadow-sm' : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)]'}`}
             onClick={() => {
               setSelectedCategory(value);
               setActiveBank(0);
