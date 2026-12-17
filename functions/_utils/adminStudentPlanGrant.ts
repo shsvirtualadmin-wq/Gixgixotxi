@@ -6,7 +6,8 @@ import {
   type RewardsEnv, type VerifiedFirebaseToken,
 } from './firestoreRestAdmin';
 import { requireSuperAdmin } from './adminRoleGate';
-import { verifySessionStrict } from './adminSessionStrict';
+import { checkFirebaseAdminAccount, readStrictAdminSession } from './adminSessionStrict';
+import { resolveConfiguredAuthHmacSecret } from './authHmacSecret';
 import { hasProductEmailOwnership } from './productEmailOwnership';
 import { normalizeValidEmail } from '../../src/lib/emailRecipientResolver';
 import { sendVerifiedProductEmail, type ProductEmailEnv } from './verifiedProductEmail';
@@ -32,7 +33,7 @@ const requestKey = /^[a-f\d-]{36}$/i;
 function result(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
-const denied = (status: number, error: string) => result({ ok:false, error }, status);
+const denied = (status: number, error: string, code?: string) => result({ ok:false, error, ...(code ? { code } : {}) }, status);
 
 export function parseStudentPlanGrant(raw: unknown, now: number): Grant | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -123,7 +124,7 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
   const verify = deps.verify || verifyFirebaseIdToken;
   const tid = env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
   const token = await verify(request.headers.get('authorization'), tid, env).catch(() => null);
-  if (!token) return denied(401, 'Sign in to continue.');
+  if (!token) return denied(401, 'Sign in to continue.', 'INVALID_TOKEN');
   const gate = await requireSuperAdmin({ request, env, tokenVerifierOverride: async () => token });
   if (!gate.ok || !gate.caller) return gate.blockedResponse || denied(403, 'Super Admin access required.');
   if (uid === gate.caller.uid) return denied(403, 'Choose a student account.');
@@ -151,8 +152,12 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
   if (!grant) return denied(400,'Choose a valid plan and expiry.');
 
   try {
-    const verified = deps.verifiedSession ? await deps.verifiedSession(token) : await verifySessionStrict(env.DB!, token, request, env.OTP_HMAC_SECRET);
-    if (!verified) return denied(403,'Verify your admin sign-in before changing a plan. Sign out, sign back in, and complete any security prompt. The student’s plan was not changed.');
+    const status = deps.verifiedSession
+      ? (await deps.verifiedSession(token) ? 'verified' : 'factor_required')
+      : (await readStrictAdminSession(env.DB!, token, request, resolveConfiguredAuthHmacSecret(env), now)).status;
+    if (status === 'revoked') return denied(401, 'This admin session was revoked. Sign in again to continue.', 'SESSION_REVOKED');
+    if (status === 'email_required') return denied(403, 'Verify the email address on your admin account before changing a plan.', 'ADMIN_EMAIL_REQUIRED');
+    if (status === 'factor_required') return denied(403, 'Verify your admin sign-in to continue. The student’s plan has not changed.', 'ADMIN_VERIFICATION_REQUIRED');
     const inspection = inspectServiceAccountForCustomToken(env);
     const account = inspection.ok ? inspection.sa : null;
     if (!inspection.ok && !deps.firestore) {
@@ -165,6 +170,11 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
       } as const;
       const source = inspection.secretSource === 'none' ? '' : ` Credential source: ${inspection.secretSource}.`;
       return denied(503, messages[inspection.code] + source);
+    }
+    if (account && !deps.firestore) {
+      const actorStatus = await checkFirebaseAdminAccount(account, token);
+      if (actorStatus === 'revoked') return denied(401, 'This admin session was revoked. Sign in again to continue.', 'SESSION_REVOKED');
+      if (actorStatus === 'unavailable') return denied(503, 'Firebase could not verify the admin account. The plan was not changed.', 'ADMIN_VERIFICATION_UNAVAILABLE');
     }
     const store = deps.firestore || new FirestoreRestAdapter(account!,
       resolveTargetFirestoreProjectId(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || account!.project_id),

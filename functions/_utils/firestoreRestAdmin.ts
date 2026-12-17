@@ -12,7 +12,7 @@
 
 import type { RewardLedgerEntryType } from '../../src/lib/rewardsEngine';
 import {
-  extractTrustedDeviceTokenFromRequest,
+  extractTrustedDeviceTokensFromRequest,
   hashTrustedDeviceToken,
 } from './twoFactorCrypto';
 
@@ -136,6 +136,8 @@ export interface RewardsEnv {
   SUPERADMIN_UIDS?: string;
   SUPERADMIN_EMAILS?: string;
   OTP_HMAC_SECRET?: string;
+  EMAIL_VERIFICATION_SECRET?: string;
+  INTERNAL_EMAIL_SECRET?: string;
   TOTP_ENCRYPTION_KEY?: string;
   RESEND_API_KEY?: string;
 }
@@ -276,7 +278,7 @@ export async function verifyFirebaseIdToken(
     if (!isValid) return null;
 
     const iatSec = Number(payload.iat || 0);
-    const authTimeSec = Number(payload.auth_time || iatSec || 0);
+    const authTimeSec = Number(payload.auth_time || 0);
     const signInProvider = payload.firebase?.sign_in_provider
       ? String(payload.firebase.sign_in_provider)
       : undefined;
@@ -404,6 +406,10 @@ export async function isD1UserSessionVerified(
     // Table may not exist yet before first migration run
   }
 
+  // Email ownership healing must not erase an explicit all-sessions revocation.
+  const priorAuthTime = Number(sessionRow?.verified_auth_time ?? 0);
+  if (priorAuthTime < 0 && Number(verified.authTime || 0) <= -priorAuthTime) return false;
+
   // Step 1: Check one-time email verification on the server
   const isGoogleUser =
     verified.signInProvider === 'google.com' ||
@@ -421,7 +427,7 @@ export async function isD1UserSessionVerified(
   // Automatic server-side migration: if the account is verified (via Google provider or token claim)
   // but email_verification_sessions is missing or has email_verified != 1, heal the D1 row immediately.
   if ((isGoogleUser || isEmailVerifiedInToken) && (!sessionRow || Number(sessionRow.email_verified) !== 1)) {
-    const tokenAuthTimeSec = Number(verified.authTime || verified.iat || 0);
+    const priorSessionProof = Number(sessionRow?.verified_auth_time ?? 0);
     const verifiedAtVal = sessionRow?.verified_at || nowMs;
     const emailHashVal = sessionRow?.email_hash || (verified.email ? verified.email.trim().toLowerCase() : 'google_verified');
     try {
@@ -435,13 +441,13 @@ export async function isD1UserSessionVerified(
              verified_at = COALESCE(email_verification_sessions.verified_at, excluded.verified_at),
              updated_at = excluded.updated_at`
         )
-        .bind(verified.uid, emailHashVal, tokenAuthTimeSec, verifiedAtVal, nowMs)
+        .bind(verified.uid, emailHashVal, priorSessionProof, verifiedAtVal, nowMs)
         .run();
       sessionRow = {
         user_id: verified.uid,
         email_hash: emailHashVal,
         email_verified: 1,
-        verified_auth_time: Math.max(Number(sessionRow?.verified_auth_time || 0), tokenAuthTimeSec),
+        verified_auth_time: priorSessionProof,
         verified_at: verifiedAtVal,
       };
     } catch {
@@ -522,8 +528,7 @@ export async function isD1UserSessionVerified(
   }
 
   // Step 3: 2FA is ON. Check if request carries a valid 30-day trusted device token
-  const rawDeviceToken = extractTrustedDeviceTokenFromRequest(options?.request);
-  if (rawDeviceToken) {
+  for (const rawDeviceToken of extractTrustedDeviceTokensFromRequest(options?.request)) {
     try {
       const hmacSecret =
         (options?.hmacSecret || '').trim() ||
@@ -886,7 +891,7 @@ export function extractSessionIdFromRequest(request: Request): string | null {
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
       if (k === 'boardly_session_id' && v.length >= 8 && v.length <= 128) {
-        return decodeURIComponent(v);
+        try { return decodeURIComponent(v); } catch { return null; }
       }
     }
   }
@@ -1411,6 +1416,7 @@ export interface FirebaseAuthAccountLookupUser {
   emailVerified: boolean;
   displayName: string;
   disabled: boolean;
+  validSinceSec?: number;
 }
 
 export type FirebaseAuthAccountLookupResult =
@@ -1465,6 +1471,7 @@ export async function lookupFirebaseAuthAccountViaIdentityToolkit(params: {
         emailVerified?: boolean;
         displayName?: string;
         disabled?: boolean;
+        validSince?: string;
       }>;
     } | null;
 
@@ -1481,6 +1488,7 @@ export async function lookupFirebaseAuthAccountViaIdentityToolkit(params: {
         emailVerified: Boolean(first.emailVerified),
         displayName: String(first.displayName || '').trim(),
         disabled: Boolean(first.disabled),
+        validSinceSec: Number(first.validSince || 0),
       },
     };
   } catch (err: any) {

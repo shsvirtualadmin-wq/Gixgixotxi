@@ -1,3 +1,6 @@
+import { AdminVerificationDialog } from './AdminVerificationDialog';
+import { AdminVerificationCancelled } from '@/lib/verifiedAdminMutation';
+import { useAdminVerificationPrompt } from '@/hooks/useAdminVerificationPrompt';
 import { saveVerifiedAdminPlan } from '@/services/adminPlanGrantService';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
@@ -206,6 +209,7 @@ export function UserOverrideDrawer({
       .finally(() => setLoadingAttempts(false));
   }, []);
 
+  const { verificationClient, openVerification, finishVerification } = useAdminVerificationPrompt(user?.uid);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -604,10 +608,12 @@ export function UserOverrideDrawer({
         let targetMillis: number;
         if (explicitExpiryDate && planTouched && isCustomPreset) {
           const parsedExplicit = Date.parse(`${explicitExpiryDate}T23:59:59.999+05:00`);
-          targetMillis =
-            Number.isFinite(parsedExplicit) && parsedExplicit > Date.now()
-              ? parsedExplicit
-              : Date.now() + Math.max(1, customDays) * 24 * 60 * 60 * 1000;
+          if (!Number.isFinite(parsedExplicit) || parsedExplicit <= Date.now()) {
+            setError('Choose a custom expiry date in the future.');
+            scrollToSection('top');
+            return;
+          }
+          targetMillis = parsedExplicit;
         } else if (isAnnualPreset) {
           const baseTime = sameTierActive && currentExpMs ? currentExpMs : Date.now();
           targetMillis = baseTime + 365 * 24 * 60 * 60 * 1000;
@@ -691,7 +697,7 @@ export function UserOverrideDrawer({
             expectedPlan: baselinePlan,
             expiresAtMs: parsePlanExpiryMs(updates.planExpiresAt),
             billingCycle: (updates.billingCycle ?? null) as 'monthly' | 'annual' | 'custom' | null,
-          })
+          }, openVerification)
         : null;
       const updatedProfile = planResult?.profile ?? await updateUserOverride(
         adminEmail, user.uid, user.email, updates, previous
@@ -790,13 +796,17 @@ export function UserOverrideDrawer({
           ? `Saved changes: ${planLabelMap[resolvedPreset]} active until ${formattedExp || '30 days'}`
           : 'Saved changes: Plan set to Free';
 
-      setVerifiedNotice(successText + grantEmailNote);
-      showApiToast(successText + grantEmailNote, 'success');
-      if (!planResult) onSuccess();
+      if (planResult) {
+        setVerifiedNotice(successText + grantEmailNote);
+        scrollToSection('top');
+      } else {
+        showApiToast(successText, 'success');
+        onSuccess();
+      }
     } catch (err: any) {
-      const msg = err?.message || 'Unable to save changes. Please try again.';
-      setError(msg);
-      showApiToast(msg, 'error');
+      if (err instanceof AdminVerificationCancelled) return;
+      setError(err?.message || 'Unable to save changes. Please try again.');
+      scrollToSection('top');
     } finally {
       setSaving(false);
     }
@@ -903,7 +913,7 @@ export function UserOverrideDrawer({
     setDeleteInProgress(true);
     setError(null);
     try {
-      const result = await deleteUserAccount(adminEmail, user.uid, user.email);
+      const result = await deleteUserAccount(adminEmail, user.uid, user.email, openVerification);
       refreshActiveGrants().catch(() => {});
       setConfirmAction(null);
       showApiToast(`Deleted account for ${displayName}.`, 'success');
@@ -916,9 +926,10 @@ export function UserOverrideDrawer({
         onClose();
       }
     } catch (err: unknown) {
-      const msg = (err as Error).message || 'Failed to delete user';
-      setError(msg);
-      showApiToast(msg, 'error');
+      if (err instanceof AdminVerificationCancelled) return;
+      setConfirmAction(null);
+      setError((err as Error).message || 'Failed to delete user');
+      scrollToSection('top');
     } finally {
       setDeleteInProgress(false);
     }
@@ -944,6 +955,7 @@ export function UserOverrideDrawer({
       data-admin-theme={theme}
       className="fixed inset-0 z-[10010] flex items-end md:items-stretch md:justify-end"
     >
+      {verificationClient && <AdminVerificationDialog client={verificationClient} onFinish={finishVerification} />}
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-950/50"
@@ -1056,6 +1068,7 @@ export function UserOverrideDrawer({
         >
           {error && (
             <div
+              role="alert"
               data-testid="user-override-error"
               className="p-3 rounded-[12px] bg-[var(--card-2)] border border-[var(--red)]/40 text-[var(--red)] text-[12px] font-heading flex items-start gap-2"
             >
@@ -1066,6 +1079,7 @@ export function UserOverrideDrawer({
 
           {verifiedNotice && (
             <div
+              role="status"
               data-testid="user-override-success"
               className="p-3 rounded-[12px] bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] text-[12px] font-heading flex items-start gap-2"
             >

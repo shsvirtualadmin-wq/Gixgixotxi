@@ -317,25 +317,23 @@ export async function hashTrustedDeviceToken(
   return computeHmacSha256(hmacSecret, `trusted_device:${rawToken.trim()}`);
 }
 
-export function extractTrustedDeviceTokenFromRequest(request?: Request | null): string | null {
-  if (!request) return null;
-  const headerToken = request.headers.get('X-Trusted-Device')?.trim();
-  if (headerToken && headerToken.length >= 32) {
-    return headerToken;
-  }
-  const cookieHeader = request.headers.get('Cookie') || '';
-  if (!cookieHeader) return null;
-  const pairs = cookieHeader.split(';');
-  for (const pair of pairs) {
+export function extractTrustedDeviceTokensFromRequest(request?: Request | null): string[] {
+  if (!request) return [];
+  const candidates = new Set<string>();
+  const add = (value: string) => { if (value.length >= 32 && value.length <= 256) candidates.add(value); };
+  add(request.headers.get('X-Trusted-Device')?.trim() || '');
+  for (const pair of (request.headers.get('Cookie') || '').split(';')) {
     const eqIdx = pair.indexOf('=');
-    if (eqIdx === -1) continue;
-    const name = pair.slice(0, eqIdx).trim();
-    const val = pair.slice(eqIdx + 1).trim();
-    if (name === TRUSTED_DEVICE_COOKIE_NAME && val.length >= 32) {
-      return decodeURIComponent(val);
-    }
+    if (eqIdx === -1 || pair.slice(0, eqIdx).trim() !== TRUSTED_DEVICE_COOKIE_NAME) continue;
+    try { add(decodeURIComponent(pair.slice(eqIdx + 1).trim())); }
+    catch { /* A malformed cookie must not suppress a valid credential. */ }
+    if (candidates.size >= 3) break;
   }
-  return null;
+  return [...candidates];
+}
+
+export function extractTrustedDeviceTokenFromRequest(request?: Request | null): string | null {
+  return extractTrustedDeviceTokensFromRequest(request)[0] ?? null;
 }
 
 export function buildTrustedDeviceCookieHeader(

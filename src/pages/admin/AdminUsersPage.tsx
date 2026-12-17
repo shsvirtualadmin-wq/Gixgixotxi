@@ -1,3 +1,5 @@
+import { AdminVerificationDialog } from '@/components/admin/AdminVerificationDialog';
+import { useAdminVerificationPrompt } from '@/hooks/useAdminVerificationPrompt';
 import { AdminTrialContactReview } from '@/components/admin/AdminTrialContactReview';
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
@@ -1003,6 +1005,7 @@ export function AdminUsersPage() {
   const [twoFactorFilter, setTwoFactorFilter] = useState<TwoFactorFilterValue>('all');
   const [selectedUids, setSelectedUids] = useState<Set<string>>(() => new Set());
   const [bulkApplying, setBulkApplying] = useState(false);
+  const { verificationClient, openVerification, finishVerification } = useAdminVerificationPrompt(user?.uid);
   const bulkInFlight = useRef(false);
 
   // Actions menu (⋯)
@@ -1798,7 +1801,14 @@ export function AdminUsersPage() {
     setBulkApplying(true);
     setBackfillMessage(null);
     try {
-      const res = await bulkUpdateUsersPlan(user.email, targets, targetPlan, 30);
+      const res = await bulkUpdateUsersPlan(user.email, targets, targetPlan, 30, openVerification);
+      if (res.cancelled) {
+        if (res.updated) {
+          setBackfillMessage(`Bulk update stopped. ${res.updated} plan changes had already been saved.`);
+          await loadUsers({ force: true });
+        }
+        return;
+      }
       setBackfillMessage(
         `Bulk plan update complete: ${res.updated} user(s) set to ${getPlanDisplayName(targetPlan)}${
           res.failed > 0 ? ` (${res.failed} failed)` : ''
@@ -1952,6 +1962,7 @@ export function AdminUsersPage() {
 
   return (
     <div data-admin-page="users" className="flex flex-col gap-3.5 w-full max-w-full min-w-0 pb-24 md:pb-6">
+      {verificationClient && <AdminVerificationDialog client={verificationClient} onFinish={finishVerification} />}
       {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
       <AdminPageHeader
         title="Users"

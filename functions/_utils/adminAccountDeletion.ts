@@ -1,7 +1,8 @@
 import { inspectServiceAccountForCustomToken, getServiceAccountAccessToken, verifyFirebaseIdToken,
   DEFAULT_FIREBASE_PROJECT_ID, resolveConfiguredOwnerEmail, type RewardsEnv } from './firestoreRestAdmin';
 import { requireSuperAdmin } from './adminRoleGate';
-import { verifySessionStrict } from './adminSessionStrict';
+import { checkFirebaseAdminAccount, readStrictAdminSession } from './adminSessionStrict';
+import { resolveConfiguredAuthHmacSecret } from './authHmacSecret';
 
 const reply = (data: object, status = 200) =>
   Response.json(data, {status, headers: {'Cache-Control':'private, no-store'}});
@@ -34,7 +35,13 @@ export async function handleAdminAccountDeletion(request: Request, env: RewardsE
   const account=inspectServiceAccountForCustomToken(env);
   if (!account.ok) return deny('Firebase account storage credentials unavailable.',503);
   try {
-    if (!await verifySessionStrict(env.DB,token,request,env.OTP_HMAC_SECRET)) return deny('Verify your admin sign-in before deleting an account.');
+    const session = await readStrictAdminSession(env.DB, token, request, resolveConfiguredAuthHmacSecret(env));
+    if (session.status === 'revoked') return reply({ok:false,error:'This admin session was revoked. Sign in again to continue.',code:'SESSION_REVOKED'},401);
+    if (session.status === 'factor_required') return reply({ok:false,error:'Verify your admin sign-in before deleting an account.',code:'ADMIN_VERIFICATION_REQUIRED'},403);
+    if (session.status !== 'verified') return deny('Verify the email address on your admin account before deleting an account.');
+    const actorStatus = await checkFirebaseAdminAccount(account.sa, token);
+    if (actorStatus === 'revoked') return reply({ok:false,error:'This admin session was revoked. Sign in again to continue.',code:'SESSION_REVOKED'},401);
+    if (actorStatus !== 'active') return deny('Firebase could not verify the admin account.',503);
     const db=env.DB;
     const roleRow=await db.prepare('SELECT role,email FROM user_roles WHERE uid=?1').bind(uid).first<{role:string;email:string}>();
     if (roleRow && (['admin','superadmin','super_admin'].includes(String(roleRow.role).toLowerCase()) ||

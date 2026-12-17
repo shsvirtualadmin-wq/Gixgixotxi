@@ -1,6 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
-import { auth } from '@/lib/firebase';
-import { getStoredTrustedDeviceToken } from '@/lib/api';
+import { fetchVerifiedAdminMutation } from './adminVerificationService';
+import type { RequestAdminVerification } from '@/lib/verifiedAdminMutation';
 import type { UserProfile } from '@/types';
 import type { PlanTier } from '@/lib/planTier';
 
@@ -10,24 +10,15 @@ export async function saveVerifiedAdminPlan(input: {
   expectedPlan: PlanTier;
   expiresAtMs: number | null;
   billingCycle: 'monthly' | 'annual' | 'custom' | null;
-}): Promise<{ profile: UserProfile; email: 'queued' | 'failed' | 'skipped'; emailReason?: string }> {
-  const actor = auth.currentUser;
-  if (!actor) throw new Error('Sign in to change a student’s plan.');
-  const token = await actor.getIdToken();
-  const trustedDevice = getStoredTrustedDeviceToken();
-  const response = await fetch(`/api/admin/users/${encodeURIComponent(input.student.uid)}/plan`, {
-    method:'POST', credentials:'same-origin',
-    headers:{
-      'Content-Type':'application/json',
-      Authorization:`Bearer ${token}`,
-      ...(trustedDevice ? { 'X-Trusted-Device': trustedDevice } : {}),
+}, prompt?: RequestAdminVerification): Promise<{ profile: UserProfile; email: 'queued' | 'failed' | 'skipped'; emailReason?: string }> {
+  const { response, body } = await fetchVerifiedAdminMutation(
+    `/api/admin/users/${encodeURIComponent(input.student.uid)}/plan`,
+    {
+      plan: input.plan, expectedPlan: input.expectedPlan, expiresAtMs: input.expiresAtMs,
+      billingCycle: input.billingCycle, requestId: crypto.randomUUID(),
     },
-    body:JSON.stringify({
-      plan:input.plan, expectedPlan:input.expectedPlan, expiresAtMs:input.expiresAtMs,
-      billingCycle:input.billingCycle, requestId:crypto.randomUUID(),
-    }),
-  });
-  const body = await response.json().catch(() => null);
+    prompt,
+  );
   if (!response.ok || !body?.ok || body.user?.uid !== input.student.uid || body.user.plan !== input.plan ||
       body.user.planExpiresAtMs !== input.expiresAtMs || body.user.billingCycle !== input.billingCycle) {
     throw new Error(body?.error || 'The server did not verify the student’s new plan.');
