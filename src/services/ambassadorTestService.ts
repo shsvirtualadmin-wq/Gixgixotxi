@@ -736,6 +736,7 @@ export async function submitAmbassadorTestAttempt(params: {
   timeTakenSeconds: number;
   userName?: string;
   userAvatar?: string | null;
+  keepalive?: boolean;
 }): Promise<AmbassadorTestAttempt> {
   try {
     const data = await api.post<{ attempt: any }>(
@@ -746,7 +747,7 @@ export async function submitAmbassadorTestAttempt(params: {
         userName: params.userName,
         userAvatar: params.userAvatar,
       },
-      { requireAuth: false, silentErrorToast: true }
+      { requireAuth: false, silentErrorToast: true, keepalive: Boolean(params.keepalive), timeoutMs: params.keepalive ? 60000 : 15000 }
     );
     invalidateAmbassadorTestCache();
     const normalized = normalizeAttemptRow(data.attempt);
