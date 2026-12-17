@@ -36,13 +36,13 @@ function fixture() {
       catch (e) { sql.exec('ROLLBACK'); throw e; }
     },
   };
-  async function auth(path, input, token = actor) {
+  async function auth(path, input, token = actor, bindings = env) {
     const request = new Request(root + '/api/auth/' + path, {
       method: input ? 'POST' : 'GET',
       headers: { 'Content-Type':'application/json', Authorization: 'Bearer fixture', Origin:root },
       body: input && JSON.stringify(input),
     });
-    return handleAuthApiRequest({ request, env: { ...env, DB:db }, dbOverride:db,
+    return handleAuthApiRequest({ request, env: { ...bindings, DB:db }, dbOverride:db,
       tokenVerifierOverride:async () => token, nowMsOverride:now });
   }
   return { db, sql, auth };
@@ -157,6 +157,24 @@ test('authenticator works, and regular admin or an inactive factor cannot comple
   const verified = await f.auth('2fa/verify',{adminStepUp:true,method:'totp',code});
   assert.equal(verified.status,200,await verified.clone().text());
   assert.equal((await gate(f)).status,'verified');
+});
+test('missing Cloudflare OTP binding still allows real in-app OTP, not remembered-device shortcuts', async () => {
+  const f = fixture();
+  await setup(f);
+  const noOtpBinding = { TOTP_ENCRYPTION_KEY:totpKey };
+  const status = await f.auth('admin-verification',undefined,actor,noOtpBinding);
+  assert.equal(status.status,200);
+  assert.equal((await status.json()).verified,false);
+  const legacy = 'boardly-default-otp-hmac-secret-v1-do-not-expose';
+  const code = '135012';
+  const hash = await hashVerificationCode({ secret:legacy, userId:actor.uid, purpose:'login', code });
+  f.sql.prepare('INSERT INTO email_verification_codes (id,user_id,email_hash,purpose,code_hash,expires_at,attempt_count,created_at,used) VALUES (?1,?2,?3,\'login\',?4,?5,0,?6,0)')
+    .run({'1':'code-fixture','2':actor.uid,'3':'fixture-hash','4':hash,'5':now+60000,'6':now-1000});
+  const legacyRoute = await f.auth('verify-code',{purpose:'login',code},actor,noOtpBinding);
+  assert.equal(legacyRoute.status,403);
+  const verified = await f.auth('2fa/verify',{adminStepUp:true,method:'email',code},actor,noOtpBinding);
+  assert.equal(verified.status,200,await verified.clone().text());
+  assert.equal((await gate(f, {}, actor, '')).status,'verified');
 });
 test('Firebase account disablement and refresh-token revocation deny privileged writes', async () => {
   const lookup = values => async () => ({ok:true,user:{uid:actor.uid,disabled:false,...values}});

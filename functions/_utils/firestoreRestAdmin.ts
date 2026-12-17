@@ -406,6 +406,10 @@ export async function isD1UserSessionVerified(
     // Table may not exist yet before first migration run
   }
 
+  // Email ownership healing must not erase an explicit all-sessions revocation.
+  const priorAuthTime = Number(sessionRow?.verified_auth_time ?? 0);
+  if (priorAuthTime < 0 && Number(verified.authTime || 0) <= -priorAuthTime) return false;
+
   // Step 1: Check one-time email verification on the server
   const isGoogleUser =
     verified.signInProvider === 'google.com' ||
@@ -423,7 +427,7 @@ export async function isD1UserSessionVerified(
   // Automatic server-side migration: if the account is verified (via Google provider or token claim)
   // but email_verification_sessions is missing or has email_verified != 1, heal the D1 row immediately.
   if ((isGoogleUser || isEmailVerifiedInToken) && (!sessionRow || Number(sessionRow.email_verified) !== 1)) {
-    const tokenAuthTimeSec = Number(verified.authTime || verified.iat || 0);
+    const priorSessionProof = Number(sessionRow?.verified_auth_time ?? 0);
     const verifiedAtVal = sessionRow?.verified_at || nowMs;
     const emailHashVal = sessionRow?.email_hash || (verified.email ? verified.email.trim().toLowerCase() : 'google_verified');
     try {
@@ -437,13 +441,13 @@ export async function isD1UserSessionVerified(
              verified_at = COALESCE(email_verification_sessions.verified_at, excluded.verified_at),
              updated_at = excluded.updated_at`
         )
-        .bind(verified.uid, emailHashVal, tokenAuthTimeSec, verifiedAtVal, nowMs)
+        .bind(verified.uid, emailHashVal, priorSessionProof, verifiedAtVal, nowMs)
         .run();
       sessionRow = {
         user_id: verified.uid,
         email_hash: emailHashVal,
         email_verified: 1,
-        verified_auth_time: Math.max(Number(sessionRow?.verified_auth_time || 0), tokenAuthTimeSec),
+        verified_auth_time: priorSessionProof,
         verified_at: verifiedAtVal,
       };
     } catch {

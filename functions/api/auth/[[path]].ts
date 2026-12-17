@@ -6135,9 +6135,9 @@ export async function handleAuthApiRequest(
       if (state.status === 'email_required') return {
         blocked: jsonResponse({ ok: false, code: 'ADMIN_EMAIL_REQUIRED', error: 'Verify the email address on your admin account first.' }, 403), state: null,
       };
-      if (state.status === 'factor_required' && !resolveConfiguredAuthHmacSecret(env)) return {
-        blocked: jsonResponse({ ok: false, code: 'ADMIN_VERIFICATION_UNAVAILABLE', error: 'Admin verification is temporarily unavailable.' }, 503), state: null,
-      };
+      // A missing configured HMAC secret disables remembered-device trust on
+      // protected routes, not the existing enrolled factors. A fresh successful
+      // OTP is still required, using the same verification and rate limits as login.
       return { blocked: null, state };
     } catch {
       return { blocked: jsonResponse({ ok: false, error: 'Admin verification is temporarily unavailable.' }, 503), state: null };
@@ -6178,7 +6178,7 @@ export async function handleAuthApiRequest(
     // When a verified account links or updates a password in Settings, carry over its verified status
     // and restore Firebase Auth emailVerified if linking EmailAuthProvider reset it.
     if (accountEmailVerified && (isPasswordLinkSync || (isGoogleUser && !verifiedToken.emailVerified))) {
-      const nextVerifiedAuthTime = Math.max(Number(sessionRow?.verified_auth_time || 0), tokenAuthTime);
+      const nextVerifiedAuthTime = Number(sessionRow?.verified_auth_time || 0);
       await db
         .prepare(
           `INSERT OR REPLACE INTO email_verification_sessions (user_id, email_hash, email_verified, verified_auth_time, verified_at, updated_at)
@@ -6458,7 +6458,7 @@ export async function handleAuthApiRequest(
         .bind(
           uid,
           emailHash,
-          Math.max(Number(sessionRow?.verified_auth_time || 0), tokenAuthTime),
+          Number(sessionRow?.verified_auth_time || 0),
           nowMs,
           nowMs
         )
@@ -6704,6 +6704,18 @@ export async function handleAuthApiRequest(
 
   // ─── 4. POST /api/auth/verify-code ──────────────────────────────────────────
   if (subPath === 'verify-code' && request.method === 'POST') {
+    if (verifiedToken.superAdmin) {
+      try {
+        const factors = await db.prepare(
+          'SELECT totp_enabled, email_2fa_enabled FROM user_2fa WHERE user_id = ?1 LIMIT 1'
+        ).bind(uid).first<{ totp_enabled: number; email_2fa_enabled: number }>();
+        if (Number(factors?.totp_enabled) === 1 || Number(factors?.email_2fa_enabled) === 1) {
+          return jsonResponse({ ok: false, code: 'ADMIN_VERIFICATION_REQUIRED', error: 'Use an enabled two-step verification method for this account.' }, 403);
+        }
+      } catch {
+        return jsonResponse({ ok: false, error: 'Admin verification is temporarily unavailable.' }, 503);
+      }
+    }
     let body: { code?: string; purpose?: string; rememberDevice?: boolean } = {};
     try {
       body = (await request.json()) as {
@@ -7599,7 +7611,7 @@ export async function handleAuthApiRequest(
       rawCode: String(body.code || ''),
       methodHint: body.method,
       allowBackupCode: true,
-      strict: adminStepUp,
+      strict: adminStepUp || verifiedToken.superAdmin === true,
     });
 
     if (!factorRes.valid) {
