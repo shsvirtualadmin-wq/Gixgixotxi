@@ -5138,7 +5138,7 @@ export async function approvePaymentRequest(
   adminEmail: string,
   req: PaymentRequest
 ): Promise<void> {
-  const plansConfig = await fetchPlansConfigOnce();
+  const plansConfig = await fetchPlansConfigOnce().catch(() => null);
   const paymentRef = doc(db, 'paymentRequests', req.id);
   const nowMs = Date.now();
   const approved = await runTransaction(db, async tx => {
