@@ -74,6 +74,8 @@ export function GrandLinePage() {
   const [activeLeaderboardTestId, setActiveLeaderboardTestId] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<PublicLeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
+  const [leaderboardRetryCount, setLeaderboardRetryCount] = useState(0);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -142,17 +144,28 @@ export function GrandLinePage() {
     };
   }, [user]);
 
-  // Load leaderboard when active test changes
+  // Load leaderboard when active test changes. Clear the previous test's rows
+  // immediately so counts and empty/error states always belong to the selected test.
   useEffect(() => {
-    if (!activeLeaderboardTestId) return;
+    if (!activeLeaderboardTestId) {
+      setLeaderboard([]);
+      setLeaderboardError(null);
+      setLoadingLeaderboard(false);
+      return;
+    }
     let active = true;
+    setLeaderboard([]);
+    setLeaderboardError(null);
     async function loadBoard() {
       setLoadingLeaderboard(true);
       try {
-        const board = await getTestLeaderboard(activeLeaderboardTestId!);
+        const board = await getTestLeaderboard(activeLeaderboardTestId);
         if (active) setLeaderboard(board);
       } catch (err) {
         console.warn('Error loading leaderboard:', err);
+        if (active) {
+          setLeaderboardError('We could not load this leaderboard. Check your connection and try again.');
+        }
       } finally {
         if (active) setLoadingLeaderboard(false);
       }
@@ -161,7 +174,7 @@ export function GrandLinePage() {
     return () => {
       active = false;
     };
-  }, [activeLeaderboardTestId]);
+  }, [activeLeaderboardTestId, leaderboardRetryCount]);
 
   const handleStartTestClick = (test: AmbassadorTestDoc) => {
     setBannerError(null);
@@ -573,7 +586,7 @@ export function GrandLinePage() {
               </p>
             </div>
 
-            {activeTest && (
+            {activeTest && !loadingLeaderboard && !leaderboardError && (
               <span className="glass-pill px-3 py-1 text-xs font-mono text-[var(--muted)] shrink-0">
                 {`${leaderboard.length} ${leaderboard.length === 1 ? 'Attempt' : 'Attempts'} Recorded`}
               </span>
@@ -581,10 +594,19 @@ export function GrandLinePage() {
           </div>
 
           {loadingLeaderboard ? (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5" aria-label="Loading leaderboard" aria-live="polite">
               <Skeleton height={56} />
               <Skeleton height={56} />
               <Skeleton height={56} />
+            </div>
+          ) : leaderboardError ? (
+            <div className="p-8 text-center rounded-2xl glass-panel space-y-3" role="alert">
+              <AlertCircle size={24} className="mx-auto text-[#D71921]" />
+              <p className="text-xs text-[var(--muted)]">{leaderboardError}</p>
+              <Button variant="outline" size="sm" onClick={() => setLeaderboardRetryCount((count) => count + 1)}>
+                <RefreshCw size={13} />
+                <span>Retry leaderboard</span>
+              </Button>
             </div>
           ) : leaderboard.length === 0 ? (
             <div className="p-8 text-center rounded-2xl glass-panel text-xs text-[var(--muted)]">
