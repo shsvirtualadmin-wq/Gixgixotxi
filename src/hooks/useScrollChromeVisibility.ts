@@ -104,7 +104,8 @@ export function useScrollChromeVisibility(): void {
       '.student-scroll-viewport, [data-student-scroll-container="true"], [data-scroll-chrome-container="true"]',
     ).forEach(pane => anchors.set(pane, Math.max(0, pane.scrollTop)));
 
-    const header = createScrollHeader();
+    const commons = location.pathname === '/saved' || /^\/(?:dashboard\/)?commons(?:\/|$)/.test(location.pathname);
+    const header = createScrollHeader(commons);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let tracking = false;
     const reset = () => {

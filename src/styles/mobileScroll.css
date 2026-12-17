@@ -235,3 +235,23 @@ html:root[data-chrome-hidden="true"] body header.bah-bar[data-follow-scroll]:not
 html:root[data-chrome-hidden="true"] body header.bah-bar[data-follow-scroll]:not([data-offscreen]) * {
   pointer-events: revert !important;
 }
+
+/* Avoid sampling moving post images through the Commons header. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  html:root body header.bah-bar[data-app-header][data-commons-scroll] {
+    --nav-frost: none;
+    --nav-glass: var(--nav-solid);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:root body:has(.cm-root) .boardly-nav-shell[data-scroll-hide-top]:not(.boardly-nav-shell--open) {
+    transition: transform 140ms ease-out, opacity 110ms linear !important;
+  }
+}
+@media (pointer: coarse), (max-width: 767.98px) {
+  html:root body:has(.cm-root) .boardly-nav-shell header.boardly-top-nav-pill {
+    background: var(--nav-solid) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
