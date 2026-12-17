@@ -559,9 +559,11 @@ export function GrandLineTestRunnerPage() {
     const submitOnPageHide = () => { void finishRef.current(true); };
     document.addEventListener('visibilitychange', submitWhenHidden);
     window.addEventListener('pagehide', submitOnPageHide);
+    window.addEventListener('popstate', submitOnPageHide);
     return () => {
       document.removeEventListener('visibilitychange', submitWhenHidden);
       window.removeEventListener('pagehide', submitOnPageHide);
+      window.removeEventListener('popstate', submitOnPageHide);
     };
   }, [test?.id, isResultMode, submitted, alreadyAttemptedInfo, loading]);
   if (loading) {
