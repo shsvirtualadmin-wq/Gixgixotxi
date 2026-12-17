@@ -39,3 +39,13 @@ test('route transitions stay bounded and optional loops are explicitly scoped', 
   }
   assert.doesNotMatch(hook + css, /bm-progress/);
 });
+
+test('touch devices receive lightweight, consistent scroll reveals', () => {
+  assert.match(hook, /stop = lite \? installTouchMotion\(\) : installMotion\(\)/);
+  assert.match(hook, /function installTouchMotion\(\)/);
+  assert.match(hook, /translate3d\(0, 16px, 0\)/);
+  assert.match(hook, /duration: 520/);
+  assert.match(hook, /fill: "none"/);
+  assert.match(hook, /const effects = \["translateY\(14px\)"\]/);
+  assert.doesNotMatch(hook, /sequence\+\+ % effects\.length/);
+});
