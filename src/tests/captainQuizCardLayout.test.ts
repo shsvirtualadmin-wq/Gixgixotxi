@@ -150,4 +150,11 @@ assert.match(examinerAnalyticsSource, /MOST DIFFICULT QUESTIONS/, 'Examiner anal
 assert.match(examinerAnalyticsSource, /exportStudentResults/, 'Examiner analytics must export student results');
 assert.match(examinerAnalyticsSource, /exportQuestionAnalysis/, 'Examiner analytics must export question-level analysis');
 assert.match(examinerAnalyticsSource, /Question-level data/, 'Examiner analytics must disclose how many submissions include graded question detail');
+// 8. Examiner result analytics support searchable, sortable, date-filtered views and trends.
+const examinerResultsUxSource = readSource('src/pages/dashboard/AmbassadorDashboardPage.tsx');
+assert.match(examinerResultsUxSource, /resultSearch/, 'Examiner results must support student-name search');
+assert.match(examinerResultsUxSource, /resultSort/, 'Examiner results must support sorting');
+assert.match(examinerResultsUxSource, /resultDateRange/, 'Examiner results must support date-range filtering');
+assert.match(examinerResultsUxSource, /SUBMISSION TREND/, 'Examiner analytics must display a date-wise submission trend');
+assert.match(examinerResultsUxSource, /getAttemptDateMs/, 'Examiner analytics must normalize supported timestamp formats');
 console.log('captainQuizCardLayout tests passed!');
