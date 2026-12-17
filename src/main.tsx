@@ -15,6 +15,7 @@ import App from './App';
 import './index.css';
 import './styles/glass.css';
 import './styles/motion.css';
+import './styles/boardly-motion-v2.css';
 import './styles/mobileScroll.css';
 import './styles/scrollbars.css';
 
@@ -30,38 +31,26 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   };
   window.__BOARDLY_BUILD__ = buildInfo;
   document.documentElement.setAttribute('data-build-id', buildInfo.buildId);
-  if (buildInfo.buildTime) {
-    document.documentElement.setAttribute('data-build-time', buildInfo.buildTime);
-  }
+  if (buildInfo.buildTime) document.documentElement.setAttribute('data-build-time', buildInfo.buildTime);
 
-  // In production builds, compare running buildId against freshly deployed /version.json
   if (import.meta.env.PROD && buildInfo.buildId && buildInfo.buildId !== 'dev') {
     let lastVersionCheckMs = 0;
     const checkForNewerBuild = () => {
       const now = Date.now();
-      if (now - lastVersionCheckMs < 30_000) return;
-      lastVersionCheckMs = now;
-      fetch(`/version.json?t=${now}`, { cache: 'no-store', credentials: 'same-origin' })
+      if (Date.now() - lastVersionCheckMs < 30_000) return;
+      lastVersionCheckMs = Date.now();
+      fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store', credentials: 'same-origin' })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { buildId?: string } | null) => {
           if (data?.buildId && data.buildId !== buildInfo.buildId) {
-            console.warn(
-              `[Boardly] Newer build detected (running=${buildInfo.buildId}, deployed=${data.buildId}); reloading fresh bundle.`
-            );
+            console.warn(`[Boardly] Newer build detected (running=${buildInfo.buildId}, deployed=${data.buildId}); reloading fresh bundle.`);
             performCacheBustingReload(false);
           }
-        })
-        .catch(() => {
-          // Non-fatal: network offline or version manifest unavailable
-        });
+        }).catch(() => {});
     };
-    window.addEventListener('load', () => {
-      setTimeout(checkForNewerBuild, 2000);
-    });
+    window.addEventListener('load', () => setTimeout(checkForNewerBuild, 2000));
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        checkForNewerBuild();
-      }
+      if (document.visibilityState === 'visible') checkForNewerBuild();
     });
   }
 }
@@ -69,14 +58,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
   if (typeof document === 'undefined') return;
   const rootEl = document.getElementById('root');
-  if (!rootEl) return;
-  if (rootEl.children.length) return;
-
+  if (!rootEl || rootEl.children.length) return;
   const safeMsg = String(errorMessage || 'Unable to load the application bundle.')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   rootEl.innerHTML = `
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:var(--bg,#0a0a0c);color:var(--text,#f5f5f7);font-family:'Inter',system-ui,-apple-system,sans-serif;">
       <div style="width:100%;max-width:460px;padding:28px 24px;border-radius:24px;background:var(--surface,#121216);border:1px solid rgba(255,255,255,0.1);text-align:center;">
@@ -89,95 +73,60 @@ function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
           <a href="/" onclick="try{sessionStorage.removeItem('boardly_chunk_retry_reloaded');}catch(e){}" style="padding:10px 20px;border-radius:9999px;background:rgba(255,255,255,0.06);color:inherit;border:1px solid rgba(255,255,255,0.14);font-size:13px;font-weight:600;text-decoration:none;">Home</a>
         </div>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 if (typeof window !== 'undefined') {
-  // Handle Vite module preload errors (e.g. stale hashed chunk after deploy)
   window.addEventListener('vite:preloadError', (event) => {
     console.error('[Boardly] vite:preloadError:', event);
-    if (performCacheBustingReload(false)) {
-      event.preventDefault();
-    } else {
-      renderFatalFallbackIfRootUnmounted('A newer version of Boardly is available. Please reload.');
-    }
+    if (performCacheBustingReload(false)) event.preventDefault();
+    else renderFatalFallbackIfRootUnmounted('A newer version of Boardly is available. Please reload.');
   });
-
-  // Capture-phase stylesheet 404 detector (stale HTML referencing missing hashed /assets/*.css)
-  window.addEventListener(
-    'error',
-    (event) => {
-      const target = event.target as HTMLElement | null;
-      if (target && target.tagName === 'LINK') {
-        const linkEl = target as HTMLLinkElement;
-        if (linkEl.rel === 'stylesheet' && /\/assets\/.*\.css/i.test(linkEl.href || '')) {
-          console.error('[Boardly] Stylesheet failed to load, refreshing bundle:', linkEl.href);
-          performCacheBustingReload(false);
-          return;
-        }
+  window.addEventListener('error', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.tagName === 'LINK') {
+      const linkEl = target as HTMLLinkElement;
+      if (linkEl.rel === 'stylesheet' && /\/assets\/.*\.css/i.test(linkEl.href || '')) {
+        console.error('[Boardly] Stylesheet failed to load, refreshing bundle:', linkEl.href);
+        performCacheBustingReload(false); return;
       }
-      if (target && target.tagName === 'SCRIPT') {
-        const scriptEl = target as HTMLScriptElement;
-        if (/\/assets\/.*\.js/i.test(scriptEl.src || '')) {
-          console.error('[Boardly] Script chunk failed to load, refreshing bundle:', scriptEl.src);
-          performCacheBustingReload(false);
-          return;
-        }
+    }
+    if (target?.tagName === 'SCRIPT') {
+      const scriptEl = target as HTMLScriptElement;
+      if (/\/assets\/.*\.js/i.test(scriptEl.src || '')) {
+        console.error('[Boardly] Script chunk failed to load, refreshing bundle:', scriptEl.src);
+        performCacheBustingReload(false); return;
       }
-    },
-    true
-  );
-
-  // Verify primary stylesheet CSS custom property applied after load
+    }
+  }, true);
   window.addEventListener('load', () => {
     try {
-      const bgToken = window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-      if (!bgToken) {
+      if (!window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()) {
         console.error('[Boardly] Primary stylesheet token --bg missing after load; refreshing bundle.');
         performCacheBustingReload(false);
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
   });
-
-  // Global window.onerror & unhandledrejection protection
   window.addEventListener('error', (event) => {
     const err = event.error || event.message;
     console.error('[Boardly] Global error:', err);
-    if (isChunkLoadError(err)) {
-      if (performCacheBustingReload(false)) return;
-    }
-    renderFatalFallbackIfRootUnmounted(
-      event.error?.message || event.message || 'Unexpected runtime error'
-    );
+    if (isChunkLoadError(err) && performCacheBustingReload(false)) return;
+    renderFatalFallbackIfRootUnmounted(event.error?.message || event.message || 'Unexpected runtime error');
   });
-
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason;
     console.error('[Boardly] Unhandled promise rejection:', reason);
     if (isChunkLoadError(reason)) {
       event.preventDefault();
       if (performCacheBustingReload(false)) return;
-      renderFatalFallbackIfRootUnmounted(
-        reason?.message || String(reason || 'Failed to load page module')
-      );
+      renderFatalFallbackIfRootUnmounted(reason?.message || String(reason || 'Failed to load page module'));
     }
   });
 }
 
 const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60 * 5, // 5 minutes fresh
-      gcTime: 1000 * 60 * 30, // 30 minutes in memory
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
+  defaultOptions: { queries: { staleTime: 1000 * 60 * 5, gcTime: 1000 * 60 * 30, retry: 1, refetchOnWindowFocus: false } },
 });
-
 const rootElement = document.getElementById('root');
 if (rootElement) {
   try {
@@ -192,14 +141,9 @@ if (rootElement) {
         </DashboardErrorBoundary>
       </StrictMode>
     );
-    // Clear the chunk reload guard once the app has stayed alive for 10s
-    setTimeout(() => {
-      clearChunkReloadGuard();
-    }, 10000);
+    setTimeout(() => clearChunkReloadGuard(), 10000);
   } catch (err) {
     console.error('[Boardly] Root mount failure:', err);
-    renderFatalFallbackIfRootUnmounted(
-      err instanceof Error ? err.message : 'Application failed to mount'
-    );
+    renderFatalFallbackIfRootUnmounted(err instanceof Error ? err.message : 'Application failed to mount');
   }
 }
