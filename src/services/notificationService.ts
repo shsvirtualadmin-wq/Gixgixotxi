@@ -1177,110 +1177,10 @@ export async function notifyFollowersOfPost(params: {
   postDescription?: string;
   isAnonymous?: boolean;
 }): Promise<void> {
-  if (params.isAnonymous) {
-    return;
-  }
+  // The posts API creates notifications from the authenticated author and actual follow edges.
+  // Client mirrors used to allow forged notifications and duplicate fanout.
+  void params;
 
-  const {
-    followerUids,
-    authorId,
-    authorName,
-    authorAvatar = null,
-    authorFrame = null,
-    postId,
-    postSlug,
-    postTitle,
-    postType = 'notes',
-    postDescription = '',
-  } = params;
-
-  if (!authorId || !postId || !followerUids || followerUids.length === 0) return;
-
-  const uniqueFollowers = Array.from(
-    new Set(followerUids.map((u) => String(u || '').trim()).filter((u) => u && u !== authorId))
-  );
-  if (uniqueFollowers.length === 0) return;
-
-  const cleanAuthor = (authorName || 'Student').trim();
-  const cleanTitle = (postTitle || 'New post').trim();
-  const notifTitle = `${cleanAuthor} posted: ${cleanTitle}`;
-  const notifMessage = postDescription
-    ? postDescription.trim().slice(0, 140)
-    : `Published a new ${postType} in Commons.`;
-  const nowMs = Date.now();
-
-  // 1. Persist to D1 (/api/notifications)
-  try {
-    const headers = await getOptionalBearerHeader();
-    const payload = uniqueFollowers.map((followerUid) => ({
-      id: `post_${postId}_follower_${followerUid}`,
-      userId: followerUid,
-      type: 'following_post',
-      title: notifTitle,
-      message: notifMessage,
-      link: null,
-      read: false,
-      authorId,
-      authorName: cleanAuthor,
-      authorAvatar,
-      authorFrame,
-      postId,
-      postSlug: postSlug || null,
-      postType,
-      isAnonymous: false,
-      createdAtMs: nowMs,
-    }));
-    await fetch('/api/notifications', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...headers,
-      },
-      body: JSON.stringify({ notifications: payload }),
-    }).catch(() => {});
-  } catch {
-    // Ignore D1 mirror error
-  }
-
-  // 2. Persist to Firestore (`notifications` collection with deterministic doc ID so it never duplicates)
-  try {
-    const batch = writeBatch(db);
-    let count = 0;
-
-    for (const followerUid of uniqueFollowers) {
-      const deterministicId = `post_${postId}_follower_${followerUid}`;
-      const ref = doc(db, 'notifications', deterministicId);
-      batch.set(
-        ref,
-        {
-          userId: followerUid,
-          type: 'following_post',
-          title: notifTitle,
-          message: notifMessage,
-          link: null,
-          authorId,
-          actorId: authorId,
-          authorName: cleanAuthor,
-          authorAvatar: authorAvatar || null,
-          authorFrame: authorFrame || null,
-          postId,
-          postSlug: postSlug || null,
-          postType,
-          read: false,
-          createdAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-      count++;
-      if (count >= 400) break;
-    }
-
-    if (count > 0) {
-      await batch.commit();
-    }
-  } catch (err: unknown) {
-    console.warn('[notificationService] Firestore notifyFollowersOfPost notice:', err);
-  }
 }
 
 /**
@@ -1294,77 +1194,9 @@ export async function notifyUserOfNewFollower(params: {
   followerAvatar?: string | null;
   followerFrame?: string | null;
 }): Promise<void> {
-  const {
-    targetUserId,
-    followerId,
-    followerName,
-    followerAvatar = null,
-    followerFrame = null,
-  } = params;
-  if (!targetUserId || !followerId || targetUserId === followerId) return;
+  // The authenticated follow mutation writes the notification atomically in D1.
+  void params;
 
-  const cleanName = (followerName || 'A student').trim();
-  const deterministicId = `follow_${followerId}_${targetUserId}`;
-  const title = `${cleanName} started following you`;
-  const message = 'Tap to view their profile.';
-  const nowMs = Date.now();
-
-  try {
-    const headers = await getOptionalBearerHeader();
-    await fetch('/api/notifications', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...headers,
-      },
-      body: JSON.stringify({
-        notifications: [
-          {
-            id: deterministicId,
-            userId: targetUserId,
-            type: 'new_follower',
-            title,
-            message,
-            link: null,
-            read: false,
-            authorId: followerId,
-            followerId,
-            actorId: followerId,
-            authorName: cleanName,
-            authorAvatar: followerAvatar,
-            authorFrame: followerFrame,
-            createdAtMs: nowMs,
-          },
-        ],
-      }),
-    }).catch(() => {});
-  } catch {
-    // Ignore D1 mirror error
-  }
-
-  try {
-    await setDoc(
-      doc(db, 'notifications', deterministicId),
-      {
-        userId: targetUserId,
-        type: 'new_follower',
-        title,
-        message,
-        link: null,
-        authorId: followerId,
-        followerId,
-        actorId: followerId,
-        authorName: cleanName,
-        authorAvatar: followerAvatar || null,
-        authorFrame: followerFrame || null,
-        read: false,
-        createdAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-  } catch {
-    // Ignore Firestore write error
-  }
 }
 
 /**
@@ -1450,6 +1282,30 @@ async function fetchCurrentUserFollowingSet(userId: string): Promise<Set<string>
 /**
  * Synchronizes the single-source-of-truth notification store with D1 and Firestore.
  */
+async function fetchCompleteD1Inbox(userId: string, headers: Record<string,string>): Promise<any> {
+  const base = new URLSearchParams({userId,limit:'100'});
+  let cursor: {beforeAt:number;beforeId:string} | null = null;
+  let first:any = null;
+  const rows:any[] = [];
+  const seen = new Set<string>();
+  do {
+    const query = new URLSearchParams(base);
+    if (cursor) { query.set('beforeAt',String(cursor.beforeAt)); query.set('beforeId',cursor.beforeId); }
+    const response = await fetch('/api/notifications?' + query.toString(), {headers,cache:'no-store'});
+    if (!response.ok) return null;
+    const page = await response.json();
+    if (!first) first = page;
+    if (Array.isArray(page.notifications)) rows.push(...page.notifications);
+    cursor = page.nextCursor || null;
+    if (cursor) {
+      const key = cursor.beforeAt + ':' + cursor.beforeId;
+      if (seen.has(key)) return null;
+      seen.add(key);
+    }
+  } while (cursor);
+  return {...first,notifications:rows};
+}
+
 export async function syncUserNotificationsStore(userId: string): Promise<void> {
   const store = activeStore;
   if (!userId || store.userId !== userId) return;
@@ -1472,21 +1328,9 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
         store.followingLoaded = true;
       }
 
-      const followHint = store.followingLoaded
-        ? `&followingKnown=1&followingIds=${encodeURIComponent(Array.from(store.followingIds).join(','))}`
-        : '';
-
       const [d1Data, announcements, firestoreReadAnns, fsNotifSnap] =
         await Promise.all([
-          fetch(
-            `/api/notifications?userId=${encodeURIComponent(userId)}${followHint}`,
-            {
-              headers,
-              cache: 'no-store',
-            }
-          )
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null),
+          fetchCompleteD1Inbox(userId,headers).catch(() => null),
           fetchAnnouncements(50, userId),
           getDocs(query(collection(db, 'users', userId, 'readAnnouncements'), limit(100))).catch(() => null),
           // Only fetch one-time Firestore notifications if real-time listener is not already active
@@ -1496,6 +1340,7 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
                 query(
                   collection(db, 'notifications'),
                   where('userId', '==', userId),
+                  orderBy('createdAt', 'desc'),
                   limit(100)
                 )
               ).catch(() => null),
@@ -1702,6 +1547,7 @@ function attachUserRealtimeStore(userId: string): void {
     const qNotif = query(
       collection(db, 'notifications'),
       where('userId', '==', userId),
+      orderBy('createdAt', 'desc'),
       limit(100)
     );
     activeFirestoreUnsub = onSnapshot(

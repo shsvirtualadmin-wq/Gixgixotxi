@@ -385,11 +385,7 @@ export async function checkIsFollowing(
 
 export const isFollowing = checkIsFollowing;
 
-function isFirestoreNotFoundError(err: unknown): boolean {
-  const code = (err as { code?: string })?.code || '';
-  const msg = err instanceof Error ? err.message : String(err || '');
-  return code === 'not-found' || /no document to update/i.test(msg);
-}
+
 
 /**
  * Atomically sets the follow relationship (`nextFollowing = true | false`) in Firestore
@@ -432,7 +428,6 @@ async function performFollowStateChange(
   }
 
   const currentUserDoc = doc(db, 'users', currentUserId);
-  const targetUserDoc = doc(db, 'users', targetUserId);
   const currentPublicDoc = doc(db, 'publicProfiles', currentUserId);
   const targetPublicDoc = doc(db, 'publicProfiles', targetUserId);
 
@@ -442,7 +437,7 @@ async function performFollowStateChange(
   const pubFollowingRef = doc(db, 'publicProfiles', currentUserId, 'following', targetUserId);
   const pubFollowerRef = doc(db, 'publicProfiles', targetUserId, 'followers', currentUserId);
 
-  const executeAtomicTransaction = async (includeTargetUserDoc: boolean) =>
+  const executeAtomicTransaction = async () =>
     runTransaction(db, async (tx) => {
       // 1. All reads MUST happen before any writes inside a Firestore transaction.
       // Note: `users/{targetUserId}` is NOT read because Firestore rules restrict reading
@@ -548,15 +543,19 @@ async function performFollowStateChange(
         tx.delete(pubFollowerRef);
       }
 
+      const delta = nextFollowing ? 1 : -1;
+      const nextCount = (value: unknown) => Math.max(0, (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0) + delta);
       if (curUserSnap.exists()) {
         tx.update(currentUserDoc, {
-          followingCount: transition.nextActorFollowingCount,
+          followingCount: nextCount(curUserData?.followingCount),
+          lastFollowTargetUid: targetUserId,
           updatedAt: serverTimestamp(),
         });
       }
       if (curPubSnap.exists()) {
         tx.update(currentPublicDoc, {
-          followingCount: transition.nextActorFollowingCount,
+          followingCount: nextCount(curPubData?.followingCount),
+          lastFollowTargetUid: targetUserId,
           updatedAt: serverTimestamp(),
         });
       }
@@ -566,12 +565,8 @@ async function performFollowStateChange(
           updatedAt: serverTimestamp(),
         });
       }
-      if (includeTargetUserDoc) {
-        tx.update(targetUserDoc, {
-          followersCount: transition.nextTargetFollowersCount,
-          updatedAt: serverTimestamp(),
-        });
-      }
+      // Target's private profile is not client-writable; public counter and canonical edge
+      // are authoritative. Reads below refresh the displayed counts from the actual edges.
 
       return {
         changed: true,
@@ -584,18 +579,7 @@ async function performFollowStateChange(
       };
     });
 
-  let txResult;
-  try {
-    txResult = await executeAtomicTransaction(true);
-  } catch (err) {
-    // Only retry atomically without `users/{targetUserId}` if that doc genuinely does not exist
-    // (e.g., an orphan publicProfile). Never swallow permission-denied or fall back to non-atomic writes.
-    if (isFirestoreNotFoundError(err)) {
-      txResult = await executeAtomicTransaction(false);
-    } else {
-      throw err;
-    }
-  }
+  const txResult = await executeAtomicTransaction();
 
   // Re-read authoritative counts from the canonical `follows` sources so UI counts
   // immediately match the exact list length even if a pre-existing stored counter was drifted.

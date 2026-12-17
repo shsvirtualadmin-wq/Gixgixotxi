@@ -156,7 +156,6 @@ import {
 } from '@/constants/superAdmin';
 
 // ─── Constants ──────────────────────────────────────────────────────────────
-const REFERRAL_LS_KEY = 'boardly_ref_code';
 
 // ─── Timeout Helper (prevents hanging Firestore calls from freezing auth) ────
 function withTimeout<T>(
@@ -671,30 +670,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [isGuest, isSuperAdmin, isAdmin, isExaminer]
   );
 
-  // ── Create referral document after first signup ──────────────────────────
-  const createReferralDoc = useCallback(async (uid: string, email: string) => {
-    const refCode = localStorage.getItem(REFERRAL_LS_KEY);
-    if (!refCode) return;
-    try {
-      const refDocRef = doc(db, 'referrals', uid);
-      const existing = await getDoc(refDocRef);
-      if (existing.exists()) return;
-      await setDoc(refDocRef, {
-        referrerCode: refCode,
-        referredUserId: uid,
-        referredUid: uid,
-        referredEmail: email.toLowerCase(),
-        status: 'pending',
-        activated: false,
-        signedUpAt: serverTimestamp(),
-        emailVerified: false,
-        firstTestCompleted: false,
-      });
-    } catch (err) {
-      console.warn('[Boardly] Referral doc creation failed:', err);
-    }
-  }, []);
-
   // ── Single Source of Truth Role Evaluator (ID token custom claims + verified owner email) ──
   const evaluateVerifiedRoleState = useCallback(
     (
@@ -1178,7 +1153,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               updatedAt: serverTimestamp(),
             });
             loadedProfile = baseUserDoc;
-            createReferralDoc(firebaseUser.uid, firebaseUser.email ?? '').catch(() => {});
             processAmbassadorReferralOnSignup({
               newUid: firebaseUser.uid,
               newEmail: firebaseUser.email ?? '',
@@ -1331,7 +1305,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     inFlightLoadProfileRef.current = { uid: firebaseUser.uid, promise };
     return promise;
-  }, [createReferralDoc, bootstrapAndReadVerifiedClaims]);
+  }, [ bootstrapAndReadVerifiedClaims]);
 
   // ── Request 6-digit OTP code from Worker (`/api/auth/send-code`) ─────────
   const requestOtpCodeForUser = useCallback(
@@ -3535,9 +3509,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         forceResend: false,
       });
 
-      createReferralDoc(newUser.uid, cleanEmail).catch(() => {});
+      void processAmbassadorReferralOnSignup({newUid:newUser.uid,newEmail:cleanEmail,newName:resolvedName,newShortId:deriveFallbackShortId(newUser.uid)}).catch(()=>{});
     },
-    [checkUsernameAvailability, createReferralDoc, requestOtpCodeForUser]
+    [checkUsernameAvailability,  requestOtpCodeForUser]
   );
 
   // ── Pure popup-only Google sign-in (no redirects, no device branching) ───

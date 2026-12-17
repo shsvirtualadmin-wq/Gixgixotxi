@@ -49,6 +49,8 @@ export interface AmbassadorCustomTest {
   statusMode?: GrandLineStatusMode;
   reason?: string | null;
   forceCloseAttemptsAt?: number | null;
+  attemptStartedAt?: number | null;
+  attemptDeadlineAt?: number | null;
   effectiveStatus?: GrandLineEffectiveStatus;
   createdAt: any;
   updatedAt?: any;
@@ -211,6 +213,8 @@ function normalizeTestRow(raw: any): AmbassadorCustomTest {
     normalized.effectiveStatus = raw.effectiveStatus;
   }
 
+  normalized.attemptStartedAt = normalizeOptionalTimestampMs(raw.attemptStartedAt);
+  normalized.attemptDeadlineAt = normalizeOptionalTimestampMs(raw.attemptDeadlineAt);
   return normalized;
 }
 

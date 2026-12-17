@@ -90,7 +90,7 @@ export async function onRequest(context: {
     const host = urlObj.hostname.toLowerCase();
     const isLocalDevHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 
-    const count = Math.min(Math.max(Number(body.count) || 5, 1), 20);
+    const count = Math.min(Math.max(Math.floor(Number(body.count) || 5), 1), 20);
     const subject = String(body.subject || 'All').trim();
     const chapter = String(body.chapter || '').trim();
     const university = String(body.university || '').trim();
@@ -215,8 +215,8 @@ export async function onRequest(context: {
         if (rows.length > 0) {
           const letterMap: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
           const d1Questions: BalancedSeedQuestion[] = rows.map((r: Record<string, unknown>) => {
-            const ansLetter = String(r.correct_answer || 'A').toUpperCase();
-            const correctIdx = letterMap[ansLetter] ?? 0;
+            const ansLetter = String(r.correct_answer || '').toUpperCase();
+            const correctIdx = letterMap[ansLetter];
             const qText = String(r.question || '');
             const expText = String(r.explanation || '');
             const diffRaw = String(r.difficulty || 'medium').toLowerCase();
@@ -243,7 +243,7 @@ export async function onRequest(context: {
               explanation: expText,
             };
           });
-          pool = [...d1Questions, ...pool];
+          pool = [...d1Questions.filter(q=>Number.isInteger(q.correct)), ...pool];
         }
       } catch (dbErr: unknown) {
         if (!isLocalDevHost) {
@@ -271,7 +271,8 @@ export async function onRequest(context: {
       ) {
         if (q.subject && !q.subject.toLowerCase().includes(subjectLower)) return false;
       }
-      if (chapter && chapter !== 'All') {
+      if (universityLower && !['all','any'].includes(universityLower) && isLocalDevHost && String(q.university||'').trim().toLowerCase() !== universityLower) return false;
+      if (chapter && !['all','all topics','any'].includes(chapterLower)) {
         const cLower = chapter.toLowerCase();
         const qChapter = (q.chapter || '').toLowerCase();
         const qTopic = (q.topic || '').toLowerCase();
@@ -280,25 +281,17 @@ export async function onRequest(context: {
       return true;
     });
 
-    if (candidates.length < count && subject && subject !== 'All' && subject !== 'General') {
-      const subjectPool = pool.filter((q) => {
-        if (excludeIds.has(q.id)) return false;
-        return q.subject && q.subject.toLowerCase().includes(subject.toLowerCase());
-      });
-      candidates = [...candidates, ...subjectPool];
-    }
-
-    if (candidates.length < count) {
-      const generalPool = pool.filter((q) => !excludeIds.has(q.id));
-      candidates = [...candidates, ...generalPool];
-    }
-
+    // Never broaden a requested university/topic to the general pool.
+    // Return an explicit availability error instead of silently shortening an exam.
     const uniqueMap = new Map<string, BalancedSeedQuestion>();
     for (const c of candidates) {
       if (!uniqueMap.has(c.id)) uniqueMap.set(c.id, c);
     }
     const uniqueList = Array.from(uniqueMap.values());
-    const shuffled = uniqueList.sort(() => 0.5 - Math.random());
+    if (uniqueList.length < count) return new Response(JSON.stringify({success:false,code:'INSUFFICIENT_QUESTIONS',error:'Not enough questions in the selected bank.',available:uniqueList.length}),{status:409,headers:{...CORS_HEADERS,'Content-Type':'application/json'}});
+    // Fisher-Yates instead of a biased random comparator.
+    const shuffled = [...uniqueList];
+    for(let i=shuffled.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]; }
     const selectedRaw = shuffled.slice(0, count);
 
     const selected = selectedRaw.map((q) => ({
@@ -335,3 +328,4 @@ export async function onRequest(context: {
     });
   }
 }
+

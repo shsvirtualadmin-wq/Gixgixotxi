@@ -5,6 +5,7 @@
 
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
+import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable } from './arenaSession.js';
 
 const PUBLIC_PREVIEW = true;
 const GOOGLE_JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -1613,6 +1614,7 @@ export default {
         const isInfoOnly = method === 'GET' && url.searchParams.get('view') === 'info';
         const user = await authenticateRequest(request, env, !isInfoOnly);
 
+        await ensureCaptainScheduleColumns(db);
         const testRow = await db
           .prepare(
             `SELECT id, title, description, subject, question_count AS questionCount,
@@ -1620,6 +1622,8 @@ export default {
                     captain_uid AS captainUid, captain_name AS captainName,
                     crew_id AS crewId, crew_name AS crewName,
                     attempts_count AS attemptsCount, avg_score AS avgScore,
+                    start_at AS startAt, end_at AS endAt, status_mode AS statusMode,
+                    results_finalised AS resultsFinalised, force_close_attempts_at AS forceCloseAttemptsAt,
                     created_at AS createdAt, updated_at AS updatedAt
              FROM captain_tests WHERE id = ?1`
           )
@@ -1637,16 +1641,25 @@ export default {
             return errorResponse(request, env, 'This test is private.', 'FORBIDDEN', 403);
           }
 
+          const now = Date.now();
+          const effectiveStatus = arenaStatus(testRow, now);
+          if (effectiveStatus === 'draft' && !isOwnerOrAdmin) return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
           if (isInfoOnly) {
             return jsonResponse(request, env, {
               test: {
                 ...testRow,
-                questions: [],
+                effectiveStatus, questions: [],
               },
+              serverTimeMs: now,
             });
           }
 
           const includeAnswers = isOwnerOrAdmin && url.searchParams.get('includeAnswers') === '1';
+
+          if (!includeAnswers && effectiveStatus !== 'live') {
+            return jsonResponse(request, env, { error: 'This test is not currently live.', code: 'TEST_NOT_LIVE',
+              effectiveStatus, startAt: testRow.startAt, endAt: testRow.endAt, serverTimeMs: now }, 403);
+          }
 
           // Enforce ONE verified attempt per drill (test_id + user_uid) when student opens/starts test
           if (!includeAnswers && user) {
@@ -1695,6 +1708,15 @@ export default {
             .bind(testId)
             .all();
 
+          let session = null;
+          if (!includeAnswers) {
+            if (!(qRows || []).length) return errorResponse(request, env, 'This test has no questions.', 'EMPTY_TEST', 400);
+            session = await arenaStart(db, testRow, user.uid, Date.now());
+            if (!session) throw new Error('Arena session not saved');
+            if (Date.now() > Number(session.deadlineAt) + 10000) return jsonResponse(request, env, {
+              error: 'Your attempt has expired.', code:'ATTEMPT_EXPIRED', serverTimeMs:Date.now()
+            }, 403);
+          }
           const questions = (qRows || []).map((q) => {
             let options = [];
             try {
@@ -1720,8 +1742,9 @@ export default {
           return jsonResponse(request, env, {
             test: {
               ...testRow,
-              questions,
+              questions, effectiveStatus, attemptStartedAt: session?.startedAt ?? null, attemptDeadlineAt: session?.deadlineAt ?? null,
             },
+            serverTimeMs: Date.now(),
           });
         }
 
@@ -1810,7 +1833,11 @@ export default {
           if (!isOwnerOrAdmin) {
             return errorResponse(request, env, 'Only the test owner or an admin can delete this test.', 'FORBIDDEN', 403);
           }
-          await db.prepare('DELETE FROM captain_tests WHERE id = ?1').bind(testId).run();
+          await ensureArenaSessionTable(db);
+          await db.batch([
+            db.prepare('DELETE FROM arena_attempt_sessions WHERE test_id = ?1').bind(testId),
+            db.prepare('DELETE FROM captain_tests WHERE id = ?1').bind(testId)
+          ]);
           return jsonResponse(request, env, { ok: true, id: testId });
         }
       }
@@ -1971,9 +1998,13 @@ export default {
 
         inFlightAttemptLocks.add(lockKey);
         try {
+          await ensureCaptainScheduleColumns(db);
           const testRow = await db
             .prepare(
-              `SELECT id, title, subject, captain_uid, captain_name, visibility, status
+              `SELECT id, title, subject, captain_uid, captain_name, visibility, status,
+                      duration_minutes AS durationMinutes, start_at AS startAt, end_at AS endAt,
+                      status_mode AS statusMode, results_finalised AS resultsFinalised,
+                      force_close_attempts_at AS forceCloseAttemptsAt
                FROM captain_tests WHERE id = ?1`
             )
             .bind(testId)
@@ -1983,6 +2014,7 @@ export default {
             return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
           }
 
+          if (testRow.visibility === 'private') return errorResponse(request, env, 'This test is private.', 'FORBIDDEN', 403);
           const existingAttempt = await db
             .prepare(
               `SELECT id, test_id AS testId, test_title AS testTitle, subject,
@@ -2018,6 +2050,9 @@ export default {
             );
           }
 
+          const session = await arenaGetSession(db, testId, user.uid);
+          const timing = arenaSubmission(testRow, session, Date.now());
+          if (!timing.ok) return errorResponse(request, env, 'This attempt is not open for submission.', timing.code, 403);
           const { results: qRows } = await db
             .prepare(
               `SELECT id, position, question_text, options_json, correct_index, explanation
@@ -2033,7 +2068,7 @@ export default {
 
           const body = await request.json();
           const rawAnswers = body.answers || {};
-          const timeTakenSeconds = Math.max(0, Math.min(86400, Number(body.timeTakenSeconds) || 0));
+          const timeTakenSeconds = timing.timeTakenSeconds;
           const userName = resolveStudentAttemptName(
             body.userName ?? body.studentName,
             user.tokenName,
@@ -2235,6 +2270,7 @@ export default {
           return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
         }
 
+        if (testRow.visibility === 'private' && (!user || (testRow.captain_uid !== user.uid && !user.isAdminOrAbove))) return errorResponse(request, env, 'This test is private.', 'FORBIDDEN', 403);
         if (mode === 'results' && testRow.captain_uid !== user.uid && !user.isAdminOrAbove) {
           return errorResponse(request, env, 'Only the test captain or an admin can view full test results.', 'FORBIDDEN', 403);
         }

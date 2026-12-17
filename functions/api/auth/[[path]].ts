@@ -26,6 +26,7 @@ import {
   DEFAULT_SUPERADMIN_EMAILS,
   DEFAULT_SUPERADMIN_UIDS,
   FirestoreRestAdapter,
+  SERVER_TIMESTAMP_SENTINEL,
   INACTIVE_GUEST_TTL_MS,
   authenticateD1GuestSession,
   computeGuestTokenSha256Hex,
@@ -3297,6 +3298,51 @@ export async function handleAuthApiRequest(
     );
   }
 
+  // Server-confirmed referral attribution. Referral activation and rewards are admin-only.
+  if (subPath === 'referral-attribution' && request.method === 'POST') {
+    const authHeader = request.headers.get('Authorization');
+    const projectId = env?.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
+    const token = await (opts.tokenVerifierOverride || ((hdr) => verifyFirebaseIdToken(hdr,projectId)))(authHeader).catch(()=>null);
+    if (!token?.uid) return jsonResponse({ok:false,error:'Authentication required.'},401);
+    const input = await request.json().catch(()=>({})) as Record<string,unknown>;
+    const code = String(input.code || '').trim();
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(code)) return jsonResponse({ok:false,error:'Invalid referral code.'},400);
+    const sa = parseServiceAccountFromEnv(env);
+    if (!sa) return jsonResponse({ok:false,error:'Referral storage unavailable.'},503);
+    try {
+      const store = new FirestoreRestAdapter(sa,resolveTargetFirestoreProjectId(projectId),resolveTargetFirestoreDatabaseId(env?.FIREBASE_DATABASE_ID || DEFAULT_FIRESTORE_DATABASE_ID));
+      const matches = new Map<string,Record<string,any>>();
+      for(const field of ['shortId','crewReferralCode']) {
+        for(const candidate of await store.queryByField('users',field,'EQUAL',code,2)) matches.set(candidate.documentId,candidate);
+      }
+      if (code.length>10) {
+        const candidate=await store.getDoc('users/'+code);
+        if(candidate) matches.set(code,candidate);
+      }
+      const eligible=[...matches].filter(([uid,profile])=>uid!==token.uid && ['captain','nakama_captain','ambassador','crew'].includes(String(profile.role||'').toLowerCase()));
+      if(eligible.length!==1) return jsonResponse({ok:false,error:'Referral code was not found or is ambiguous.'},400);
+      const [referrerUid,referrer]=eligible[0];
+      const result=await store.runTransaction(async tx=>{
+        const path='referrals/'+token.uid;
+        const old=await tx.getDoc(path);
+        if(old && (old.status!=='pending' || old.referrerUid || String(old.referrerCode||'')!==code)) return 'existing';
+        const student=await tx.getDoc('users/'+token.uid);
+        if(!student) return 'missing';
+        tx.setDoc(path,{referrerCode:code,referrerUid,referrerShortId:referrer.shortId||referrerUid.slice(0,5),
+          referredUserId:token.uid,referredUid:token.uid,referredName:String(student.displayName||student.name||'Student'),
+          referredShortId:String(student.shortId||''),track:String(student.targetUniversity||'General Entrance'),
+          status:'pending',activated:false,bonusAwarded:false,signedUpAt:old?.signedUpAt||SERVER_TIMESTAMP_SENTINEL,
+          emailVerified:false,firstTestCompleted:false},true);
+        return 'saved';
+      });
+      if(result==='missing') return jsonResponse({ok:false,error:'Student profile not ready.'},409);
+      return jsonResponse({ok:true,status:'pending'});
+    } catch (error) {
+      console.warn('[Referral attribution] unavailable',error instanceof Error?error.message:'unknown');
+      return jsonResponse({ok:false,error:'Referral attribution unavailable. Please retry.'},503);
+    }
+  }
+
   // ─── G. POST /api/auth/username-register (Reserve/Update Username for Registered User) ───
   if (subPath === 'username-register' && request.method === 'POST') {
     let body: { uid?: string; username?: string; email?: string; accountType?: string } = {};
@@ -3317,12 +3363,16 @@ export async function handleAuthApiRequest(
         ? await verifyFn(authHeaderCheck).catch(() => null)
         : null;
 
-    const targetUid = String(verifiedToken?.uid || body.uid || '').trim();
+    if (!verifiedToken?.uid) {
+      return jsonResponse({ ok: false, error: 'Authentication required.', code: 'UNAUTHENTICATED' }, 401);
+    }
+    if ((body.uid && body.uid !== verifiedToken.uid) || body.accountType === 'guest') {
+      return jsonResponse({ ok: false, error: 'Invalid account identity.', code: 'FORBIDDEN' }, 403);
+    }
+    const targetUid = verifiedToken.uid;
     const rawUsername = String(body.username || '').trim();
-    const resolvedEmail = String(verifiedToken?.email || body.email || '')
-      .trim()
-      .toLowerCase();
-    const accountType = body.accountType === 'guest' ? 'guest' : 'registered';
+    const resolvedEmail = String(verifiedToken.email || '').trim().toLowerCase();
+    const accountType = 'registered';
 
     if (!targetUid || !rawUsername) {
       return jsonResponse(
@@ -3332,12 +3382,11 @@ export async function handleAuthApiRequest(
     }
 
     // If this is a registered user with 2FA enabled, block username changes when 2FA session is unverified
-    if (accountType === 'registered' && verifiedToken) {
+    if (verifiedToken) {
       const twoFaRow = await db
         .prepare('SELECT totp_enabled, email_2fa_enabled FROM user_2fa WHERE user_id = ?1 LIMIT 1')
         .bind(verifiedToken.uid)
-        .first<{ totp_enabled: number; email_2fa_enabled: number }>()
-        .catch(() => null);
+        .first<{ totp_enabled: number; email_2fa_enabled: number }>();
       const has2fa = Boolean(
         twoFaRow && (Number(twoFaRow.totp_enabled) === 1 || Number(twoFaRow.email_2fa_enabled) === 1)
       );
@@ -3407,91 +3456,29 @@ export async function handleAuthApiRequest(
 
     try {
       if (prevRow && prevRow.username_lower === availability.normalized) {
-        await db
-          .prepare(
-            'UPDATE user_usernames SET uid = ?1, account_type = ?2, email = ?3, updated_at = ?4 WHERE username_lower = ?5'
-          )
-          .bind(targetUid, accountType, emailToStore, nowMs, availability.normalized)
-          .run();
+        const updated = await db.prepare(
+          'UPDATE user_usernames SET username_display = ?1, email = ?2, updated_at = ?3 WHERE username_lower = ?4 AND uid = ?5'
+        ).bind(availability.clean, emailToStore, nowMs, availability.normalized, targetUid).run();
+        if (updated.success === false) throw new Error('Username update failed');
       } else {
-        if (prevRow && prevRow.username_lower && prevRow.username_lower !== availability.normalized) {
-          // Record old username in 14-day hold history so /u/:oldUsername redirects to the user's current profile
-          try {
-            await db
-              .prepare(
-                `INSERT OR REPLACE INTO username_history (username_lower, username_display, uid, changed_at, expires_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)`
-              )
-              .bind(
-                prevRow.username_lower,
-                prevRow.username_display || prevRow.username_lower,
-                targetUid,
-                nowMs,
-                nowMs + holdDurationMs
-              )
-              .run();
-          } catch {
-            // Non-fatal
-          }
-          // Delete old username row for this uid before inserting new primary key
-          await db
-            .prepare('DELETE FROM user_usernames WHERE username_lower = ?1 AND uid = ?2')
-            .bind(prevRow.username_lower, targetUid)
-            .run();
+        const statements = [];
+        if (prevRow?.username_lower) {
+          statements.push(db.prepare(
+            'INSERT OR REPLACE INTO username_history (username_lower, username_display, uid, changed_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)'
+          ).bind(prevRow.username_lower, prevRow.username_display || prevRow.username_lower, targetUid, nowMs, nowMs + holdDurationMs));
+          statements.push(db.prepare('DELETE FROM user_usernames WHERE username_lower = ?1 AND uid = ?2')
+            .bind(prevRow.username_lower, targetUid));
         }
-
-        // If the user is reclaiming their own held username, remove it from username_history
-        try {
-          await db
-            .prepare('DELETE FROM username_history WHERE username_lower = ?1')
-            .bind(availability.normalized)
-            .run();
-        } catch {
-          // Non-fatal
-        }
-
-        await db
-          .prepare(
-            `INSERT OR REPLACE INTO user_usernames (username_lower, username_display, uid, account_type, email, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
-          )
-          .bind(
-            availability.normalized,
-            availability.clean,
-            targetUid,
-            accountType,
-            emailToStore,
-            nowMs,
-            nowMs
-          )
-          .run();
-
-        // Preserve live profile fields if the user already had them on their previous username row
-        if (prevRow && (prevRow.display_name || prevRow.avatar || prevRow.frame || prevRow.role)) {
-          try {
-            await db
-              .prepare(
-                `UPDATE user_usernames
-                 SET display_name = ?1, avatar = ?2, frame = ?3, role = ?4, custom_role = ?5, bio = ?6, status = ?7, accent = ?8, updated_at = ?9
-                 WHERE uid = ?10`
-              )
-              .bind(
-                prevRow.display_name || '',
-                prevRow.avatar || '',
-                prevRow.frame ?? null,
-                prevRow.role || 'student',
-                prevRow.custom_role ?? null,
-                prevRow.bio || '',
-                prevRow.status || '',
-                prevRow.accent || '',
-                nowMs,
-                targetUid
-              )
-              .run();
-          } catch {
-            // Non-fatal
-          }
-        }
+        statements.push(db.prepare('DELETE FROM username_history WHERE username_lower = ?1 AND uid = ?2')
+          .bind(availability.normalized, targetUid));
+        statements.push(db.prepare(
+          `INSERT INTO user_usernames (username_lower, username_display, uid, account_type, email, created_at, updated_at, display_name, avatar, frame, role, custom_role, bio, status, accent)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`
+        ).bind(availability.normalized, availability.clean, targetUid, accountType, emailToStore, nowMs, nowMs,
+          prevRow?.display_name || '', prevRow?.avatar || '', prevRow?.frame ?? null, prevRow?.role || 'student',
+          prevRow?.custom_role ?? null, prevRow?.bio || '', prevRow?.status || '', prevRow?.accent || ''));
+        const results = await db.batch(statements);
+        if (results.some((result) => result.success === false)) throw new Error('Username reservation failed');
       }
     } catch (err: any) {
       const msg = String(err?.message || '');
@@ -3521,24 +3508,13 @@ export async function handleAuthApiRequest(
             DEFAULT_FIRESTORE_DATABASE_ID
         );
         const store = new FirestoreRestAdapter(sa, fsProjectId, fsDbId);
-        await Promise.all([
-          store.setDoc(
-            `users/${targetUid}`,
-            {
-              username: availability.clean,
-              usernameLower: availability.normalized,
-            },
-            true
-          ),
-          store.setDoc(
-            `publicProfiles/${targetUid}`,
-            {
-              username: availability.clean,
-              usernameLower: availability.normalized,
-            },
-            true
-          ),
-        ]);
+        // Do not create incomplete profile documents during signup.
+        const paths = [`users/${targetUid}`, `publicProfiles/${targetUid}`];
+        await Promise.all(paths.map(async (path) => {
+          if (await store.getDoc(path)) {
+            await store.setDoc(path, { username: availability.clean, usernameLower: availability.normalized }, true);
+          }
+        }));
       }
     } catch {
       // Non-fatal
@@ -4553,22 +4529,9 @@ export async function handleAuthApiRequest(
 
   // ─── G2. POST /api/auth/username-release (Rollback Username Reservation on Failed Signup) ───
   if (subPath === 'username-release' && request.method === 'POST') {
-    let body: { uid?: string; username?: string } = {};
-    try {
-      body = (await request.json()) as typeof body;
-    } catch {
-      return jsonResponse({ ok: false, error: 'Invalid JSON.', code: 'INVALID_JSON' }, 400);
-    }
-    const targetUid = String(body.uid || '').trim();
-    if (!targetUid) {
-      return jsonResponse({ ok: false, error: 'Missing uid.', code: 'MISSING_FIELDS' }, 400);
-    }
-    await db
-      .prepare('DELETE FROM user_usernames WHERE uid = ?1')
-      .bind(targetUid)
-      .run()
-      .catch(() => {});
-    return jsonResponse({ ok: true, released: true });
+    // The old rollback endpoint had no ownership or signup-state proof.
+    // Current signup reserves atomically and never needs this public deletion operation.
+    return jsonResponse({ ok: false, error: 'Username release is no longer available.', code: 'GONE' }, 410);
   }
 
   // ─── G3. POST /api/auth/login-username (Server-Side Username -> Email Resolution & Password Verification) ───

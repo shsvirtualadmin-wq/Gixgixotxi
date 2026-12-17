@@ -38,12 +38,20 @@ service firebase.storage {
         );
     }
 
+    function isoExpiryIsFuture(val) {
+      // Existing billing code writes UTC ISO timestamps; compare their real instant.
+      return val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$') &&
+        timestamp.date(int(val[0:4]), int(val[5:7]), int(val[8:10])) +
+        duration.value(int(val[11:13]) * 3600000 + int(val[14:16]) * 60000 +
+          int(val[17:19]) * 1000 + (val.size() == 24 ? int(val[20:23]) : 0), 'ms') > request.time;
+    }
+
     function isUnexpiredOrNull(val) {
       return val == null ||
         (val is timestamp && val > request.time) ||
         (val is int && val > request.time.toMillis()) ||
         (val is float && val > request.time.toMillis()) ||
-        (val is string && val.size() > 0);
+        (val is string && isoExpiryIsFuture(val));
     }
 
     // Only active Pro, Plus, or Max members (or Admins) may upload custom avatars and banners
@@ -55,7 +63,9 @@ service firebase.storage {
             firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planTier', 'free') == 'max' ||
             firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('isMax', false) == true
           ) &&
-          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('maxUntil', null))
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('maxUntil', null)) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planExpiresAt', null)) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('premiumExpiresAt', null))
         ) ||
         (
           (
@@ -63,7 +73,9 @@ service firebase.storage {
             firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planTier', 'free') == 'plus' ||
             firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('isPlus', false) == true
           ) &&
-          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('plusUntil', null))
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('plusUntil', null)) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planExpiresAt', null)) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('premiumExpiresAt', null))
         ) ||
         (
           (
@@ -123,3 +135,4 @@ service firebase.storage {
     }
   }
 }
+
