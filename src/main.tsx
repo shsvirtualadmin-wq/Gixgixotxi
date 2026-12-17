@@ -18,6 +18,7 @@ import './styles/motion.css';
 import './styles/boardly-motion-v2.css';
 import './styles/mobileScroll.css';
 import './styles/scrollbars.css';
+import './styles/bodi.css';
 
 // Initialize Smooth Mode and Boardly UI Mode synchronously before first render
 applySmoothModeToDocument(getSmoothMode());

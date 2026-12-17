@@ -1,14 +1,14 @@
 /* Boardly inbox: calm surfaces, clear unread cues, and one compact mobile column. */
 .ntf-root.bd-inbox {
-  --inbox-ink: #211f24;
-  --inbox-muted: #625c69;
-  --inbox-canvas: #f7f6f4;
-  --inbox-panel: #fff;
-  --inbox-subtle: #f3f0f4;
-  --inbox-border: #e5dfe8;
-  --inbox-accent: #be182c;
-  --inbox-tint: #fff0f2;
-  --inbox-focus: #b52241;
+  --inbox-ink: var(--text-primary);
+  --inbox-muted: var(--text-muted);
+  --inbox-canvas: var(--bg);
+  --inbox-panel: var(--surface);
+  --inbox-subtle: var(--surface-muted);
+  --inbox-border: var(--border);
+  --inbox-accent: var(--accent-text);
+  --inbox-tint: var(--accent-soft);
+  --inbox-focus: var(--accent);
   --inbox-shadow: 0 10px 26px #3022390b;
   background: var(--inbox-canvas);
   color: var(--inbox-ink);
@@ -19,15 +19,15 @@
 :root[data-theme='dark'] .ntf-root.bd-inbox,
 :root.dark .ntf-root.bd-inbox {
   color-scheme: dark;
-  --inbox-ink: #f8f4f9;
-  --inbox-muted: #c2b6c3;
-  --inbox-canvas: #111014;
-  --inbox-panel: #1c1920;
-  --inbox-subtle: #27232d;
-  --inbox-border: #37303f;
-  --inbox-accent: #ff9ba9;
-  --inbox-tint: #321e29;
-  --inbox-focus: #ff9dac;
+  --inbox-ink: var(--text-primary);
+  --inbox-muted: var(--text-muted);
+  --inbox-canvas: var(--bg);
+  --inbox-panel: var(--surface);
+  --inbox-subtle: var(--surface-muted);
+  --inbox-border: var(--border);
+  --inbox-accent: var(--accent-text);
+  --inbox-tint: var(--accent-soft);
+  --inbox-focus: var(--accent);
   --inbox-shadow: 0 10px 26px #0003;
 }
 

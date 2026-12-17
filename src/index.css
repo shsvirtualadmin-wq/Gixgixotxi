@@ -122,11 +122,11 @@
   --boardly-top-strip-h: 0px;
 
   /* LIGHT THEME (Canonical WCAG AA >= 4.5:1 Tokens) */
-  --bg: #f5f6f8;
+  --bg: #F8F9FD;
   --background: var(--bg);
   --surface: #ffffff;
-  --surface-raised: #f0f2f6;
-  --surface-muted: #eceff4;
+  --surface-raised: #F4F2FF;
+  --surface-muted: #F0ECFF;
   --surface-2: #e5e8f0;
 
   --glass-bg: rgba(255, 255, 255, 0.94);
@@ -152,21 +152,21 @@
   --divider: rgba(17, 19, 24, 0.10);
   --track-bg: rgba(17, 19, 24, 0.12);
 
-  --text: #111318;
-  --text-primary: #111318;
-  --text-secondary: #2b2f3a;
-  --text-muted: #4b505d;
+  --text: #19182B;
+  --text-primary: #19182B;
+  --text-secondary: #39374F;
+  --text-muted: #65637B;
   --text-on-accent: #ffffff;
   --accent-contrast: #ffffff;
-  --step-number-color: #111318;
+  --step-number-color: #19182B;
   --step-number-active-color: #6C4DFF;
 
   --accent: #6C4DFF;
-  --accent-text: #5032C9;
+  --accent-text: #4931C9;
   --accent-red: #6C4DFF;
   --accent-red-soft: rgba(108, 77, 255, 0.10);
   --accent-red-border: rgba(108, 77, 255, 0.36);
-  --accent-hover: #5032C9;
+  --accent-hover: #4931C9;
   --accent-soft: rgba(108, 77, 255, 0.10);
   --accent-gold: #d97706;
   --accent-gold-text: #92400e;
@@ -181,12 +181,12 @@
   --glow-gold: rgba(245, 158, 11, 0.06);
 
   --input-bg: #ffffff;
-  --input-text: #111318;
+  --input-text: #19182B;
   --input-border: rgba(17, 19, 24, 0.18);
   --placeholder: #5a606e;
 
   --tag-bg: #eef0f4;
-  --tag-text: #2b2f3a;
+  --tag-text: #39374F;
 
   --tag-success-bg: #ecfdf5;
   --tag-success-text: #047857;
@@ -267,9 +267,10 @@
   --space-96: 96px;
 
   /* Fonts & Segmented Tab Contrast Tokens */
-  --font-dot: 'Doto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-heading: 'Space Grotesk', 'Space Grotesk Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-body: 'Space Grotesk', 'Space Grotesk Fallback', 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-dot: var(--font-stats);
+  --font-heading: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', 'Inter Fallback', system-ui, sans-serif;
+  --font-stats: 'Manrope', 'Inter', system-ui, sans-serif;
   --font-mono: 'Space Mono', 'Space Mono Fallback', 'JetBrains Mono', monospace;
   --tab-inactive-text: #111111;
 
@@ -281,15 +282,15 @@
   --nav-glass-bg: rgba(255,255,255,0.38);
   --nav-glass-border: rgba(255,255,255,0.65);
   --nav-glass-shadow: 0 8px 32px rgba(0,0,0,0.12);
-  --nav-icon-inactive: #4b505d;
+  --nav-icon-inactive: #65637B;
   --nav-icon-active: #6C4DFF;
   --bubble-bg: rgba(108, 77, 255, 0.14);
   --bubble-rim: rgba(255, 255, 255, 0.85);
-  --menu-bg: #f5f6f8;
+  --menu-bg: #F8F9FD;
   --menu-card: #ffffff;
   --menu-divider: rgba(17, 19, 24, 0.10);
-  --menu-text: #111318;
-  --menu-subtext: #4b505d;
+  --menu-text: #19182B;
+  --menu-subtext: #65637B;
 
   /* Theme-aware derived tokens for Nav & Menu */
   --nav-top-highlight: linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0) 48%);
@@ -356,11 +357,11 @@
 /* ===== DARK THEME OVERRIDES (Canonical WCAG AA >= 4.5:1 Tokens) ===== */
 .dark,
 [data-theme="dark"] {
-  --bg: #09090d;
+  --bg: #100D21;
   --background: var(--bg);
-  --surface: #13131a;
-  --surface-raised: #1c1c26;
-  --surface-muted: #1c1c26;
+  --surface: #1B1731;
+  --surface-raised: #272141;
+  --surface-muted: #272141;
   --surface-2: #242432;
 
   --glass-bg: linear-gradient(160deg, rgba(28, 28, 38, 0.92), rgba(19, 19, 26, 0.94));
@@ -400,7 +401,7 @@
   --accent-red: #6C4DFF;
   --accent-red-soft: rgba(108, 77, 255, 0.18);
   --accent-red-border: rgba(187, 174, 255, 0.42);
-  --accent-hover: #5032C9;
+  --accent-hover: #4931C9;
   --accent-soft: rgba(108, 77, 255, 0.18);
   --accent-gold: #f59e0b;
   --accent-gold-text: #fcd34d;
@@ -557,11 +558,11 @@
 /* ===== EXPLICIT LIGHT THEME ===== */
 .light,
 [data-theme="light"] {
-  --bg: #f5f6f8;
+  --bg: #F8F9FD;
   --background: var(--bg);
   --surface: #ffffff;
-  --surface-raised: #f0f2f6;
-  --surface-muted: #eceff4;
+  --surface-raised: #F4F2FF;
+  --surface-muted: #F0ECFF;
   --surface-2: #e5e8f0;
 
   --glass-bg: rgba(255, 255, 255, 0.94);
@@ -587,21 +588,21 @@
   --divider: rgba(17, 19, 24, 0.10);
   --track-bg: rgba(17, 19, 24, 0.12);
 
-  --text: #111318;
-  --text-primary: #111318;
-  --text-secondary: #2b2f3a;
-  --text-muted: #4b505d;
+  --text: #19182B;
+  --text-primary: #19182B;
+  --text-secondary: #39374F;
+  --text-muted: #65637B;
   --text-on-accent: #ffffff;
   --accent-contrast: #ffffff;
-  --step-number-color: #111318;
+  --step-number-color: #19182B;
   --step-number-active-color: #6C4DFF;
 
   --accent: #6C4DFF;
-  --accent-text: #5032C9;
+  --accent-text: #4931C9;
   --accent-red: #6C4DFF;
   --accent-red-soft: rgba(108, 77, 255, 0.10);
   --accent-red-border: rgba(108, 77, 255, 0.36);
-  --accent-hover: #5032C9;
+  --accent-hover: #4931C9;
   --accent-soft: rgba(108, 77, 255, 0.10);
   --accent-gold: #d97706;
   --accent-gold-text: #92400e;
@@ -616,12 +617,12 @@
   --glow-gold: rgba(245, 158, 11, 0.06);
 
   --input-bg: #ffffff;
-  --input-text: #111318;
+  --input-text: #19182B;
   --input-border: rgba(17, 19, 24, 0.18);
   --placeholder: #5a606e;
 
   --tag-bg: #eef0f4;
-  --tag-text: #2b2f3a;
+  --tag-text: #39374F;
 
   --tag-success-bg: #ecfdf5;
   --tag-success-text: #047857;
@@ -683,15 +684,15 @@
   --nav-glass-bg: rgba(255, 255, 255, 0.72);
   --nav-glass-border: rgba(17, 19, 24, 0.12);
   --nav-glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.10);
-  --nav-icon-inactive: #4b505d;
+  --nav-icon-inactive: #65637B;
   --nav-icon-active: #6C4DFF;
   --bubble-bg: rgba(108, 77, 255, 0.14);
   --bubble-rim: rgba(255, 255, 255, 0.85);
-  --menu-bg: #f5f6f8;
+  --menu-bg: #F8F9FD;
   --menu-card: #ffffff;
   --menu-divider: rgba(17, 19, 24, 0.10);
-  --menu-text: #111318;
-  --menu-subtext: #4b505d;
+  --menu-text: #19182B;
+  --menu-subtext: #65637B;
 
   --nav-top-highlight: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 48%);
   --bubble-inner-shadow: inset 0 -4px 10px rgba(108, 77, 255, 0.14);
@@ -699,7 +700,7 @@
   --menu-row-pressed: rgba(17, 19, 24, 0.05);
   --menu-icon-bg: rgba(17, 19, 24, 0.05);
   --uni-logo-box-bg: #f8fafc;
-  --uni-logo-box-text: #111318;
+  --uni-logo-box-text: #19182B;
   --uni-logo-box-border: rgba(108, 77, 255, 0.32);
   --uni-logo-box-shadow: 0 2px 8px rgba(108, 77, 255, 0.14);
 
@@ -2828,8 +2829,8 @@ html[data-tab-hidden="true"] *::after {
   .bg-\[\#6C4DFF\] :is(.text-white, [class*="text-white/"]),
   .bg-\[\#E11D2A\],
   .bg-\[\#E11D2A\] :is(.text-white, [class*="text-white/"]),
-  .bg-\[\#5032C9\],
-  .bg-\[\#5032C9\],
+  .bg-\[\#4931C9\],
+  .bg-\[\#4931C9\],
   .bg-\[\#DC2626\],
   .bg-red-600,
   .bg-red-500,
@@ -7805,7 +7806,7 @@ body.modal-open .sdn-dock {
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  background: linear-gradient(160deg, #ff5a4f, var(--nav-active-bg, #6C4DFF) 55%, #a80e15);
+  background: linear-gradient(160deg, #947BFF, var(--nav-active-bg, #6C4DFF) 55%, #4931C9);
   translate: var(--x, 0px) 0;
   scale: var(--gs, 1);
   transition:
@@ -8981,7 +8982,7 @@ button.rs-day-cell:active {
   background-image: none !important;
   color: var(--cum-text) !important;
   -webkit-text-fill-color: var(--cum-text);
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-backdrop-filter: blur(24px) saturate(1.5) !important;
   backdrop-filter: blur(24px) saturate(1.5) !important;
   border: none !important;
@@ -9018,7 +9019,7 @@ button.rs-day-cell:active {
 }
 
 .cum-desc {
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
   font-weight: 400;
   line-height: 1.48;
@@ -9029,7 +9030,7 @@ button.rs-day-cell:active {
 
 .cum-label {
   display: block;
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -9051,7 +9052,7 @@ button.rs-day-cell:active {
   left: 16px;
   top: 50%;
   transform: translateY(-50%);
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
   font-weight: 700;
   color: var(--cum-muted) !important;
@@ -9072,7 +9073,7 @@ button.rs-day-cell:active {
   color: var(--cum-text) !important;
   -webkit-text-fill-color: var(--cum-text) !important;
   caret-color: var(--cum-red) !important;
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
   font-size: 16px !important;
   font-weight: 700 !important;
   line-height: 1.25 !important;
@@ -9132,7 +9133,7 @@ button.rs-day-cell:active {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
@@ -9164,7 +9165,7 @@ button.rs-day-cell:active {
 }
 
 .cum-rules-title {
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 12px;
   font-weight: 700;
   color: var(--cum-text) !important;
@@ -9172,7 +9173,7 @@ button.rs-day-cell:active {
 }
 
 .cum-rules-text {
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 12px;
   font-weight: 400;
   line-height: 1.45;
@@ -9205,7 +9206,7 @@ button.rs-day-cell:active {
   background: var(--cum-btn-fill) !important;
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
   font-weight: 700;
   border: none !important;
@@ -9239,7 +9240,7 @@ button.rs-day-cell:active {
   background: transparent !important;
   color: var(--cum-muted) !important;
   -webkit-text-fill-color: var(--cum-muted) !important;
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -9793,7 +9794,7 @@ body.light,
   overflow: hidden;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  font-family: "Space Grotesk", sans-serif;
+  font-family: 'Inter', sans-serif;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -9807,7 +9808,7 @@ body.light,
 }
 
 .pb-badge--font-space {
-  font-family: "Space Grotesk", sans-serif;
+  font-family: 'Inter', sans-serif;
   font-weight: 800;
   letter-spacing: 0.1em;
 }
@@ -12574,7 +12575,7 @@ input[type="search"]:active,
   --fl-ln: #e1e1dd;
   --fl-rd: #6C4DFF;
   --fl-dot: #d6d6d0;
-  font-family: "Space Grotesk", var(--font-body, system-ui), sans-serif;
+  font-family: 'Inter', var(--font-body, system-ui), sans-serif;
   color: var(--fl-ink);
 }
 
@@ -12718,7 +12719,7 @@ input[type="search"]:active,
   margin: 0 !important;
   width: 100% !important;
   min-width: 0 !important;
-  font-family: "Space Grotesk", var(--font-body, system-ui), sans-serif;
+  font-family: 'Inter', var(--font-body, system-ui), sans-serif;
   font-size: 15px !important;
   line-height: 1.4;
   color: var(--fl-ink) !important;
@@ -15490,7 +15491,7 @@ html.smooth-mode .bfx-layer,
   --cm-ac: var(--cm-red);
   --cm-as: color-mix(in srgb, var(--cm-ac) 14%, transparent);
   color: var(--cm-ink);
-  font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.4;
   -webkit-tap-highlight-color: transparent;
@@ -18547,7 +18548,7 @@ html.smooth-mode .bfx-layer,
   --msg-cf: "Space Grotesk", system-ui, -apple-system, sans-serif;
   --msg-ac: #6C4DFF;
   color: var(--msg-ink);
-  font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.4;
   -webkit-tap-highlight-color: transparent;
@@ -19801,7 +19802,7 @@ html.smooth-mode .bfx-layer,
 }
 
 .msg-mact .tx {
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: 'Inter', system-ui, sans-serif;
   font-size: 12.5px;
   font-weight: 600;
   padding: 0 10px;
@@ -21737,7 +21738,7 @@ html.smooth-mode .bfx-layer,
   --crw-kt: #ffffff;
   box-sizing: border-box;
   color: var(--crw-ink);
-  font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.4;
 }
@@ -22164,7 +22165,7 @@ html.smooth-mode .bfx-layer,
 }
 
 .crw-big b.z {
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: 'Inter', system-ui, sans-serif;
   font-weight: 700;
   letter-spacing: 0;
   font-size: 68px;
@@ -23222,16 +23223,16 @@ html.smooth-mode .bfx-layer,
    ============================================================================ */
 
 .db-root {
-  --db-bg: #f2f2f0;
-  --db-card: #ffffff;
-  --db-ink: #111111;
+  --db-bg: var(--bg);
+  --db-card: var(--surface);
+  --db-ink: var(--text-primary);
   --db-mut: var(--text-muted);
-  --db-line: #e1e1dd;
-  --db-in: #f2f2f0;
-  --db-dot: #d6d6d0;
-  --db-red: #6C4DFF;
-  --db-amb: #e6a800;
-  --db-ok: #16a34a;
+  --db-line: var(--border);
+  --db-in: var(--surface-muted);
+  --db-dot: var(--border);
+  --db-red: var(--accent);
+  --db-amb: #FFB800;
+  --db-ok: var(--success);
   --db-k: #111111;
   --db-kt: #ffffff;
   --db-sh:
@@ -23263,13 +23264,13 @@ html.smooth-mode .bfx-layer,
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .db-root {
-    --db-bg: #0d0d0d;
-    --db-card: #1a1a19;
-    --db-ink: #f2f2f0;
+    --db-bg: var(--bg);
+    --db-card: var(--surface);
+    --db-ink: var(--text-primary);
     --db-mut: var(--text-muted);
-    --db-line: #2d2d2b;
-    --db-in: #262625;
-    --db-dot: #232322;
+    --db-line: var(--border);
+    --db-in: var(--surface-muted);
+    --db-dot: var(--border);
     --db-k: #f2f2f0;
     --db-kt: #111111;
     --db-sh:
@@ -23282,13 +23283,13 @@ html.smooth-mode .bfx-layer,
 
 :root[data-theme='dark'] .db-root,
 .dark .db-root {
-  --db-bg: #0d0d0d;
-  --db-card: #1a1a19;
-  --db-ink: #f2f2f0;
+  --db-bg: var(--bg);
+  --db-card: var(--surface);
+  --db-ink: var(--text-primary);
   --db-mut: var(--text-muted);
-  --db-line: #2d2d2b;
-  --db-in: #262625;
-  --db-dot: #232322;
+  --db-line: var(--border);
+  --db-in: var(--surface-muted);
+  --db-dot: var(--border);
   --db-k: #f2f2f0;
   --db-kt: #111111;
   --db-sh:
@@ -23318,7 +23319,7 @@ html.smooth-mode .bfx-layer,
 }
 
 .db-d {
-  font-family: 'Doto', 'Courier New', monospace;
+  font-family: var(--font-stats);
   font-weight: 900;
 }
 
@@ -23452,7 +23453,7 @@ html.smooth-mode .bfx-layer,
     radial-gradient(color-mix(in srgb, var(--db-kt) 24%, transparent) 1px, transparent 1.3px) 0 0 / 5px 5px,
     var(--db-k);
   color: var(--db-kt);
-  font-family: 'Doto', 'Courier New', monospace;
+  font-family: var(--font-stats);
   font-weight: 900;
   font-size: 14px;
   line-height: 1;
@@ -24333,7 +24334,7 @@ html.smooth-mode .bfx-layer,
     radial-gradient(color-mix(in srgb, var(--bpb-kt) 24%, transparent) 1px, transparent 1.3px) 0 0 / 5px 5px,
     var(--bpb-k);
   color: var(--bpb-kt);
-  font-family: 'Doto', 'Courier New', monospace;
+  font-family: var(--font-stats);
   font-weight: 900;
   font-size: 14px;
   line-height: 1;
@@ -24383,14 +24384,14 @@ html.smooth-mode .bfx-layer,
 
 /* Shared Sticky AppHeader */
 .bah-bar {
-  --bah-bg: #f2f2f0;
-  --bah-card: #ffffff;
-  --bah-ink: #111111;
+  --bah-bg: var(--bg);
+  --bah-card: var(--surface);
+  --bah-ink: var(--text-primary);
   --bah-k: #111111;
   --bah-kt: #ffffff;
-  --bah-line: #e1e1dd;
-  --bah-dot: #d6d6d0;
-  --bah-red: #6C4DFF;
+  --bah-line: var(--border);
+  --bah-dot: var(--border);
+  --bah-red: var(--accent);
   --bah-sh:
     0 1px 0 rgba(255, 255, 255, 0.9) inset,
     0 2px 4px rgba(0, 0, 0, 0.05),
@@ -24404,19 +24405,19 @@ html.smooth-mode .bfx-layer,
   background: radial-gradient(var(--bah-dot) 1.2px, transparent 1.4px) 0 0 / 16px 16px var(--bah-bg);
   color: var(--bah-ink);
   padding-top: env(safe-area-inset-top, 0px);
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .bah-bar {
-    --bah-bg: #0d0d0d;
-    --bah-card: #1a1a19;
-    --bah-ink: #f2f2f0;
+    --bah-bg: var(--bg);
+    --bah-card: var(--surface);
+    --bah-ink: var(--text-primary);
     --bah-k: #f2f2f0;
     --bah-kt: #111111;
-    --bah-line: #2d2d2b;
-    --bah-dot: #232322;
+    --bah-line: var(--border);
+    --bah-dot: var(--border);
     --bah-sh:
       0 1px 0 rgba(255, 255, 255, 0.08) inset,
       0 2px 4px rgba(0, 0, 0, 0.5),
@@ -24427,13 +24428,13 @@ html.smooth-mode .bfx-layer,
 
 :root[data-theme='dark'] .bah-bar,
 .dark .bah-bar {
-  --bah-bg: #0d0d0d;
-  --bah-card: #1a1a19;
-  --bah-ink: #f2f2f0;
+  --bah-bg: var(--bg);
+  --bah-card: var(--surface);
+  --bah-ink: var(--text-primary);
   --bah-k: #f2f2f0;
   --bah-kt: #111111;
-  --bah-line: #2d2d2b;
-  --bah-dot: #232322;
+  --bah-line: var(--border);
+  --bah-dot: var(--border);
   --bah-sh:
     0 1px 0 rgba(255, 255, 255, 0.08) inset,
     0 2px 4px rgba(0, 0, 0, 0.5),
@@ -24692,7 +24693,7 @@ html.smooth-mode .bfx-layer,
 }
 
 .ntf-d {
-  font-family: 'Doto', 'Courier New', monospace;
+  font-family: var(--font-stats);
   font-weight: 900;
 }
 
@@ -25358,7 +25359,7 @@ html.smooth-mode .bfx-layer,
   justify-content: center;
   gap: 4px;
   cursor: pointer;
-  font-family: "Space Grotesk", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-family: 'Inter', "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 
 .msg-picker-seg button[aria-selected="true"] {
@@ -26916,7 +26917,7 @@ html.smooth-mode .bfx-layer,
   }
 
   .bdr-metric-val {
-    font-family: 'Doto', 'Courier New', monospace;
+    font-family: var(--font-stats);
     font-size: 32px;
     font-weight: 900;
     line-height: 1;
