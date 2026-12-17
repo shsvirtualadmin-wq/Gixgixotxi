@@ -7,10 +7,12 @@ import {
 } from './firestoreRestAdmin';
 import { requireSuperAdmin } from './adminRoleGate';
 import { verifySessionStrict } from './adminSessionStrict';
+import { hasProductEmailOwnership } from './productEmailOwnership';
+import { normalizeValidEmail } from '../../src/lib/emailRecipientResolver';
 import { sendVerifiedProductEmail, type ProductEmailEnv } from './verifiedProductEmail';
 import { getPlanDisplayName, getSubscriptionPlan, parsePlanExpiryMs, type PlanTier } from '../../src/lib/planTier';
 
-type Env = RewardsEnv & ProductEmailEnv & { OWNER_EMAIL?: string };
+type Env = RewardsEnv & ProductEmailEnv & { OWNER_EMAIL?: string; EMAIL_VERIFICATION_SECRET?: string; INTERNAL_EMAIL_SECRET?: string };
 type Cycle = 'monthly' | 'annual' | 'custom';
 type Grant = { plan: PlanTier; expiresAtMs: number | null; billingCycle: Cycle | null; expectedPlan: PlanTier; requestId: string };
 type StoredGrant = Omit<Grant, 'expectedPlan' | 'requestId'> & { previousPlan: PlanTier; changed: boolean; emailQueued?: boolean };
@@ -176,30 +178,40 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
     }
 
     let email: 'queued' | 'failed' | 'skipped' = saved.emailQueued ? 'queued' : 'skipped';
+    let emailReason = saved.emailQueued ? undefined : 'unchanged_plan';
     if (!saved.emailQueued && saved.changed) {
       try {
         const target = await (deps.resolveAccount ? deps.resolveAccount(uid) :
           lookupFirebaseAuthAccountViaIdentityToolkit({ sa:account!, uid }));
-        if (!target.ok) email = 'failed';
-        else if (target.user?.uid === uid && target.user.emailVerified && !target.user.disabled) {
-          const title = getPlanDisplayName(saved.plan).replace(/^Boardly\s+/i, '');
+        if (!target.ok) { email = 'failed'; emailReason = 'account_lookup_failed'; }
+        else if (!target.user || target.user.uid !== uid) emailReason = 'account_not_found';
+        else if (target.user.disabled) emailReason = 'account_disabled';
+        else if (!normalizeValidEmail(target.user.email)) emailReason = 'invalid_email';
+        else if (!target.user.emailVerified && !(await hasProductEmailOwnership(env, uid, target.user.email))) {
+          emailReason = 'email_unverified';
+        } else {
+          const title = getPlanDisplayName(saved.plan).replace(/^Boardly\\s+/i, '');
           const until = saved.expiresAtMs === null ? null : new Intl.DateTimeFormat('en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Karachi' })
             .format(saved.expiresAtMs);
           email = await (deps.notify || sendVerifiedProductEmail)(env,{
             to: target.user.email,
             subject: `Your Boardly ${title} access is active`,
             text: saved.plan === 'free'
-              ? 'Your Boardly account has moved to Free. You can still practice with Free features.\n\nOpen Boardly: https://boardly.cfd/dashboard'
-              : `Boardly granted your account ${title} access until ${until} PKT. No payment was taken.\n\nOpen Boardly: https://boardly.cfd/dashboard`,
+              ? 'Your Boardly account has moved to Free. You can still practice with Free features.\\n\\nOpen Boardly: https://boardly.cfd/dashboard'
+              : `Boardly granted your account ${title} access until ${until} PKT. No payment was taken.\\n\\nOpen Boardly: https://boardly.cfd/dashboard`,
             key: `admin-plan-${grant.requestId}`,
           });
+          emailReason = email === 'queued' ? undefined : email === 'failed' ? 'delivery_failed' : 'invalid_email';
           if (email === 'queued') {
             await store.setDoc(`adminPlanGrantEvents/${grant.requestId}`, { emailQueued: true }, true).catch(() => {});
           }
         }
-      } catch { email = 'failed'; }
+      } catch { email = 'failed'; emailReason = 'notification_check_failed'; }
+      if (email !== 'queued') {
+        await store.setDoc(`adminPlanGrantEvents/${grant.requestId}`, { emailStatus: email, emailReason }, true).catch(() => {});
+      }
     }
-    return result({ ok:true, user:{uid, plan:saved.plan, planExpiresAtMs:saved.expiresAtMs, billingCycle:saved.billingCycle}, email });
+    return result({ ok:true, user:{uid, plan:saved.plan, planExpiresAtMs:saved.expiresAtMs, billingCycle:saved.billingCycle}, email, ...(emailReason ? {emailReason} : {}) });
   } catch (error) {
     if (error instanceof GrantError) return denied(error.status,error.message);
     return denied(503,'Could not verify and save the student’s plan.');
