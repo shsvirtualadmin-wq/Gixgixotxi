@@ -47,7 +47,7 @@ function Warmup() {
           <button type="button" key={option} disabled={chosen !== undefined}
             onClick={() => setAnswers([...answers, i])}
             className={'rounded-xl border px-4 py-3 text-left motion-safe:transition-colors ' +
-              (chosen === undefined ? 'border-[var(--border)] hover:border-red-500' :
+              (chosen === undefined ? 'border-[var(--border)] hover:border-accent' :
                 i === q.answer ? 'border-emerald-500 bg-emerald-500/10' : i === chosen ? 'border-red-500 bg-red-500/10' : 'border-[var(--border)]')}>
             {String.fromCharCode(65 + i)}. {option}
           </button>
@@ -98,7 +98,7 @@ export const HeroSection = React.memo(function HeroSection() {
       <div
         className="absolute inset-0 -z-10 pointer-events-none opacity-[0.12]"
         style={{
-          background: 'radial-gradient(circle at 50% 35%, #d7141f 0%, transparent 65%)',
+          background: 'radial-gradient(circle at 50% 35%, #6C4DFF 0%, transparent 65%)',
         }}
         aria-hidden="true"
       />
@@ -120,9 +120,9 @@ export const HeroSection = React.memo(function HeroSection() {
 
             {/* H1 Heading in Doto Font: prominent, large, well-proportioned line spacing */}
             <h1
-              className="font-dot font-extrabold tracking-tight text-[var(--text)] mb-4 max-w-[620px]"
+              className="font-heading font-extrabold tracking-tight text-[var(--text)] mb-4 max-w-[620px]"
               style={{
-                fontFamily: 'var(--font-dot)',
+                fontFamily: 'var(--font-heading)',
                 letterSpacing: '0.01em',
                 fontWeight: 800,
                 lineHeight: 1.16,
@@ -163,7 +163,7 @@ export const HeroSection = React.memo(function HeroSection() {
 
             <nav aria-label="Practice by exam" className="mt-5 flex flex-wrap justify-center lg:justify-start gap-2">
               {['MDCAT','NUST NET','FAST','UET ECAT'].map((name,i) => (
-                <Link key={name} className="rounded-full border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:border-red-500" to={'/mcqs/' + ['mdcat','nust','fast','ecat'][i]}>{name}</Link>
+                <Link key={name} className="rounded-full border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:border-accent" to={'/mcqs/' + ['mdcat','nust','fast','ecat'][i]}>{name}</Link>
               ))}
             </nav>
             {/* Direct public resource links (reachable in 1 click on mobile & desktop) */}
