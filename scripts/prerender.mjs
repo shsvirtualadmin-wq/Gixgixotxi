@@ -365,18 +365,26 @@ function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
         .join(' / ')}</nav>`
     : '';
 
-  return `<div class="boardly-prerender-shell" style="max-width:960px;margin:0 auto;padding:24px 16px 48px;line-height:1.65;">
-  <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:16px;margin-bottom:24px;border-bottom:1px solid rgba(128,128,128,0.2);">
-    <a href="/" style="font-weight:800;font-size:20px;color:inherit;text-decoration:none;">Boardly</a>
-    <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:14px;font-size:14px;">
-      <a href="/guides" style="color:inherit;">Guides</a>
-      <a href="/mcqs" style="color:inherit;">Subject MCQs</a>
-      <a href="/material" style="color:inherit;">Study Material</a>
-      <a href="/commons" style="color:inherit;">Commons</a>
-      <a href="/formulas" style="color:inherit;">Formula Vault</a>
-      <a href="/grand-line" style="color:inherit;">Boardly Arena</a>
-      <a href="/features" style="color:inherit;">Features</a>
-      <a href="/pricing" style="color:inherit;">Pricing</a>
+  return `<style>
+    .boardly-prerender-header{display:flex;flex-direction:column;gap:14px;padding:18px 0 16px;margin-bottom:24px;border-bottom:1px solid rgba(128,128,128,.2)}
+    .boardly-prerender-brand{font-weight:800;font-size:22px;line-height:1.2;color:inherit;text-decoration:none}
+    .boardly-prerender-nav{display:flex;align-items:center;gap:9px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 0 6px}
+    .boardly-prerender-nav::-webkit-scrollbar{display:none}
+    .boardly-prerender-nav a{flex:0 0 auto;display:inline-flex;align-items:center;min-height:36px;padding:0 13px;border:1px solid rgba(128,128,128,.22);border-radius:999px;color:inherit;text-decoration:none;font-size:13px;font-weight:600;background:rgba(128,128,128,.07)}
+    @media(min-width:900px){.boardly-prerender-header{flex-direction:row;align-items:center;justify-content:space-between;gap:20px}.boardly-prerender-nav{justify-content:flex-end;flex-wrap:wrap;overflow:visible}.boardly-prerender-nav a{min-height:34px}}
+  </style>
+  <div class="boardly-prerender-shell" style="max-width:960px;margin:0 auto;padding:24px 16px 48px;line-height:1.65;">
+  <header class="boardly-prerender-header">
+    <a href="/" class="boardly-prerender-brand">Boardly</a>
+    <nav aria-label="Primary navigation" class="boardly-prerender-nav">
+      <a href="/guides">Guides</a>
+      <a href="/mcqs">Subject MCQs</a>
+      <a href="/material">Study Material</a>
+      <a href="/commons">Commons</a>
+      <a href="/formulas">Formula Vault</a>
+      <a href="/grand-line">Boardly Arena</a>
+      <a href="/features">Features</a>
+      <a href="/pricing">Pricing</a>
     </nav>
   </header>
   <main>
