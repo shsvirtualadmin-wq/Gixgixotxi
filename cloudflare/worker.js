@@ -1656,9 +1656,15 @@ export default {
 
           const includeAnswers = isOwnerOrAdmin && url.searchParams.get('includeAnswers') === '1';
 
+          let existingSession = null;
           if (!includeAnswers && effectiveStatus !== 'live') {
-            return jsonResponse(request, env, { error: 'This test is not currently live.', code: 'TEST_NOT_LIVE',
-              effectiveStatus, startAt: testRow.startAt, endAt: testRow.endAt, serverTimeMs: now }, 403);
+            if (user && effectiveStatus === 'ended') {
+              existingSession = await arenaGetSession(db, testId, user.uid);
+            }
+            if (!existingSession || effectiveStatus === 'draft' || effectiveStatus === 'scheduled') {
+              return jsonResponse(request, env, { error: 'This test is not currently live.', code: 'TEST_NOT_LIVE',
+                effectiveStatus, startAt: testRow.startAt, endAt: testRow.endAt, serverTimeMs: now }, 403);
+            }
           }
 
           // Enforce ONE verified attempt per drill (test_id + user_uid) when student opens/starts test
@@ -1711,7 +1717,7 @@ export default {
           let session = null;
           if (!includeAnswers) {
             if (!(qRows || []).length) return errorResponse(request, env, 'This test has no questions.', 'EMPTY_TEST', 400);
-            session = await arenaStart(db, testRow, user.uid, Date.now());
+            session = existingSession || await arenaStart(db, testRow, user.uid, Date.now());
             if (!session) throw new Error('Arena session not saved');
             // Keep the attempt readable after its deadline so the client can finalize
             // already-recorded answers after a dropped unload/network submission.
