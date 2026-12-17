@@ -1176,7 +1176,9 @@ export function OverviewPage() {
         </div>
 
         {/* 4. Greeting */}
-        <h1 className="db-h1">
+        <div className="bodi-greeting">
+          <img src="/bodi-192.png" width={56} height={56} alt="" />
+          <h1 className="db-h1">
           {greetingHeading ?? (
             <>
               <span
@@ -1193,7 +1195,8 @@ export function OverviewPage() {
               Ready to practice today?
             </>
           )}
-        </h1>
+          </h1>
+        </div>
 
         <DashboardCoPilot
           weakChapters={visibleWeakChapters}
