@@ -198,7 +198,7 @@ test('Role groups, options, status options, and pkig database seed match require
   );
   assert.deepEqual(
     ROLE_GROUPS[4].options.map((o) => o.label),
-    ['Captain', 'Admin', 'Superadmin']
+    ['Boardly Examiner', 'Admin', 'Superadmin']
   );
   assert.deepEqual(
     PROFILE_STATUS_OPTIONS.map((s) => s.value),
@@ -228,7 +228,7 @@ test('Test 1: Superadmin sees all 3 Staff roles, can pick Admin, save, and reloa
   assert.ok(staffGroup, 'Superadmin must see Staff group');
   assert.deepEqual(
     staffGroup.options.map((o) => o.label),
-    ['Captain', 'Admin', 'Superadmin']
+    ['Boardly Examiner', 'Admin', 'Superadmin']
   );
 
   const { db, tokenVerifierOverride } = await createSeededDbAndTokens();
@@ -356,7 +356,7 @@ test('Test 3: Admin can set Captain and Admin (self & others), but NOT Superadmi
   assert.ok(staffGroup);
   assert.deepEqual(
     staffGroup.options.map((o) => o.label),
-    ['Captain', 'Admin']
+    ['Boardly Examiner', 'Admin']
   );
 
   const { db, pkigUid, tokenVerifierOverride } = await createSeededDbAndTokens();
@@ -514,7 +514,7 @@ test('Test 4: Editing only bio/status/name keeps existing staff role intact (Sup
   assert.ok(capStaff);
   assert.deepEqual(
     capStaff.options.map((o) => o.label),
-    ['Captain']
+    ['Boardly Examiner']
   );
 
   const capKeepRes = await onRequest({
@@ -615,7 +615,7 @@ test('Test 5: Teacher and aspirant roles save and display with canonical role ta
   // Verify canonical staff & student tag display names
   assert.equal(resolveRoleBadgeDisplay({ role: 'superadmin' }).label, 'Super Admin');
   assert.equal(resolveRoleBadgeDisplay({ role: 'admin' }).label, 'Admin');
-  assert.equal(resolveRoleBadgeDisplay({ role: 'captain' }).label, 'Captain');
+  assert.equal(resolveRoleBadgeDisplay({ role: 'captain' }).label, 'Examiner');
   assert.equal(resolveRoleBadgeDisplay({ role: 'teacher' }).label, 'Teacher');
   assert.equal(resolveRoleBadgeDisplay({ role: 'student' }).label, 'Student');
 });
@@ -741,6 +741,7 @@ test('Edit profile validation: display name (2-40), username (3-20, unique, rese
   assert.equal(
     evaluateRoleChangePermission({
       callerStaffRank: 'none',
+      isSelf: true,
       targetExistingRole: 'student',
       requestedRole: 'admin',
     }).allowed,

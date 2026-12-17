@@ -101,6 +101,7 @@ export const DefaultBannerSurface: React.FC<{
         {[0,1,2,3,4].map(i=><span key={i} className="absolute rounded-full border border-white/20"
           style={{width:'78%',aspectRatio:'1',right:(-30+i*6)+'%',top:(-115+i*13)+'%'}} />)}
       </div>
+      <img alt="" aria-hidden="true" src="/bodi-proud.webp" className="absolute end-[7%] top-[6%] h-[87%] w-auto object-contain -rotate-6" />
       {children}
     </div>
   );

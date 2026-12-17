@@ -49,6 +49,8 @@ async function ensureTestJwksSetup() {
       });
     }
     if (urlStr.includes('firestore.googleapis.com')) {
+      // The six-post fixture exceeds the daily Free quota. Keep the real quota checks.
+      if (urlStr.includes('/documents/users/uid_amina_test_')) return Response.json({fields:{plan:{stringValue:'max'},isMax:{booleanValue:true},planExpiresAt:{timestampValue:new Date(Date.now()+86400000).toISOString()}}});
       return new Response(JSON.stringify({}), { status: 404 });
     }
     return originalFetch!(input, init);
@@ -94,7 +96,7 @@ async function callPostsApi(
   if (options.body) {
     headers['Content-Type'] = 'application/json';
   }
-  const req = new Request(`https://boardly.cfd${urlPath}`, {
+  const req = new Request(`http://localhost${urlPath}`, {
     method: options.method || 'GET',
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
@@ -170,8 +172,12 @@ describe('BUG 1 — Remove extra red borders/outlines on search bars and inputs'
     const searchPage = readSrc('src/pages/SearchPage.tsx');
     assert.doesNotMatch(searchPage, /focus-within:border-\[#D71921\]|focus-within:ring-\[#D71921\]/);
 
-    const storePage = readSrc('src/pages/store/StorePage.tsx');
-    assert.doesNotMatch(storePage, /focus:border-\[#E11D2A\]/);
+    // Cover store controls wherever they are mounted, including Koban components.
+    for (const dir of ['src/pages','src/components/koban']) {
+      for (const file of fs.readdirSync(dir,{recursive:true})) {
+        if (typeof file === 'string' && file.endsWith('.tsx')) assert.doesNotMatch(readSrc(path.join(dir,file)), /focus:border-\[#E11D2A\]/, file);
+      }
+    }
 
     const adminUsers = readSrc('src/pages/admin/AdminUsersPage.tsx');
     assert.doesNotMatch(adminUsers, /focus-within:border-\[#D71921\]/);
@@ -183,6 +189,16 @@ describe('BUG 1 — Remove extra red borders/outlines on search bars and inputs'
 });
 
 describe('BUG 2 — Profile posts list and count match Commons', () => {
+  it('rejects production requests when the D1 binding is missing', async () => {
+    const response = await postsApiOnRequest({
+      request: new Request('https://boardly.cfd/api/posts'),
+      env: {},
+      waitUntil: () => {},
+    } as any);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json() as {code:string}).code, 'D1_BINDING_MISSING');
+  });
+
   const aminaUid = `uid_amina_test_${Date.now()}`;
   const adminUid = `uid_admin_test_${Date.now()}`;
   const otherUid = `uid_zain_test_${Date.now()}`;
@@ -434,7 +450,7 @@ describe('BUG 2 — Profile posts list and count match Commons', () => {
     );
     assert.match(
       profilePostsSrc,
-      /totalPostsCount\.toLocaleString\(\)/,
+      /formatNumber\(totalPostsCount\)/,
       'Posts count badge must be computed from actual fetched posts'
     );
     assert.match(

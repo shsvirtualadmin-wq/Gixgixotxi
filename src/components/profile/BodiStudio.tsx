@@ -137,7 +137,7 @@ export function BodiStudio({
     }
   }
   return (
-    <details className="bp-studio">
+    <details open className="bp-studio">
       <summary className="cursor-pointer font-bold">Customize Bodi</summary>
       <canvas
         ref={banner}
