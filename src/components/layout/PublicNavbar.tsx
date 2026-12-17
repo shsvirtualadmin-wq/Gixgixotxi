@@ -219,59 +219,58 @@ export function Navbar() {
                 transform: isOpen ? 'none' : 'translateY(-6px)',
               }}
             >
-              {/* Grouped public navigation: primary destinations first, secondary links tucked into More. */}
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 py-1 shrink-0">
+              {/* Balanced, compact category navigation with room for account actions. */}
+              <div className="grid grid-cols-2 gap-3 py-1 shrink-0">
                 {MOBILE_NAV_GROUPS.filter((group) => group.name !== 'More').map((group) => (
                   <section
                     key={group.name}
                     aria-label={group.name}
-                    className="min-w-0 rounded-2xl border border-black/10 dark:border-white/10 bg-white/35 dark:bg-black/10 p-3 sm:p-4 flex flex-col gap-2"
+                    className="min-w-0 rounded-2xl border border-black/10 dark:border-white/10 bg-white/35 dark:bg-black/10 p-3 flex flex-col gap-2"
                   >
-                    <h3 className="px-1 pb-1 text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       {group.name}
                     </h3>
-                    {group.links.map((to) => {
-                      const link = ALL_NAV_LINKS.find((item) => item.to === to);
-                      if (!link) return null;
-                      const active = isLinkActive(link.to);
-                      return (
-                        <Link
-                          key={link.to}
-                          onPointerDown={link.to === '/material' ? warmMaterial : undefined}
-                          onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
-                          onFocus={link.to === '/material' ? warmMaterial : undefined}
-                          to={link.to}
-                          onClick={handleClose}
-                          className={`font-heading text-[15px] sm:text-base leading-snug min-h-[48px] flex items-center px-3 py-2.5 rounded-xl boardly-motion-drawer boardly-motion-press tracking-tight transition-colors ${
-                            active
-                              ? 'bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-bold'
-                              : isDark
-                                ? 'text-[var(--text)] hover:text-[#D71921] hover:bg-white/[0.08] border border-transparent'
-                                : 'text-[#111827] hover:text-[#D71921] hover:bg-black/[0.05] border border-transparent'
-                          }`}
-                          style={{
-                            opacity: isOpen ? 1 : 0,
-                            transform: isOpen ? 'translateY(0)' : 'translateY(-6px)',
-                          }}
-                        >
-                          {link.shortLabel || link.label}
-                        </Link>
-                      );
-                    })}
+                    <div className="grid grid-cols-2 gap-1">
+                      {group.links.map((to) => {
+                        const link = ALL_NAV_LINKS.find((item) => item.to === to);
+                        if (!link) return null;
+                        const active = isLinkActive(link.to);
+                        return (
+                          <Link
+                            key={link.to}
+                            onPointerDown={link.to === '/material' ? warmMaterial : undefined}
+                            onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
+                            onFocus={link.to === '/material' ? warmMaterial : undefined}
+                            to={link.to}
+                            onClick={handleClose}
+                            className={`font-heading text-[14px] sm:text-[15px] leading-tight min-h-[42px] flex items-center px-2.5 py-2 rounded-lg boardly-motion-press tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/25 ${
+                              active
+                                ? 'text-[var(--accent-red)] font-bold bg-transparent border-0 shadow-none'
+                                : isDark
+                                  ? 'text-[var(--text)] hover:text-[#D71921] hover:bg-white/[0.07]'
+                                  : 'text-[#111827] hover:text-[#D71921] hover:bg-black/[0.04]'
+                            }`}
+                            style={{ opacity: isOpen ? 1 : 0, transform: isOpen ? 'translateY(0)' : 'translateY(-6px)' }}
+                          >
+                            {link.shortLabel || link.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
                   </section>
                 ))}
-                <section className="col-span-2 min-w-0 rounded-2xl border border-black/10 dark:border-white/10 bg-white/35 dark:bg-black/10 p-3 sm:p-4">
+                <section className="col-span-2 min-w-0 rounded-xl border border-black/10 dark:border-white/10 bg-white/25 dark:bg-black/[0.08] px-3">
                   <button
                     type="button"
                     onClick={() => setMoreLinksOpen((open) => !open)}
                     aria-expanded={moreLinksOpen}
-                    className="w-full min-h-[48px] flex items-center justify-between px-2 text-sm font-semibold text-[var(--text-muted)]"
+                    className="w-full min-h-[42px] flex items-center justify-between text-sm font-semibold text-[var(--text-muted)] rounded-lg outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/25"
                   >
                     <span>More</span>
                     <span aria-hidden="true" className="text-lg">{moreLinksOpen ? '−' : '+'}</span>
                   </button>
                   {moreLinksOpen && (
-                    <div className="grid grid-cols-2 gap-2 pt-2">
+                    <div className="grid grid-cols-2 gap-1 pb-2">
                       {MOBILE_NAV_GROUPS.find((group) => group.name === 'More')?.links.map((to) => {
                         const link = ALL_NAV_LINKS.find((item) => item.to === to);
                         if (!link) return null;
@@ -281,8 +280,8 @@ export function Navbar() {
                             key={link.to}
                             to={link.to}
                             onClick={handleClose}
-                            className={`font-heading text-[15px] min-h-[48px] flex items-center px-3 py-2.5 rounded-xl boardly-motion-press ${
-                              active ? 'bg-[var(--accent-red-soft)] text-[var(--accent-red)] font-bold' : 'text-[var(--text)] hover:bg-black/[0.05]'
+                            className={`font-heading text-[14px] min-h-[42px] flex items-center px-2.5 py-2 rounded-lg boardly-motion-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20 dark:focus-visible:ring-white/25 ${
+                              active ? 'text-[var(--accent-red)] font-bold bg-transparent border-0 shadow-none' : 'text-[var(--text)] hover:bg-black/[0.04]'
                             }`}
                           >
                             {link.label}
@@ -296,7 +295,7 @@ export function Navbar() {
 
               {/* Bottom Auth Buttons & Appearance segmented control */}
               <div
-                className={`flex flex-col gap-3 pt-4 shrink-0 border-t ${
+                className={`flex flex-col gap-2 pt-3 shrink-0 border-t ${
                   isDark ? 'border-white/10' : 'border-black/10'
                 }`}
               >
@@ -309,7 +308,7 @@ export function Navbar() {
                       : 'border-black/12 hover:border-black/25 bg-black/[0.04] hover:bg-black/[0.08]'
                   }`}
                   style={{
-                    height: '48px',
+                    height: '44px',
                     fontFamily: 'var(--font-heading)',
                     letterSpacing: '-0.02em',
                   }}
@@ -331,7 +330,7 @@ export function Navbar() {
                 <button
                   type="button"
                   onClick={handleClose}
-                  className={`w-full flex items-center justify-center rounded-full transition-all text-[13px] font-medium py-2.5 cursor-pointer ${
+                  className={`w-full flex items-center justify-center rounded-full transition-all text-[12px] font-medium py-1.5 cursor-pointer ${
                     isDark
                       ? 'text-white/65 hover:text-white hover:bg-white/[0.05]'
                       : 'text-[#4B5563] hover:text-[#111827] hover:bg-black/[0.04]'
@@ -345,7 +344,7 @@ export function Navbar() {
                 </button>
 
                 {/* Three-option segmented control: Light, Dark, System */}
-                {canChangeTheme && (<div className="pt-2 pb-1 shrink-0 flex justify-center">
+                {canChangeTheme && (<div className="pt-1 pb-0 shrink-0 flex justify-center">
                   <div
                     role="radiogroup"
                     aria-label="Appearance"
