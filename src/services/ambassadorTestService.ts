@@ -726,6 +726,51 @@ export async function deleteAmbassadorTest(testId: string): Promise<void> {
   invalidateAmbassadorTestCache();
 }
 
+export interface ArenaQuestionProgress {
+  currentPosition: number;
+  questionStartedAt: number;
+  questionDeadlineAt: number;
+  status: 'active' | 'completed' | 'expired';
+  answers: Record<number, number>;
+}
+
+export async function getArenaQuestionProgress(testId: string): Promise<ArenaQuestionProgress> {
+  const data = await api.get<{ progress: ArenaQuestionProgress; serverTimeMs?: number }>(
+    `/api/tests/${encodeURIComponent(testId)}/progress`,
+    { requireAuth: true, silentErrorToast: true }
+  );
+  recordServerTimeOffset(data?.serverTimeMs);
+  return data.progress;
+}
+
+export async function saveArenaQuestionAnswer(
+  testId: string,
+  position: number,
+  questionId: string,
+  selectedIndex: number
+): Promise<ArenaQuestionProgress> {
+  const data = await api.post<{ progress: ArenaQuestionProgress; serverTimeMs?: number }>(
+    `/api/tests/${encodeURIComponent(testId)}/progress`,
+    { action: 'answer', position, questionId, selectedIndex },
+    { requireAuth: true, silentErrorToast: true, keepalive: true, timeoutMs: 60000 }
+  );
+  recordServerTimeOffset(data?.serverTimeMs);
+  return data.progress;
+}
+
+export async function advanceArenaQuestion(
+  testId: string,
+  position: number
+): Promise<ArenaQuestionProgress> {
+  const data = await api.post<{ progress: ArenaQuestionProgress; serverTimeMs?: number }>(
+    `/api/tests/${encodeURIComponent(testId)}/progress`,
+    { action: 'advance', position },
+    { requireAuth: true, silentErrorToast: true }
+  );
+  recordServerTimeOffset(data?.serverTimeMs);
+  return data.progress;
+}
+
 /**
  * Submits student answers to the Worker for server-side scoring.
  * Never relies on client-side correct answers before submission.

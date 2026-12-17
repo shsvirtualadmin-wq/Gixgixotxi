@@ -22,6 +22,9 @@ import {
   getAllPublicGrandLineTests,
   getMyTestAttemptForTest,
   submitAmbassadorTestAttempt,
+  getArenaQuestionProgress,
+  saveArenaQuestionAnswer,
+  advanceArenaQuestion,
   type AmbassadorCustomTest,
   type AmbassadorTestDoc,
   type AmbassadorTestAttempt,
@@ -110,8 +113,11 @@ export function GrandLineTestRunnerPage() {
   const startTimeRef = useRef<number>(Date.now());
   const deadlineRef = useRef<number | null>(null);
   const [questionTimeLeftSec, setQuestionTimeLeftSec] = useState(0);
+  const [questionDeadlineAt, setQuestionDeadlineAt] = useState<number | null>(null);
+  const [savingAnswer, setSavingAnswer] = useState(false);
   const questionDeadlineRef = useRef<number | null>(null);
-  const expiredQuestionRef = useRef<number>(-1);
+  const syncingProgressRef = useRef(false);
+  const progressRetryAfterRef = useRef(0);
   const loadedIdentityRef = useRef('');
   const attemptIdentity = `${testId}:${user?.uid || ''}:${isResultMode ? 'result' : 'attempt'}`;
   const authReady = !authLoading || loadedIdentityRef.current === attemptIdentity;
@@ -234,9 +240,12 @@ export function GrandLineTestRunnerPage() {
     setTest(null);
     deadlineRef.current = null;
     questionDeadlineRef.current = null;
-    expiredQuestionRef.current = -1;
+    setQuestionDeadlineAt(null);
     setTimeLeftSec(0);
     setQuestionTimeLeftSec(0);
+    setSavingAnswer(false);
+    syncingProgressRef.current = false;
+    progressRetryAfterRef.current = 0;
     setCurrentIndex(0);
     setAnswers({});
     setSubmitting(false);
@@ -297,7 +306,7 @@ export function GrandLineTestRunnerPage() {
     }
 
     getAmbassadorTestById(testId, false, { silentErrorToast: true })
-      .then((res) => {
+      .then(async (res) => {
         if (!active) return;
         if (!res) {
           setNotFound(true);
@@ -313,6 +322,15 @@ export function GrandLineTestRunnerPage() {
         startTimeRef.current = Date.now() - Math.max(0, serverNow - startedAt);
         deadlineRef.current = Date.now() + Math.max(0, deadlineAt - serverNow);
         setTimeLeftSec(Math.max(0, Math.ceil((deadlineAt - serverNow) / 1000)));
+        const progress = await getArenaQuestionProgress(res.id);
+        if (!active) return;
+        setCurrentIndex(Math.max(0, Math.min(res.questions.length - 1, Number(progress.currentPosition || 0))));
+        setAnswers(progress.answers || {});
+        setQuestionDeadlineAt(Number(progress.questionDeadlineAt || 0));
+        if (progress.status === 'completed' || progress.status === 'expired') {
+          // The server has closed the question sequence; submit the server-recorded answers.
+          window.setTimeout(() => { void finishRef.current(); }, 0);
+        }
 
         notifyTestStarted({
           attemptId: res.id,
@@ -523,31 +541,42 @@ export function GrandLineTestRunnerPage() {
     };
   }, [test, isResultMode, submitted, alreadyAttemptedInfo]);
 
-  // Each question receives an equal, fixed slice of the configured total exam duration.
-  // The server-authoritative overall deadline remains the final backstop.
+  // The server owns each question deadline. The browser only displays it and asks the server to advance.
   useEffect(() => {
-    if (!test || isResultMode || submitted || alreadyAttemptedInfo || deadlineRef.current === null) return;
-    const perQuestionSeconds = Math.max(1, Math.floor(((test.durationMinutes || 20) * 60) / Math.max(1, test.questions.length)));
-    const overallDeadline = deadlineRef.current;
-    questionDeadlineRef.current = Math.min(Date.now() + perQuestionSeconds * 1000, overallDeadline);
-    expiredQuestionRef.current = -1;
+    if (!test || isResultMode || submitted || alreadyAttemptedInfo || deadlineRef.current === null || questionDeadlineAt === null) return;
+    questionDeadlineRef.current = Date.now() + Math.max(0, questionDeadlineAt - getServerNowMs());
     const tick = () => {
       const now = Date.now();
       const questionDeadline = questionDeadlineRef.current ?? now;
-      const remaining = Math.max(0, Math.ceil((Math.min(questionDeadline, overallDeadline) - now) / 1000));
+      const remaining = Math.max(0, Math.ceil((questionDeadline - now) / 1000));
       setQuestionTimeLeftSec(remaining);
-      if (remaining > 0 || expiredQuestionRef.current === currentIndex) return;
-      expiredQuestionRef.current = currentIndex;
-      if (now >= overallDeadline || currentIndex >= test.questions.length - 1) {
-        void finishRef.current();
-      } else {
-        setCurrentIndex((index) => Math.min(test.questions.length - 1, index + 1));
-      }
+      if (remaining > 0 || syncingProgressRef.current || Date.now() < progressRetryAfterRef.current) return;
+      syncingProgressRef.current = true;
+      getArenaQuestionProgress(test.id)
+        .then((progress) => {
+          progressRetryAfterRef.current = 0;
+          questionDeadlineRef.current = Date.now() + Math.max(250, Number(progress.questionDeadlineAt || 0) - getServerNowMs());
+          setAnswers(progress.answers || {});
+          setCurrentIndex(Math.max(0, Math.min(test.questions.length, Number(progress.currentPosition || 0))));
+          setQuestionDeadlineAt(Number(progress.questionDeadlineAt || 0));
+          if (progress.status === 'completed' || progress.status === 'expired') {
+            void finishRef.current();
+          }
+        })
+        .catch((error) => {
+          progressRetryAfterRef.current = Date.now() + 2000;
+          // Do not advance locally when the server cannot confirm the next question.
+          showApiToast('Could not verify the next question. Please check your connection.', 'error');
+          console.warn('[Arena] Question progress sync failed:', error);
+        })
+        .finally(() => {
+          syncingProgressRef.current = false;
+        });
     };
     tick();
     const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
-  }, [test?.id, test?.durationMinutes, test?.questions.length, currentIndex, isResultMode, submitted, alreadyAttemptedInfo]);
+  }, [test?.id, test?.questions.length, questionDeadlineAt, isResultMode, submitted, alreadyAttemptedInfo]);
 
   // Submit when the candidate leaves the active tab/app or the page is being closed.
   // The in-flight guard makes visibilitychange + pagehide idempotent.
@@ -1053,8 +1082,9 @@ export function GrandLineTestRunnerPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={savingAnswer || submitting}
                 onClick={() => { void handleFinish(); }}
-                className="text-xs text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <ArrowLeft size={14} /> Submit &amp; Exit
               </button>
@@ -1087,7 +1117,7 @@ export function GrandLineTestRunnerPage() {
               <button
                 type="button"
                 onClick={handleFinish}
-                disabled={submitting}
+                disabled={submitting || savingAnswer}
                 className="px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold hover:opacity-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
               >
                 Submit Test
@@ -1132,7 +1162,25 @@ export function GrandLineTestRunnerPage() {
                   key={idx}
                   type="button"
                   dir="ltr"
-                  onClick={() => setAnswers((prev) => ({ ...prev, [currentIndex]: idx }))}
+                  disabled={savingAnswer || submitting}
+                  onClick={() => {
+                    if (answers[currentIndex] === idx) return;
+                    setSavingAnswer(true);
+                    void saveArenaQuestionAnswer(test.id, currentIndex, currentQ.id, idx)
+                      .then((progress) => {
+                        setAnswers(progress.answers || {});
+                        setQuestionDeadlineAt(Number(progress.questionDeadlineAt || 0));
+                      })
+                      .catch((error) => {
+                        showApiToast(error?.message || 'Your answer could not be saved. Please try again.', 'error');
+                        void getArenaQuestionProgress(test.id).then((progress) => {
+                          setAnswers(progress.answers || {});
+                          setCurrentIndex(Math.max(0, Math.min(test.questions.length - 1, Number(progress.currentPosition || 0))));
+                          setQuestionDeadlineAt(Number(progress.questionDeadlineAt || 0));
+                        }).catch(() => {});
+                      })
+                      .finally(() => setSavingAnswer(false));
+                  }}
                   className={`w-full text-left p-3.5 sm:p-4 rounded-xl border transition-all flex items-center gap-3 cursor-pointer ${
                     selected
                       ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)] font-semibold'
@@ -1166,8 +1214,20 @@ export function GrandLineTestRunnerPage() {
           {currentIndex < totalQ - 1 ? (
             <button
               type="button"
-              onClick={() => setCurrentIndex((i) => Math.min(totalQ - 1, i + 1))}
-              className="px-5 py-2.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              disabled={savingAnswer || submitting}
+              onClick={() => {
+                setSavingAnswer(true);
+                void advanceArenaQuestion(test.id, currentIndex)
+                  .then((progress) => {
+                    setAnswers(progress.answers || {});
+                    setCurrentIndex(Math.max(0, Math.min(totalQ - 1, Number(progress.currentPosition || 0))));
+                    setQuestionDeadlineAt(Number(progress.questionDeadlineAt || 0));
+                    if (progress.status === 'completed' || progress.status === 'expired') void finishRef.current();
+                  })
+                  .catch((error) => showApiToast(error?.message || 'The next question could not be loaded.', 'error'))
+                  .finally(() => setSavingAnswer(false));
+              }}
+              className="px-5 py-2.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               Next Question
               <ChevronRight size={15} />
@@ -1184,7 +1244,7 @@ export function GrandLineTestRunnerPage() {
             <button
               type="button"
               onClick={handleFinish}
-              disabled={submitting}
+              disabled={submitting || savingAnswer}
               className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 size={15} />

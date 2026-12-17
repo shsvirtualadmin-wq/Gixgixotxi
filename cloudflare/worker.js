@@ -5,7 +5,7 @@
 
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
-import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable } from './arenaSession.js';
+import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
 
 const PUBLIC_PREVIEW = true;
 const GOOGLE_JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -1656,9 +1656,15 @@ export default {
 
           const includeAnswers = isOwnerOrAdmin && url.searchParams.get('includeAnswers') === '1';
 
+          let existingSession = null;
           if (!includeAnswers && effectiveStatus !== 'live') {
-            return jsonResponse(request, env, { error: 'This test is not currently live.', code: 'TEST_NOT_LIVE',
-              effectiveStatus, startAt: testRow.startAt, endAt: testRow.endAt, serverTimeMs: now }, 403);
+            if (user && effectiveStatus === 'ended') {
+              existingSession = await arenaGetSession(db, testId, user.uid);
+            }
+            if (!existingSession || effectiveStatus === 'draft' || effectiveStatus === 'scheduled') {
+              return jsonResponse(request, env, { error: 'This test is not currently live.', code: 'TEST_NOT_LIVE',
+                effectiveStatus, startAt: testRow.startAt, endAt: testRow.endAt, serverTimeMs: now }, 403);
+            }
           }
 
           // Enforce ONE verified attempt per drill (test_id + user_uid) when student opens/starts test
@@ -1711,11 +1717,10 @@ export default {
           let session = null;
           if (!includeAnswers) {
             if (!(qRows || []).length) return errorResponse(request, env, 'This test has no questions.', 'EMPTY_TEST', 400);
-            session = await arenaStart(db, testRow, user.uid, Date.now());
+            session = existingSession || await arenaStart(db, testRow, user.uid, Date.now());
             if (!session) throw new Error('Arena session not saved');
-            if (Date.now() > Number(session.deadlineAt) + 10000) return jsonResponse(request, env, {
-              error: 'Your attempt has expired.', code:'ATTEMPT_EXPIRED', serverTimeMs:Date.now()
-            }, 403);
+            // Keep the attempt readable after its deadline so the client can finalize
+            // already-recorded answers after a dropped unload/network submission.
           }
           const questions = (qRows || []).map((q) => {
             let options = [];
@@ -1754,6 +1759,16 @@ export default {
           }
           await ensureCaptainScheduleColumns(db);
           const body = await request.json();
+          if (Array.isArray(body.questions)) {
+            await ensureArenaSessionTable(db);
+            const [startedSession, completedAttempt] = await Promise.all([
+              db.prepare('SELECT 1 AS found FROM arena_attempt_sessions WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+              db.prepare('SELECT 1 AS found FROM test_attempts WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+            ]);
+            if (startedSession || completedAttempt) {
+              return errorResponse(request, env, 'Questions cannot be changed after a student has started or submitted this test.', 'TEST_ALREADY_IN_PROGRESS', 409);
+            }
+          }
           const title = cleanStr(body.title ?? testRow.title, MAX_TITLE_LEN);
           const description = cleanStr(body.description ?? testRow.description, 1000);
           const subject = cleanStr(body.subject ?? testRow.subject, 80);
@@ -1834,7 +1849,10 @@ export default {
             return errorResponse(request, env, 'Only the test owner or an admin can delete this test.', 'FORBIDDEN', 403);
           }
           await ensureArenaSessionTable(db);
+          await ensureArenaQuestionProgressTables(db);
           await db.batch([
+            db.prepare('DELETE FROM arena_question_answers WHERE test_id = ?1').bind(testId),
+            db.prepare('DELETE FROM arena_question_progress WHERE test_id = ?1').bind(testId),
             db.prepare('DELETE FROM arena_attempt_sessions WHERE test_id = ?1').bind(testId),
             db.prepare('DELETE FROM captain_tests WHERE id = ?1').bind(testId)
           ]);
@@ -1899,6 +1917,14 @@ export default {
         const body = await request.json();
         const rows = Array.isArray(body.questions) ? body.questions : [];
         const replaceExisting = Boolean(body.replace);
+        await ensureArenaSessionTable(db);
+        const [startedSession, completedAttempt] = await Promise.all([
+          db.prepare('SELECT 1 AS found FROM arena_attempt_sessions WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+          db.prepare('SELECT 1 AS found FROM test_attempts WHERE test_id=?1 LIMIT 1').bind(testId).first(),
+        ]);
+        if (startedSession || completedAttempt) {
+          return errorResponse(request, env, 'Questions cannot be changed after a student has started or submitted this test.', 'TEST_ALREADY_IN_PROGRESS', 409);
+        }
 
         if (rows.length === 0) {
           return errorResponse(request, env, 'No question rows provided.', 'EMPTY_QUESTIONS', 400);
@@ -1962,6 +1988,76 @@ export default {
 
         await db.batch(stmts);
         return jsonResponse(request, env, { ok: true, inserted, questionCount: totalQuestions });
+      }
+
+
+      // Server-authoritative question state: GET/POST /api/tests/:id/progress
+      const progressMatch = path.match(/^\/api\/tests\/([^/]+)\/progress$/);
+      if (progressMatch && (method === 'GET' || method === 'POST')) {
+        const testId = decodeURIComponent(progressMatch[1]);
+        const user = await authenticateRequest(request, env, true);
+        await ensureCaptainScheduleColumns(db);
+        const testRow = await db.prepare(`SELECT id, duration_minutes AS durationMinutes, visibility, status,
+            start_at AS startAt, end_at AS endAt, status_mode AS statusMode,
+            results_finalised AS resultsFinalised, force_close_attempts_at AS forceCloseAttemptsAt
+          FROM captain_tests WHERE id=?1`).bind(testId).first();
+        if (!testRow) return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
+        if (testRow.visibility === 'private') return errorResponse(request, env, 'This test is private.', 'FORBIDDEN', 403);
+        const session = await arenaGetSession(db, testId, user.uid);
+        if (!session) return errorResponse(request, env, 'Start the test before saving answers.', 'ATTEMPT_NOT_STARTED', 403);
+        const { results: qRows } = await db.prepare('SELECT id, position FROM test_questions WHERE test_id=?1 ORDER BY position ASC')
+          .bind(testId).all();
+        const questions = qRows || [];
+        if (!questions.length) return errorResponse(request, env, 'This test has no questions.', 'EMPTY_TEST', 400);
+        const now = Date.now();
+        let progress = await arenaEnsureQuestionProgress(db, testRow, user.uid, session, questions.length, now);
+
+        if (method === 'POST') {
+          const existingAttempt = await db.prepare('SELECT 1 AS found FROM test_attempts WHERE test_id=?1 AND user_uid=?2 LIMIT 1')
+            .bind(testId, user.uid).first();
+          if (existingAttempt) return errorResponse(request, env, 'This attempt has already been submitted.', 'ALREADY_ATTEMPTED', 409);
+          const currentTestStatus = arenaStatus(testRow, now);
+          if (currentTestStatus !== 'live' || testRow.forceCloseAttemptsAt || testRow.resultsFinalised) {
+            return errorResponse(request, env, 'This question can no longer accept answers.', 'TEST_NOT_LIVE', 403);
+          }
+          const submissionWindow = arenaSubmission(testRow, session, now);
+          if (!submissionWindow.ok) return errorResponse(request, env, 'This question can no longer accept answers.', submissionWindow.code, 403);
+          const body = await request.json().catch(() => ({}));
+          const action = String(body.action || '').toLowerCase();
+          const expectedPosition = Number(body.position);
+          if (!Number.isInteger(expectedPosition) || expectedPosition < 0 || expectedPosition >= questions.length) {
+            return errorResponse(request, env, 'Invalid question position.', 'INVALID_QUESTION_POSITION', 400);
+          }
+          if (action === 'answer') {
+            const question = questions[expectedPosition];
+            const selectedIndex = Number(body.selectedIndex);
+            let options = [];
+            const optionRow = await db.prepare('SELECT options_json FROM test_questions WHERE id=?1 AND test_id=?2')
+              .bind(String(body.questionId || ''), testId).first();
+            try { options = JSON.parse(optionRow?.options_json || '[]'); } catch { options = []; }
+            if (!question || String(question.id) !== String(body.questionId) ||
+                !Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex >= options.length) {
+              return errorResponse(request, env, 'Invalid answer selection.', 'INVALID_ANSWER', 400);
+            }
+            const saved = await arenaSaveQuestionAnswer(db, testId, user.uid, question.id, expectedPosition, selectedIndex, now);
+            if (!saved) return errorResponse(request, env, 'This question is locked or its time has expired.', 'QUESTION_LOCKED', 409);
+          } else if (action === 'advance') {
+            if (Number(progress.currentPosition) !== expectedPosition || progress.status !== 'active') {
+              return errorResponse(request, env, 'The active question has changed.', 'QUESTION_POSITION_MISMATCH', 409);
+            }
+            const moved = await arenaAdvanceQuestion(db, testRow, user.uid, session, questions.length, expectedPosition, now);
+            if (!moved) return errorResponse(request, env, 'The question could not be advanced.', 'QUESTION_ADVANCE_FAILED', 409);
+          } else if (action !== 'sync') {
+            return errorResponse(request, env, 'Unsupported question progress action.', 'INVALID_PROGRESS_ACTION', 400);
+          }
+          progress = await arenaSyncQuestionProgress(db, testRow, user.uid, session, questions.length, Date.now());
+        }
+
+        return jsonResponse(request, env, {
+          progress,
+          serverTimeMs: Date.now(),
+          questionCount: questions.length,
+        });
       }
 
       // 4. Submit Attempt & Server-Side Scoring: POST /api/tests/:id/attempts
@@ -2066,8 +2162,12 @@ export default {
             return errorResponse(request, env, 'This test has no questions to score.', 'EMPTY_TEST', 400);
           }
 
-          const body = await request.json();
-          const rawAnswers = body.answers || {};
+          const body = await request.json().catch(() => ({}));
+          // Only answers recorded by the server while their question was active are eligible for scoring.
+          const progress = await arenaEnsureQuestionProgress(
+            db, { ...testRow, id: testId }, user.uid, session, questions.length, Date.now()
+          );
+          const rawAnswers = progress.answers || {};
           const timeTakenSeconds = timing.timeTakenSeconds;
           const userName = resolveStudentAttemptName(
             body.userName ?? body.studentName,
