@@ -603,7 +603,7 @@ export function UserOverrideDrawer({
 
         let targetMillis: number;
         if (explicitExpiryDate && planTouched && isCustomPreset) {
-          const parsedExplicit = Date.parse(`${explicitExpiryDate}T23:59:59.000Z`);
+          const parsedExplicit = Date.parse(`${explicitExpiryDate}T23:59:59.999+05:00`);
           targetMillis =
             Number.isFinite(parsedExplicit) && parsedExplicit > Date.now()
               ? parsedExplicit
