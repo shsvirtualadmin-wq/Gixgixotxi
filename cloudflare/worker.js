@@ -1987,6 +1987,8 @@ export default {
         let progress = await arenaEnsureQuestionProgress(db, testRow, user.uid, session, questions.length, now);
 
         if (method === 'POST') {
+          const submissionWindow = arenaSubmission(testRow, session, now);
+          if (!submissionWindow.ok) return errorResponse(request, env, 'This question can no longer accept answers.', submissionWindow.code, 403);
           const body = await request.json().catch(() => ({}));
           const action = String(body.action || '').toLowerCase();
           const expectedPosition = Number(body.position);
