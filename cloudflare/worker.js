@@ -5,7 +5,7 @@
 
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
-import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaReadQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
+import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress } from './arenaSession.js';
 
 const PUBLIC_PREVIEW = true;
 const GOOGLE_JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -1966,7 +1966,7 @@ export default {
 
 
       // Server-authoritative question state: GET/POST /api/tests/:id/progress
-      const progressMatch = path.match(/^\\/api\\/tests\\/([^/]+)\\/progress$/);
+      const progressMatch = path.match(/^\/api\/tests\/([^/]+)\/progress$/);
       if (progressMatch && (method === 'GET' || method === 'POST')) {
         const testId = decodeURIComponent(progressMatch[1]);
         const user = await authenticateRequest(request, env, true);
