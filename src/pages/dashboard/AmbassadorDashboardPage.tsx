@@ -103,7 +103,7 @@ function buildExaminerQuestionMetrics(rows: AmbassadorTestAttempt[]): ExaminerQu
   rows.forEach((attempt) => {
     (attempt.gradedQuestions || []).forEach((graded, index) => {
       const key = String(graded.id || `question-${graded.position ?? index + 1}`);
-      const current = metrics.get(key) || { key, position: Number(graded.position ?? index + 1), question: String(graded.question || `Question ${index + 1}`), attempts: 0, correct: 0, accuracy: 0 };
+      const current = metrics.get(key) || { key, position: Math.max(1, Number(graded.position ?? index + 1)), question: String(graded.question || `Question ${index + 1}`), attempts: 0, correct: 0, accuracy: 0 };
       current.attempts += 1;
       if (graded.isCorrect === true) current.correct += 1;
       current.accuracy = Math.round((current.correct / current.attempts) * 100);
@@ -127,7 +127,7 @@ function downloadCsv(filename: string, rows: unknown[][]): void {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function getNcdPressHandlers(disabled?: boolean) {
   return {
@@ -1530,7 +1530,7 @@ export function AmbassadorDashboardPage() {
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{testResults.length}</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Completion coverage</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Recorded / reported attempts</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{testResults.length}</p></div>
                   </div>
                   <div className="space-y-3">
