@@ -189,6 +189,7 @@ export function resolveAiDepthExecution({
       : Number(depth.baseCost);
   } else {
     primaryModel =
+      (safeDepthId === 1 && normalizeModel(env?.GEMINI_BALANCED_MODEL || aiConfig.FAST_MODEL)) ||
       envDefaultModel ||
       normalizeModel(depth.model) ||
       normalizeModel(aiConfig.DEFAULT_MODEL) ||
@@ -200,13 +201,14 @@ export function resolveAiDepthExecution({
     maxOutputTokens = Math.max(minJsonTokens, Number(depth.maxOutputTokens || minJsonTokens));
     maxHistoryMessages = Number(depth.maxHistoryMessages || aiConfig.COST_RULES.maxMessagesClient || 10);
     firstAttemptTimeoutMs =
-      safeDepthId === 0 ? 14_000 : safeDepthId === 1 ? 18_000 : safeDepthId === 2 ? 24_000 : 30_000;
+      safeDepthId === 0 ? 14_000 : safeDepthId === 1 ? 9_000 : safeDepthId === 2 ? 24_000 : 30_000;
     baseCost = Number(depth.baseCost);
   }
 
   const globalFallbacks = Array.isArray(aiConfig.FALLBACK_MODELS) ? aiConfig.FALLBACK_MODELS : [];
   const rawCandidates = [
     primaryModel,
+    ...(safeDepthId === 1 && !isAisha ? [envDefaultModel] : []),
     envFallbackModel,
     ...depthFallbacks,
     aiConfig.FALLBACK_MODEL,

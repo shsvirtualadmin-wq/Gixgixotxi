@@ -2001,7 +2001,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const handlePhotoUpload = async (file?: File) => {
+  const handlePhotoUpload = async (file?: File, generated = false) => {
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
     if (!canEditCustomMedia) {
@@ -2053,8 +2053,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       });
 
       let finalPhotoUrl: string | null = dataUrl;
-      try {
-        const idToken = await currentUser.getIdToken();
+      // Small studio exports can use the existing inline media path immediately.
+      if (!generated || dataUrl.length > 64000) try {
+        const idToken = await withTimeout(currentUser.getIdToken());
         const uploadResp = await withTimeout(
           fetch('/api/profile/avatar', {
             method: 'POST',
@@ -2115,6 +2116,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         if (!prev) return prev;
         const next: EnrichedProfile = {
           ...prev,
+          avatar: safePhotoUrl,
           photoURL: safePhotoUrl,
           avatarUrl: safePhotoUrl,
           customAvatarUrl: safePhotoUrl,
@@ -2129,7 +2131,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         avatarUrl: safePhotoUrl,
         avatar_url: safePhotoUrl,
         photoURL: safePhotoUrl,
-        equippedAvatar: null,
+        equippedAvatar: 'custom',
       });
       invalidateCommonsPostsCache();
       return true;
@@ -2204,7 +2206,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const handleBannerUpload = async (file?: File) => {
+  const handleBannerUpload = async (file?: File, generated = false) => {
     if (bannerInputRef.current) bannerInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
     if (!canEditCustomMedia) {
@@ -2251,8 +2253,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       });
 
       let finalBannerUrl: string | null = dataUrl;
-      try {
-        const idToken = await currentUser.getIdToken();
+      // Small studio exports can use the existing inline media path immediately.
+      if (!generated || dataUrl.length > 64000) try {
+        const idToken = await withTimeout(currentUser.getIdToken());
         const uploadResp = await withTimeout(
           fetch('/api/profile/banner', {
             method: 'POST',
@@ -2853,9 +2856,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* Overlapping Avatar */}
             <div className="relative -mt-12 mb-3 flex items-end justify-between gap-3">
               <div className="relative inline-flex items-center justify-center shrink-0">
-                <div className="rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md">
+                <div className="bp-portrait rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md"
+                  onLoadCapture={event => {
+                    const img = event.target;
+                    if (!(img instanceof HTMLImageElement)) return;
+                    const host = event.currentTarget;
+                    host.classList.remove('bp-cutout');
+                    if (!img.src.startsWith('data:image/') || img.naturalWidth !== 256 || img.naturalHeight !== 256) return;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 1;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) return;
+                    ctx.drawImage(img, 0, 0);
+                    if (ctx.getImageData(0, 0, 1, 1).data[3] === 0) host.classList.add('bp-cutout');
+                  }}>
                   <UserAvatar
                     size={96}
+                    preferExplicitProps
                     user={{
                       ...profile,
                       displayName,
@@ -3390,7 +3407,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 )}
 
-                  {canEditCustomMedia && <BodiStudio uid={uid} uploadError={editError} photo={handlePhotoUpload} cover={handleBannerUpload}
+                  {canEditCustomMedia && <BodiStudio uid={uid} uploadError={editError} photo={file => handlePhotoUpload(file, true)} cover={file => handleBannerUpload(file, true)}
                     busy={uploadingPhoto || uploadingBanner || saving} level={profileLevel?.level ?? 1} />}
                 {/* Custom photo */}
                 <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)]">
