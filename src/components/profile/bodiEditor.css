@@ -94,8 +94,11 @@ dialog.be {
   background: #484261;
 }
 .be .be-save {
+  min-width: 68px;
+  width: auto;
+  font-size: 13px;
   background: #6945ef;
-  padding: 0 18px;
+  padding: 0 8px;
 }
 .be-tools {
   display: grid;

@@ -207,3 +207,16 @@
     transform: scale(0.98);
   }
 }
+
+.bp-portrait.bp-cutout:has(img[src^="data:image/"]) {
+  background: transparent;
+  box-shadow: none;
+  transform-origin: bottom center;
+  transform: translateY(8px) scale(1.47);
+  filter: drop-shadow(0 5px 4px rgb(18 10 54 / 22%));
+}
+.bp-portrait.bp-cutout:has(img[src^="data:image/"]) :is(span, div, img) {
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+}

@@ -105,10 +105,15 @@ export function BodiStudio({
     setPending(true);
     setError("");
     try {
+      const output = svg.cloneNode(true) as SVGSVGElement;
+      // Keep backgrounds in the studio, downloads and cover. The profile floats over its cover.
+      if (!wide && !download) {
+        output.querySelectorAll("[data-backdrop]").forEach(node => node.remove());
+      }
       const image = new Image();
       image.src =
         "data:image/svg+xml;charset=utf-8," +
-        encodeURIComponent(new XMLSerializer().serializeToString(svg));
+        encodeURIComponent(new XMLSerializer().serializeToString(output));
       await image.decode();
       const canvas = document.createElement("canvas");
       canvas.width = wide ? 1200 : 768;
@@ -206,7 +211,7 @@ export function BodiStudio({
                 className="be-save"
                 onClick={() => void save()}
               >
-                {pending ? "…" : "Save"}
+                {pending ? "Saving…" : "Save"}
               </button>
             </div>
             <div className="be-stage">

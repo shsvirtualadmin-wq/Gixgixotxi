@@ -143,14 +143,14 @@ export function Bodi({
       width={wide ? 960 : 320}
       height="320"
     >
-      <rect
+      <rect data-backdrop=""
         width={wide ? 960 : 320}
         height="320"
         fill={choices.Background[a.Background]}
       />
       <g transform={wide ? "translate(490 0)" : "translate(0 0)"}>
         {[126, 170, 225, 296, 380, 475, 580].map((r) => (
-          <circle
+          <circle data-backdrop=""
             key={r}
             cx="160"
             cy="160"

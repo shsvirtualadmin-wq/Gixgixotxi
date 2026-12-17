@@ -2035,6 +2035,9 @@ export async function handleAiMentorsRequest(request, env) {
 
   // 4. Invoke unified server-side AI gateway with streaming + automatic region/provider fallback
   const modelCandidates = executionPlan.modelCandidates;
+  const fastBalanced = depthId === 1 && !isAisha;
+  // Move to the next candidate on overload instead of retrying the same model.
+  const balancedOptions = fastBalanced ? { retryDelaysMs: [] } : {};
   const systemInstructionText = executionPlan.systemInstruction;
   const geminiContents = trimContentsForDepth(validatedContents, executionPlan.maxHistoryMessages);
   const cfColo = String(request?.cf?.colo || '');
@@ -2068,6 +2071,7 @@ export async function handleAiMentorsRequest(request, env) {
     return await callAiUpstream({
       env,
       model: modelName,
+      ...balancedOptions,
       stream: true,
       timeoutMs,
       requestId,
@@ -2095,6 +2099,7 @@ export async function handleAiMentorsRequest(request, env) {
     let upstream = await callAiUpstream({
       env,
       model: modelName,
+      ...balancedOptions,
       stream: false,
       timeoutMs,
       requestId: `${requestId}_repair`,
@@ -2123,6 +2128,7 @@ export async function handleAiMentorsRequest(request, env) {
       upstream = await callAiUpstream({
         env,
         model: modelName,
+        ...balancedOptions,
         stream: false,
         timeoutMs: Math.min(20_000, timeoutMs),
         requestId: `${requestId}_repair_noschema`,
@@ -2156,7 +2162,7 @@ export async function handleAiMentorsRequest(request, env) {
   };
 
   const tGeminiStart = Date.now();
-  const MAX_UPSTREAM_SELECT_BUDGET_MS = 65_000;
+  const MAX_UPSTREAM_SELECT_BUDGET_MS = fastBalanced ? 24_000 : 65_000;
   let usedModel = modelCandidates[0] || executionPlan.model;
   let geminiRes = null;
   let lastErrorBody = '';
@@ -2179,7 +2185,7 @@ export async function handleAiMentorsRequest(request, env) {
       break;
     }
 
-    const attemptTimeoutMs = Math.min(remainingBudgetMs, 20_000);
+    const attemptTimeoutMs = Math.min(remainingBudgetMs, fastBalanced ? executionPlan.firstAttemptTimeoutMs : 20_000);
     // If primary candidate timed out, downgrade fallback candidate to lowest-latency thinking
     const fallbackThinkingOverride = idx > 0 && lastErrorWasTimeout ? 'MINIMAL' : null;
 
