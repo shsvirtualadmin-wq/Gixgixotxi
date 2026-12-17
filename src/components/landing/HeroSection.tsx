@@ -37,7 +37,7 @@ function Warmup() {
         <span>Free warm-up</span><span>{q ? q.topic : 'Results'}</span>
       </div>
       <div className="flex gap-2 my-4" aria-hidden="true">
-        {warmup.map((item, i) => <span key={item.topic} className={'h-1 flex-1 rounded-full motion-safe:transition-colors ' + (i <= step ? 'bg-[#D71921]' : 'bg-[var(--border)]')} />)}
+        {warmup.map((item, i) => <span key={item.topic} className={'h-1 flex-1 rounded-full motion-safe:transition-colors ' + (i <= step ? 'bg-[#6C4DFF]' : 'bg-[var(--border)]')} />)}
       </div>
       <h2 id="warmup-title" ref={title} tabIndex={-1} className="text-xl font-bold leading-snug mb-4 scroll-mt-28">
         {q ? <><span className="sr-only">Question {step + 1} of 3. </span>{q.prompt}</> : 'You scored ' + score + ' out of 3'}
@@ -55,10 +55,10 @@ function Warmup() {
         <div role="status" className="text-sm leading-relaxed">
           {chosen !== undefined && <p className="mt-2"><strong>{chosen === q.answer ? 'Correct!' : 'Answer: ' + q.options[q.answer] + '.'}</strong> {q.why}</p>}
         </div>
-        {chosen !== undefined && <button type="button" className="rounded-full bg-[#D71921] text-white py-3 font-semibold" onClick={advance}>{step === 2 ? 'See my score' : 'Next question'} →</button>}
+        {chosen !== undefined && <button type="button" className="rounded-full bg-[#6C4DFF] text-white py-3 font-semibold" onClick={advance}>{step === 2 ? 'See my score' : 'Next question'} →</button>}
       </div> : <div className="grid gap-4">
         <p>{score === 3 ? 'All three correct. Ready for a full chapter?' : 'Review ' + warmup.filter((item,i) => answers[i] !== item.answer).map(item => item.topic).join(' and ') + ' next.'}</p>
-        <Link to="/mcqs" className="rounded-full bg-[#D71921] text-white text-center py-3 font-semibold">Choose a practice topic →</Link>
+        <Link to="/mcqs" className="rounded-full bg-[#6C4DFF] text-white text-center py-3 font-semibold">Choose a practice topic →</Link>
         <a target="_blank" rel="noopener noreferrer" className="text-center underline" href={'https://wa.me/?text=' + encodeURIComponent('I scored ' + score + '/3 on Boardly. Try the same three questions! https://boardly.cfd/?utm_source=whatsapp&utm_medium=share&utm_campaign=warmup#warmup')}>Challenge a friend on WhatsApp</a>
         <button type="button" onClick={advance}>Try again</button>
       </div>}
@@ -110,7 +110,7 @@ export const HeroSection = React.memo(function HeroSection() {
             {/* Top chips: small, refined glass pills */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 mb-5">
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-heading font-medium section-chip">
-                <Sparkles size={13} className="text-[#D71921]" />
+                <Sparkles size={13} className="text-[#6C4DFF]" />
                 Board exams
               </span>
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-heading font-medium section-chip">
@@ -147,7 +147,7 @@ export const HeroSection = React.memo(function HeroSection() {
             {/* Hero CTAs: Direct 1-click access to Subject MCQs & Study Material (no login wall) */}
             <div data-actions className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
               <a href="#warmup"
-                className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bg-[#D71921] hover:bg-[#b8141b] text-white shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:shadow-[0_4px_14px_rgba(215,20,31,0.28)] transition-all duration-200 hover:-translate-y-1  w-full sm:w-auto group cursor-pointer"
+                className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bg-[#6C4DFF] hover:bg-[#5032C9] text-white shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:shadow-[0_4px_14px_rgba(215,20,31,0.28)] transition-all duration-200 hover:-translate-y-1  w-full sm:w-auto group cursor-pointer"
               >
                 <span>Try 3 free MCQs</span>
                 <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
@@ -179,7 +179,7 @@ export const HeroSection = React.memo(function HeroSection() {
                 href="https://shsvirtualacademy.pro"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#D71921] font-semibold hover:underline"
+                className="text-[#6C4DFF] font-semibold hover:underline"
               >
                 SHS Virtual Academy
               </a>

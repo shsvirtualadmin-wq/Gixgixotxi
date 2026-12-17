@@ -20,7 +20,7 @@ export function LandingPage() {
         '@id': 'https://boardly.cfd/#organization',
         name: 'Boardly',
         url: 'https://boardly.cfd',
-        logo: 'https://boardly.cfd/favicon.svg',
+        logo: 'https://boardly.cfd/bodi-512.png',
         founder: {
           '@type': 'Person',
           name: 'Muhammad Hashir',

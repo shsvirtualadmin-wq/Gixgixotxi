@@ -765,9 +765,9 @@ export function AuthCard({
           {generalError && (
             <div
               role="alert"
-              className="p-3.5 rounded-2xl bg-[#D71921]/10 border border-[#D71921]/40 flex items-start gap-2.5 text-xs text-[var(--text)]"
+              className="p-3.5 rounded-2xl bg-[#6C4DFF]/10 border border-[#6C4DFF]/40 flex items-start gap-2.5 text-xs text-[var(--text)]"
             >
-              <AlertCircle size={16} className="text-[#D71921] shrink-0 mt-0.5" />
+              <AlertCircle size={16} className="text-[#6C4DFF] shrink-0 mt-0.5" />
               <span>{sanitizeFriendlyAuthMessage(generalError)}</span>
             </div>
           )}
@@ -830,7 +830,7 @@ export function AuthCard({
 
             {(guestCheckState.status === 'taken' || guestCheckState.status === 'invalid') &&
               guestCheckState.reason && (
-                <span className="text-xs text-[#D71921] font-medium">
+                <span className="text-xs text-[#6C4DFF] font-medium">
                   {guestCheckState.reason}
                 </span>
               )}
@@ -1066,9 +1066,9 @@ export function AuthCard({
                       </div>
                     </div>
                     {isSwitching ? (
-                      <Loader2 size={14} className="animate-spin text-[#D71921] shrink-0" />
+                      <Loader2 size={14} className="animate-spin text-[#6C4DFF] shrink-0" />
                     ) : (
-                      <span className="text-[11px] font-semibold text-[#D71921] shrink-0">
+                      <span className="text-[11px] font-semibold text-[#6C4DFF] shrink-0">
                         {t('common.continue')}
                       </span>
                     )}
@@ -1132,12 +1132,12 @@ export function AuthCard({
         {displayedError && (
           <div
             role="alert"
-            className="p-3.5 rounded-2xl bg-[#D71921]/10 border border-[#D71921]/40 flex flex-col gap-2.5 text-xs text-[var(--text)]"
+            className="p-3.5 rounded-2xl bg-[#6C4DFF]/10 border border-[#6C4DFF]/40 flex flex-col gap-2.5 text-xs text-[var(--text)]"
           >
             <div className="flex items-start gap-2.5">
-              <AlertCircle size={16} className="text-[#D71921] shrink-0 mt-0.5" />
+              <AlertCircle size={16} className="text-[#6C4DFF] shrink-0 mt-0.5" />
               <div className="flex-1 space-y-1 text-start">
-                <span className="font-bold text-[#D71921] uppercase tracking-wider text-[10px] block">
+                <span className="font-bold text-[#6C4DFF] uppercase tracking-wider text-[10px] block">
                   {mode === 'signin' ? t('auth.signInNotice') : t('auth.signUpNotice')}
                 </span>
                 <p className="text-[var(--text)] leading-relaxed font-medium">
@@ -1160,7 +1160,7 @@ export function AuthCard({
             </div>
 
             {retryAction && (
-              <div className="pt-2 border-t border-[#D71921]/25 flex flex-wrap items-center gap-2">
+              <div className="pt-2 border-t border-[#6C4DFF]/25 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={Boolean(switchingSavedUid)}
@@ -1201,7 +1201,7 @@ export function AuthCard({
                       }
                     }
                   }}
-                  className="py-1.5 px-3.5 rounded-xl bg-[#D71921] text-white font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
+                  className="py-1.5 px-3.5 rounded-xl bg-[#6C4DFF] text-white font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
                 >
                   {t('common.retry') || 'Retry'}
                 </button>
@@ -1209,10 +1209,10 @@ export function AuthCard({
             )}
 
             {emailAlreadyInUse && (
-              <div className="pt-2 border-t border-[#D71921]/25 flex flex-wrap items-center gap-2.5">
+              <div className="pt-2 border-t border-[#6C4DFF]/25 flex flex-wrap items-center gap-2.5">
                 <Link
                   to={buildResetPasswordLink(email)}
-                  className="py-1.5 px-3 rounded-xl bg-[#D71921] text-white font-semibold text-xs hover:opacity-90 transition-opacity"
+                  className="py-1.5 px-3 rounded-xl bg-[#6C4DFF] text-white font-semibold text-xs hover:opacity-90 transition-opacity"
                 >
                   {t('auth.forgotPasswordResetCta')}
                 </Link>
@@ -1233,14 +1233,14 @@ export function AuthCard({
             )}
 
             {authError?.code === 'auth/popup-blocked' && (
-              <div className="pt-2 border-t border-[#D71921]/25 flex flex-col gap-1.5">
+              <div className="pt-2 border-t border-[#6C4DFF]/25 flex flex-col gap-1.5">
                 <p className="text-[11px] text-[var(--text-muted)] text-start">
                   {t('auth.popupBlockedDesc')}
                 </p>
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
-                  className="w-full py-2 px-3 rounded-xl bg-[#D71921] text-white font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer text-center"
+                  className="w-full py-2 px-3 rounded-xl bg-[#6C4DFF] text-white font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer text-center"
                 >
                   {t('auth.retryGoogleSignIn')}
                 </button>
@@ -1266,7 +1266,7 @@ export function AuthCard({
           aria-label={t('auth.continueWithGoogle')}
         >
           {googleLoading ? (
-            <Loader2 size={18} className="animate-spin shrink-0 text-[#D71921]" />
+            <Loader2 size={18} className="animate-spin shrink-0 text-[#6C4DFF]" />
           ) : (
             <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
               <path
@@ -1296,7 +1296,7 @@ export function AuthCard({
           disabled={googleLoading || loading}
           className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
         >
-          <UserCheck size={19} className="text-[#D71921] shrink-0" />
+          <UserCheck size={19} className="text-[#6C4DFF] shrink-0" />
           <span>{t('auth.continueAsGuest')}</span>
         </button>
       </div>
@@ -1381,7 +1381,7 @@ export function AuthCard({
                 signupUsernameCheck.status === 'invalid') && (
                 <span
                   data-testid="signup-username-taken"
-                  className="text-[11px] font-mono font-bold text-[#D71921] inline-flex items-center gap-1"
+                  className="text-[11px] font-mono font-bold text-[#6C4DFF] inline-flex items-center gap-1"
                 >
                   <AlertCircle size={13} />
                   <span>
@@ -1429,14 +1429,14 @@ export function AuthCard({
             </div>
 
             {fieldErrors.username ? (
-              <span className="text-xs text-[#D71921] font-medium">
+              <span className="text-xs text-[#6C4DFF] font-medium">
                 {fieldErrors.username}
               </span>
             ) : (
               (signupUsernameCheck.status === 'taken' ||
                 signupUsernameCheck.status === 'invalid') &&
               signupUsernameCheck.reason && (
-                <span className="text-xs text-[#D71921] font-medium">
+                <span className="text-xs text-[#6C4DFF] font-medium">
                   {signupUsernameCheck.reason}
                 </span>
               )
@@ -1500,7 +1500,7 @@ export function AuthCard({
             {mode === 'signin' && (
               <Link
                 to={buildResetPasswordLink()}
-                className="text-xs font-medium text-[var(--text-muted)] hover:text-[#D71921] transition-colors"
+                className="text-xs font-medium text-[var(--text-muted)] hover:text-[#6C4DFF] transition-colors"
                 style={{ fontFamily: 'var(--font-heading)' }}
               >
                 {t('auth.forgotPassword')}
@@ -1550,7 +1550,7 @@ export function AuthCard({
                     className={`h-1 rounded-full transition-colors ${
                       bar <= passwordStrength.level
                         ? passwordStrength.level <= 1
-                          ? 'bg-[#D71921]'
+                          ? 'bg-[#6C4DFF]'
                           : passwordStrength.level === 2
                           ? 'bg-amber-500'
                           : 'bg-emerald-500'
@@ -1635,7 +1635,7 @@ export function AuthCard({
                   }}
                   className="peer sr-only"
                 />
-                <span className="w-4 h-4 rounded border border-[var(--border)] bg-[var(--surface-2)] peer-checked:bg-[#D71921] peer-checked:border-[#D71921] peer-focus-visible:ring-2 peer-focus-visible:ring-[#D71921]/40 flex items-center justify-center transition-colors">
+                <span className="w-4 h-4 rounded border border-[var(--border)] bg-[var(--surface-2)] peer-checked:bg-[#6C4DFF] peer-checked:border-[#6C4DFF] peer-focus-visible:ring-2 peer-focus-visible:ring-[#6C4DFF]/40 flex items-center justify-center transition-colors">
                   {termsAccepted && <Check size={12} strokeWidth={3} className="text-white" />}
                 </span>
               </span>
@@ -1643,7 +1643,7 @@ export function AuthCard({
                 {t('auth.agreePrefix')}{' '}
                 <Link
                   to="/terms"
-                  className="underline text-[var(--text)] hover:text-[#D71921] font-medium"
+                  className="underline text-[var(--text)] hover:text-[#6C4DFF] font-medium"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {t('legal.termsOfService')}
@@ -1651,7 +1651,7 @@ export function AuthCard({
                 {t('common.and')}{' '}
                 <Link
                   to="/privacy"
-                  className="underline text-[var(--text)] hover:text-[#D71921] font-medium"
+                  className="underline text-[var(--text)] hover:text-[#6C4DFF] font-medium"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {t('legal.privacyPolicy')}
