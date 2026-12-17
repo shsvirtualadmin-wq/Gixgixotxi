@@ -48,8 +48,9 @@ export function arenaSubmission(test, session, now) {
   const effective = arenaStatus(test, now);
   if (effective === 'draft' || effective === 'scheduled' || test.forceCloseAttemptsAt || test.statusMode === 'forceEnded' || test.resultsFinalised) return {ok:false,code:'TEST_NOT_LIVE'};
   const deadline = Math.min(Number(session.deadlineAt), arenaDeadline(test, Number(session.startedAt)));
-  // Small transport grace for the client auto-submit; elapsed/ranking time never includes it.
-  if (!Number.isFinite(deadline) || now > deadline + 10000) return {ok:false,code:'ATTEMPT_EXPIRED'};
+  // Answers are now locked and timestamped server-side. Allow delayed finalization after
+  // a disconnect/page shutdown, but never extend the deadline or accept late answer changes.
+  if (!Number.isFinite(deadline)) return {ok:false,code:'ATTEMPT_EXPIRED'};
   return {ok:true,timeTakenSeconds: Math.max(0, Math.ceil((Math.min(now, deadline)-Number(session.startedAt))/1000))};
 }
 
