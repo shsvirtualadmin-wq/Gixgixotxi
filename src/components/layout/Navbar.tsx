@@ -32,6 +32,7 @@ export function Navbar({ member }: { member: boolean }) {
   };
   const panel = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { canChangeTheme, themeSetting, resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
   const location = useLocation();
@@ -103,31 +104,68 @@ export function Navbar({ member }: { member: boolean }) {
               <X size={20} />
             </button>
           </div>
-          <nav className="flex flex-col my-3" aria-label="All pages">
-            {links.map((link) => (
-              <NavLink
-                end={link.to === '/dashboard'}
-                key={link.to}
-                to={link.to}
-                onPointerDown={link.to === '/material' ? warmMaterial : undefined}
-                onFocus={link.to === '/material' ? warmMaterial : undefined}
-                onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
-                onClick={close}
-              >
-                {link.label}
-              </NavLink>
-            ))}
-            {!member && (
-              <>
-                <Link to="/login" onClick={close}>
-                  Sign In
-                </Link>
-                <Link to="/signup" onClick={close}>
-                  Get Started
-                </Link>
-              </>
+          <nav className="bah-menu-groups" aria-label="All pages">
+            {member && (
+              <section className="bah-menu-group" aria-label="Your Boardly">
+                <h3>Your Boardly</h3>
+                <div className="bah-menu-group-links">
+                  {links.filter((link) => ['/dashboard', '/dashboard/practice', '/settings'].includes(link.to)).map((link) => (
+                    <NavLink end={link.to === '/dashboard'} key={link.to} to={link.to} onClick={close}>
+                      {link.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </section>
             )}
+            {[
+              { name: 'Study', paths: ['/mcqs', '/material', '/formulas', '/aggregate-calculator'] },
+              { name: 'Community', paths: ['/commons', '/rewards', '/grand-line'] },
+              { name: 'Explore', paths: ['/features', '/pricing'] },
+            ].map((group) => (
+              <section className="bah-menu-group" aria-label={group.name} key={group.name}>
+                <h3>{group.name}</h3>
+                <div className="bah-menu-group-links">
+                  {group.paths.map((path) => {
+                    const link = links.find((item) => item.to === path);
+                    if (!link) return null;
+                    return (
+                      <NavLink
+                        end={link.to === '/dashboard'}
+                        key={link.to}
+                        to={link.to}
+                        onPointerDown={link.to === '/material' ? warmMaterial : undefined}
+                        onFocus={link.to === '/material' ? warmMaterial : undefined}
+                        onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
+                        onClick={close}
+                      >
+                        {link.shortLabel || link.label}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+            <section className="bah-menu-group bah-menu-more">
+              <button type="button" className="bah-menu-more-toggle" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}>
+                <span>More</span><span aria-hidden="true">{moreOpen ? '−' : '+'}</span>
+              </button>
+              {moreOpen && (
+                <div className="bah-menu-group-links">
+                  {['/examiners', '/contact'].map((path) => {
+                    const link = links.find((item) => item.to === path);
+                    if (!link) return null;
+                    return <NavLink key={link.to} to={link.to} onClick={close}>{link.shortLabel || link.label}</NavLink>;
+                  })}
+                </div>
+              )}
+            </section>
           </nav>
+          {!member && (
+            <div className="bah-menu-account">
+              <Link to="/login" onClick={close}>Sign In</Link>
+              <Link to="/signup" onClick={close}>Get Started</Link>
+            </div>
+          )}
           {/* Three-option segmented control: Light, Dark, System */}
           {canChangeTheme && (<div className="pt-2 pb-1 shrink-0 flex justify-center">
             <div
