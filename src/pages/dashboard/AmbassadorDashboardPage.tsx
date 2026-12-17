@@ -129,6 +129,27 @@ function downloadCsv(filename: string, rows: unknown[][]): void {
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function getLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function getAttemptDateMs(attempt: AmbassadorTestAttempt): number | null {
+  const candidates = [attempt.submittedAt, attempt.createdAt, attempt.date];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    let value: number | null = null;
+    if (typeof candidate === 'number') value = candidate;
+    else if (typeof candidate === 'string') { const parsed = Date.parse(candidate); if (Number.isFinite(parsed)) value = parsed; }
+    else if (typeof candidate.toMillis === 'function') { const parsed = Number(candidate.toMillis()); if (Number.isFinite(parsed)) value = parsed; }
+    else if (typeof candidate.seconds === 'number') value = candidate.seconds * 1000;
+    else if (typeof candidate.toDate === 'function') { const date = candidate.toDate(); const parsed = date instanceof Date ? date.getTime() : NaN; if (Number.isFinite(parsed)) value = parsed; }
+    if (value !== null && Number.isFinite(value) && value > 0) return value;
+  }
+  return null;
+}
 function getNcdPressHandlers(disabled?: boolean) {
   return {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
@@ -168,6 +189,9 @@ export function AmbassadorDashboardPage() {
   const [loadingResults, setLoadingResults] = useState(false);
   const [resultsError, setResultsError] = useState<string | null>(null);
   const resultsRequestIdRef = useRef(0);
+  const [resultSearch, setResultSearch] = useState('');
+  const [resultSort, setResultSort] = useState<'rank' | 'score' | 'name'>('rank');
+  const [resultDateRange, setResultDateRange] = useState<'all' | '7' | '30'>('all');
 
   // Create / Edit Quiz Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -356,22 +380,48 @@ export function AmbassadorDashboardPage() {
     const countSum = withAttempts.reduce((acc, t) => acc + (Number(t.attemptsCount) || 1), 0);
     return countSum > 0 ? Math.round(weightedSum / countSum) : 0;
   })();
-  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(testResults), [testResults]);
-  const resultAveragePct = testResults.length ? Math.round(testResults.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / testResults.length) : 0;
+  const filteredTestResults = React.useMemo(() => {
+    const query = resultSearch.trim().toLocaleLowerCase();
+    const cutoff = resultDateRange === 'all' ? null : Date.now() - Number(resultDateRange) * 24 * 60 * 60 * 1000;
+    const filtered = testResults.filter((row) => {
+      const name = String(row.userName || row.studentName || row.name || '').toLocaleLowerCase();
+      if (query && !name.includes(query)) return false;
+      if (cutoff !== null) { const timestamp = getAttemptDateMs(row); if (timestamp === null || timestamp < cutoff) return false; }
+      return true;
+    });
+    return filtered.sort((a, b) => {
+      if (resultSort === 'name') return String(a.userName || a.studentName || '').localeCompare(String(b.userName || b.studentName || ''));
+      if (resultSort === 'score') return Number(b.percentage || 0) - Number(a.percentage || 0) || Number(a.timeTakenSeconds || 0) - Number(b.timeTakenSeconds || 0);
+      return Number(a.rank ?? Number.MAX_SAFE_INTEGER) - Number(b.rank ?? Number.MAX_SAFE_INTEGER);
+    });
+  }, [testResults, resultSearch, resultSort, resultDateRange]);
+  const resultQuestionMetrics = React.useMemo(() => buildExaminerQuestionMetrics(filteredTestResults), [filteredTestResults]);
+  const resultTrend = React.useMemo(() => {
+    const days = resultDateRange === '7' ? 7 : resultDateRange === '30' ? 30 : 14;
+    const buckets = new Map<string, { label: string; count: number; average: number; total: number }>();
+    for (let offset = days - 1; offset >= 0; offset -= 1) {
+      const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - offset);
+      buckets.set(getLocalDateKey(day), { label: day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), count: 0, average: 0, total: 0 });
+    }
+    filteredTestResults.forEach((row) => { const timestamp = getAttemptDateMs(row); if (timestamp === null) return; const key = getLocalDateKey(new Date(timestamp)); const bucket = buckets.get(key); if (bucket) { bucket.count += 1; bucket.total += Number(row.percentage || 0); bucket.average = Math.round(bucket.total / bucket.count); } });
+    return Array.from(buckets.entries()).map(([key, value]) => ({ key, ...value }));
+  }, [filteredTestResults, resultDateRange]);
+  const filteredAveragePct = filteredTestResults.length ? Math.round(filteredTestResults.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / filteredTestResults.length) : 0;
+  const resultAveragePct = filteredAveragePct;
   const resultCompletionPct = (() => {
     const expected = Number(myTests.find((test) => test.id === selectedResultTestId)?.attemptsCount || 0);
     return expected > 0 ? Math.min(100, Math.round((testResults.length / expected) * 100)) : null;
   })();
-  const resultGradedAttemptCount = testResults.filter((row) => Array.isArray(row.gradedQuestions) && row.gradedQuestions.length > 0).length;
+  const resultGradedAttemptCount = filteredTestResults.filter((row) => Array.isArray(row.gradedQuestions) && row.gradedQuestions.length > 0).length;
   const hardestQuestions = resultQuestionMetrics.filter((question) => question.attempts > 0).slice().sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts).slice(0, 5);
 
   const exportStudentResults = () => {
     const selectedTest = myTests.find((test) => test.id === selectedResultTestId);
-    if (!selectedTest || testResults.length === 0) return;
+    if (!selectedTest || filteredTestResults.length === 0) return;
     const filename = 'boardly-' + selectedTest.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-results.csv';
     downloadCsv(filename, [
       ['Rank', 'Student', 'Score', 'Total Questions', 'Accuracy (%)', 'Time Taken (seconds)', 'Submission Date'],
-      ...testResults.map((row, index) => [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '']),
+      ...filteredTestResults.map((row, index) => [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '']),
     ]);
   };
 
@@ -1427,8 +1477,17 @@ export function AmbassadorDashboardPage() {
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {testResults.map((r, index) => {
+                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+                    <label className="min-w-0"><span className="sr-only">Search students</span><input type="search" value={resultSearch} onChange={(event) => setResultSearch(event.target.value)} placeholder="Search student name…" className="w-full min-h-[42px] rounded-xl px-3 text-sm bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]" /></label>
+                    <label className="min-w-0"><span className="sr-only">Sort student results</span><select value={resultSort} onChange={(event) => setResultSort(event.target.value as 'rank' | 'score' | 'name')} className="w-full min-h-[42px] rounded-xl px-3 text-xs bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]"><option value="rank">Sort: Rank</option><option value="score">Sort: Highest score</option><option value="name">Sort: Student name</option></select></label>
+                    <label className="min-w-0"><span className="sr-only">Filter result dates</span><select value={resultDateRange} onChange={(event) => setResultDateRange(event.target.value as 'all' | '7' | '30')} className="w-full min-h-[42px] rounded-xl px-3 text-xs bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]"><option value="all">All dates</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+                  </div>
+                  <p className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Showing {filteredTestResults.length} of {testResults.length} submissions. Analytics and exports use this filtered set.</p>
+                  {filteredTestResults.length === 0 ? (
+                    <div className="ncd-empty-box" role="status"><Users size={24} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} /><p className="text-xs font-semibold" style={{ color: 'var(--cw-text)' }}>No matching submissions</p><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Try a different student name or date range.</p></div>
+                  ) : (
+                    <div className="space-y-2.5">
+                    {filteredTestResults.map((r, index) => {
                       const rank = r.rank ?? index + 1;
                       const mins = Math.floor((r.timeTakenSeconds || 0) / 60);
                       const secs = (r.timeTakenSeconds || 0) % 60;
@@ -1511,7 +1570,8 @@ export function AmbassadorDashboardPage() {
                         </div>
                       );
                     })}
-                  </div>
+                    </div>
+                  )}
                 )}
               </div>
 
@@ -1529,9 +1589,19 @@ export function AmbassadorDashboardPage() {
                   </div>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{testResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{filteredTestResults.length}</p></div>
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Recorded / reported attempts</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{testResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{filteredTestResults.length}</p></div>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2"><div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>SUBMISSION TREND</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Daily submissions and average accuracy from recorded timestamps.</p></div><span className="text-[10px] shrink-0" style={{ color: 'var(--cw-muted)' }}>Last {resultDateRange === 'all' ? '14' : resultDateRange} days</span></div>
+                    <div className="flex gap-1.5 items-end min-h-[132px] overflow-x-auto pb-1" style={{ display: 'grid', gridTemplateColumns: `repeat(${resultTrend.length}, minmax(24px, 1fr))`, minWidth: `${resultTrend.length * 34}px` }} role="img" aria-label="Daily submission counts and average accuracy for the selected test">
+                      {resultTrend.map((day) => {
+                        const maxCount = Math.max(1, ...resultTrend.map((item) => item.count));
+                        const height = day.count ? Math.max(8, Math.round((day.count / maxCount) * 78)) : 3;
+                        return <div key={day.key} className="min-w-0 flex flex-col items-center justify-end gap-1 h-full"><span className="text-[9px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{day.count || ''}</span><div className="w-full rounded-t-md overflow-hidden flex items-end bg-[var(--surface-raised)]" style={{ height: 82 }}><div className="w-full rounded-t-md bg-[var(--cw-red-text)] transition-[height] duration-300" style={{ height: height }} title={day.count + ' submissions'} /></div><span className="text-[8px] sm:text-[9px] whitespace-nowrap" style={{ color: 'var(--cw-muted)' }}>{day.label}</span>{day.count > 0 && <span className="text-[8px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{day.average}%</span>}</div>;
+                      })}
+                    </div>
                   </div>
                   <div className="space-y-3">
                     <div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>MOST DIFFICULT QUESTIONS</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Ranked by lowest observed accuracy across graded responses.</p></div>
