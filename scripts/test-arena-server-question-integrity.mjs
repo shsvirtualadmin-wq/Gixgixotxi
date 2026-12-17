@@ -11,6 +11,7 @@ assert.ok(worker.includes("const progressMatch = path.match(/^\\/api\\/tests\\/(
 assert.match(worker, /action === 'answer'/);
 assert.match(worker, /action === 'advance'/);
 assert.match(worker, /TEST_ALREADY_IN_PROGRESS/, 'Test questions must not be editable after an attempt starts');
+assert.match(worker, /ALREADY_ATTEMPTED.*409|This attempt has already been submitted/, 'Submitted attempts must reject later answer writes');
 assert.match(worker, /arenaSaveQuestionAnswer\(db, testId, user\.uid/);
 assert.match(worker, /const rawAnswers = progress\.answers \|\| \{\}/, 'Final scoring must use persisted answers, not the client answer payload');
 
