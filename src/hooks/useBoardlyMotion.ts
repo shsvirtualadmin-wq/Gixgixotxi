@@ -120,15 +120,21 @@ function installTouchMotion() {
   }
   scan(document.body);
   const changes = new MutationObserver((records) => {
+    let removedElements = false;
     for (const record of records) {
-      record.addedNodes.forEach(scan);
-      for (const node of record.removedNodes) {
-        if (!(node instanceof Element)) continue;
-        for (const el of pending) {
-          if (el === node || node.contains(el)) {
-            observer.unobserve(el);
-            pending.delete(el);
-          }
+      record.addedNodes.forEach(node => {
+        if (node.isConnected) scan(node);
+      });
+      if (!removedElements && Array.from(record.removedNodes).some(node => node instanceof Element)) {
+        removedElements = true;
+      }
+    }
+    // A React list update can remove many siblings in the same batch.
+    if (removedElements) {
+      for (const el of pending) {
+        if (!el.isConnected) {
+          observer.unobserve(el);
+          pending.delete(el);
         }
       }
     }

@@ -69,7 +69,7 @@ export function PricingPage() {
   const { requireAuth } = useAuthGate();
   const { planStatus, activeTrial, planLoaded, refreshPlanStatus } = useEffectivePlan();
   const trial = useTrialStatus();
-  const { config: plansConfig } = usePlansConfig();
+  const { config: plansConfig, loading: loadingPlans } = usePlansConfig();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
@@ -316,7 +316,7 @@ export function PricingPage() {
                         style={{ color: '#8ea0bf' }}
                         strokeWidth={2.8}
                       />
-                      <span>{feat}</span>
+                      <span>{loadingPlans && /AI credits/i.test(feat) ? 'Checking AI credits…' : feat}</span>
                     </li>
                   ))}
                   {(basePlans.free.excluded || []).map((ex) => (
@@ -442,7 +442,7 @@ export function PricingPage() {
                             style={{ color: checkColor }}
                             strokeWidth={2.8}
                           />
-                          <span>{feat}</span>
+                          <span>{loadingPlans && /AI credits/i.test(feat) ? 'Checking AI credits…' : feat}</span>
                         </li>
                       ))}
                     </ul>
@@ -510,16 +510,16 @@ export function PricingPage() {
                     <tr key={row.feature} className="hover:bg-[var(--surface-hover)] transition-colors">
                       <td className="p-4 sm:p-5 text-[var(--text)] font-medium">{row.feature}</td>
                       <td className="p-4 sm:p-5 text-center text-[var(--muted)] tabular-nums">
-                        {row.free}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.free}
                       </td>
                       <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
-                        {row.pro}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.pro}
                       </td>
                       <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
-                        {row.plus}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.plus}
                       </td>
                       <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
-                        {row.max}
+                        {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.max}
                       </td>
                     </tr>
                   ))}

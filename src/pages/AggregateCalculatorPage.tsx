@@ -482,12 +482,11 @@ export default function AggregateCalculatorPage() {
         )}
         <div hidden={merit}>
           <div className="space-y-4">
-              <div hidden={merit}>
             <section className={panel}>
               <div className="grid min-w-0 gap-4">
                 {track.routes && (
                   <label className="min-w-0 font-semibold">
-                    1. Choose your admission route
+                    Choose your admission route
                     <select
                       className={control}
                       value={routeIndex}
@@ -531,7 +530,6 @@ export default function AggregateCalculatorPage() {
               Free, no account required. Your marks stay in this browser tab.
               Estimates don’t check admission eligibility or guarantee a seat.
             </p>
-              </div>
           </div>
         </div>
       </article>
