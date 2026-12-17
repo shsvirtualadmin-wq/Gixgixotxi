@@ -1268,7 +1268,7 @@ export function AuthCard({
           <a className="underline font-semibold" href="/mcqs">Practice without signing up</a>
         </p>
       )}
-      {/* 6. Continue with Google (white pill), then 7. Continue as guest (glass pill) */}
+      {/* 6. Continue with Google (white pill), then 7. Continue as guest (matching white pill) */}
       <div className="flex flex-col gap-3">
         <button
           type="button"
@@ -1306,9 +1306,9 @@ export function AuthCard({
           type="button"
           onClick={handleStartGuestMode}
           disabled={googleLoading || loading}
-          className="btn-secondary w-full min-h-[52px] px-5 rounded-full text-xs sm:text-sm font-semibold text-[var(--text)] cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
+          className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
         >
-          <UserCheck size={16} className="text-[#D71921] shrink-0" />
+          <UserCheck size={19} className="text-[#D71921] shrink-0" />
           <span>{t('auth.continueAsGuest')}</span>
         </button>
       </div>
