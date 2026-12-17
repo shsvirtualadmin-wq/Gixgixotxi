@@ -25,6 +25,8 @@ test('account deletion explicitly removes Firestore subcollections and UID-linke
     "'follows'",
   ]) assert.ok(deletion.includes(path), 'missing cleanup path: ' + path);
   assert.ok(deletion.includes("{ coll: 'testAttempts', field: 'userId' }"));
+  assert.ok(deletion.includes("{ coll: 'attempts', field: 'uid' }"));
+  assert.ok(deletion.includes("{ coll: 'testAttempts', field: 'uid' }"));
   assert.ok(deletion.includes('getDocsFromServer(buildQuery())'));
   assert.ok(deletion.includes('await batch.commit()'));
 });
