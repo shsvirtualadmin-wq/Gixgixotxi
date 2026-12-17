@@ -117,6 +117,7 @@ export function GrandLineTestRunnerPage() {
   const [savingAnswer, setSavingAnswer] = useState(false);
   const questionDeadlineRef = useRef<number | null>(null);
   const syncingProgressRef = useRef(false);
+  const progressRetryAfterRef = useRef(0);
   const loadedIdentityRef = useRef('');
   const attemptIdentity = `${testId}:${user?.uid || ''}:${isResultMode ? 'result' : 'attempt'}`;
   const authReady = !authLoading || loadedIdentityRef.current === attemptIdentity;
@@ -244,6 +245,7 @@ export function GrandLineTestRunnerPage() {
     setQuestionTimeLeftSec(0);
     setSavingAnswer(false);
     syncingProgressRef.current = false;
+    progressRetryAfterRef.current = 0;
     setCurrentIndex(0);
     setAnswers({});
     setSubmitting(false);
@@ -548,10 +550,12 @@ export function GrandLineTestRunnerPage() {
       const questionDeadline = questionDeadlineRef.current ?? now;
       const remaining = Math.max(0, Math.ceil((questionDeadline - now) / 1000));
       setQuestionTimeLeftSec(remaining);
-      if (remaining > 0 || syncingProgressRef.current) return;
+      if (remaining > 0 || syncingProgressRef.current || Date.now() < progressRetryAfterRef.current) return;
       syncingProgressRef.current = true;
       getArenaQuestionProgress(test.id)
         .then((progress) => {
+          progressRetryAfterRef.current = 0;
+          questionDeadlineRef.current = Date.now() + Math.max(250, Number(progress.questionDeadlineAt || 0) - getServerNowMs());
           setAnswers(progress.answers || {});
           setCurrentIndex(Math.max(0, Math.min(test.questions.length, Number(progress.currentPosition || 0))));
           setQuestionDeadlineAt(Number(progress.questionDeadlineAt || 0));
@@ -560,6 +564,7 @@ export function GrandLineTestRunnerPage() {
           }
         })
         .catch((error) => {
+          progressRetryAfterRef.current = Date.now() + 2000;
           // Do not advance locally when the server cannot confirm the next question.
           showApiToast('Could not verify the next question. Please check your connection.', 'error');
           console.warn('[Arena] Question progress sync failed:', error);
