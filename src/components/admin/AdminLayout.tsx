@@ -213,6 +213,7 @@ function AdminLayoutInner() {
 
   const cachedBadges = getCachedAdminNavBadges();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   const [navQuery, setNavQuery] = useState('');
   const menuButton = useRef<HTMLButtonElement>(null);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(
@@ -324,8 +325,8 @@ function AdminLayoutInner() {
       Wallets: 'Finance',
       Announcements: 'Growth',
       Ads: 'Growth',
-      Health: 'System',
-      'Audit logs': 'System',
+      Health: 'More tools',
+      'Audit logs': 'More tools',
     };
     const aliases: Record<string, string> = {
       Users: 'students accounts profiles',
@@ -503,8 +504,20 @@ function AdminLayoutInner() {
             {groupedNav.length === 0 && <p className="bw-nav-empty" role="status">No matching tools.</p>}
             {groupedNav.map((group) => (
               <div key={group.name} className="bw-nav-group">
-                <div className="sa-g">{group.name}</div>
-                {group.items.map((item) => {
+                {group.name === 'More tools' ? (
+                  <button
+                    type="button"
+                    className="bw-nav-more-toggle"
+                    aria-expanded={moreToolsOpen || Boolean(navQuery.trim())}
+                    onClick={() => setMoreToolsOpen((open) => !open)}
+                  >
+                    <span>{group.name}</span>
+                    <span aria-hidden="true">{moreToolsOpen || navQuery.trim() ? '−' : '+'}</span>
+                  </button>
+                ) : (
+                  <div className="sa-g">{group.name}</div>
+                )}
+                {(group.name !== 'More tools' || moreToolsOpen || Boolean(navQuery.trim())) && group.items.map((item) => {
                   const Icon = item.icon;
                   const locked = isNavItemLocked(item);
                   const badgeCount = locked ? 0 : getPendingBadgeCount(item);
