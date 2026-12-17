@@ -45,6 +45,13 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
     <div className="grid gap-4 md:grid-cols-[3fr_2fr] md:items-start">
       <section className={panel}>
         <h2 className="text-xl font-bold">Enter your scores</h2>
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span role="status">{points.filter(p => p !== null).length} of {points.length} scores complete</span>
+          <button type="button" className="min-h-11 font-semibold underline" onClick={() => {
+            setScores(route.criteria.map(() => ({ earned: '', total: '' })));
+            setTarget('');
+          }}>Clear scores</button>
+        </div>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Enter your school marks and totals as printed. Entrance tests use the
           score scale shown.

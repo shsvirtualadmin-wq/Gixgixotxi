@@ -21,7 +21,7 @@ html:not(.ui-glass) .lg-glass-uni-section {
 }
 
 /* ==========================================================================
-   A1 & A3 — TOKENS, SURFACES & SINGLE RED ACCENT (#D71921)
+   A1 & A3 — TOKENS, SURFACES & SINGLE RED ACCENT (#6C4DFF)
    ========================================================================== */
 html.ui-glass {
   /* Core backgrounds (synced with canonical dark tokens) */
@@ -49,12 +49,12 @@ html.ui-glass {
   --dim: #9fa4b3;
 
   /* Single red accent */
-  --red: #d71921;
-  --accent: #d71921;
-  --accent-glow: rgba(215, 25, 33, 0.28);
+  --red: #6C4DFF;
+  --accent: #6C4DFF;
+  --accent-glow: rgba(108, 77, 255, 0.28);
   --green: #4ade80;
   --amber: #fbbf24;
-  --cyan: #d71921;
+  --cyan: #6C4DFF;
 
   /* Radii & blur */
   --r-xl: 28px;
@@ -103,8 +103,8 @@ html.ui-glass.light {
   --muted: var(--mute);
   --text-muted: var(--mute);
   --dim: #555b69;
-  --red: #c9141d;
-  --accent: #c9141d;
+  --red: #6C4DFF;
+  --accent: #6C4DFF;
   --green: #047857;
   --amber: #92400e;
   --lg-surface-gradient: none;
@@ -133,7 +133,7 @@ html.ui-glass body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(220px circle at 16% 5%, rgba(215, 25, 33, 0.085) 0%, transparent 70%),
+    radial-gradient(220px circle at 16% 5%, rgba(108, 77, 255, 0.085) 0%, transparent 70%),
     radial-gradient(280px circle at 86% 10%, rgba(255, 255, 255, 0.03) 0%, transparent 68%);
 }
 
@@ -516,7 +516,7 @@ html.ui-glass .dashboard-main-scroll [data-student-page] {
 }
 
 /* ==========================================================================
-   A3 — PILLS & BUTTONS (#D71921 IS THE ONLY ACCENT WITH SUBTLE GLOW)
+   A3 — PILLS & BUTTONS (#6C4DFF IS THE ONLY ACCENT WITH SUBTLE GLOW)
    ========================================================================== */
 html.ui-glass .lg-pill {
   display: inline-flex;
@@ -556,33 +556,33 @@ html.ui-glass .lg-pill--red,
 html.ui-glass .lg-pill--accent,
 html.ui-glass .lg-pill--info,
 html.ui-glass .lg-pill--cyan {
-  background: rgba(215, 25, 33, 0.15);
-  border-color: rgba(215, 25, 33, 0.38);
-  color: #ff6b72;
+  background: rgba(108, 77, 255, 0.15);
+  border-color: rgba(108, 77, 255, 0.38);
+  color: #BBAEFF;
 }
 
 html.ui-glass[data-theme="light"] .lg-pill--danger,
 html.ui-glass[data-theme="light"] .lg-pill--error,
 html.ui-glass[data-theme="light"] .lg-pill--red,
 html.ui-glass[data-theme="light"] .lg-pill--accent {
-  color: #D71921;
+  color: #6C4DFF;
 }
 
-/* Primary red buttons & active pills: #D71921 with subtle glow */
-html.ui-glass [data-admin-page] button.bg-\[\#D71921\],
+/* Primary red buttons & active pills: #6C4DFF with subtle glow */
+html.ui-glass [data-admin-page] button.bg-\[\#6C4DFF\],
 html.ui-glass [data-admin-page] button.bg-\[var\(--red\)\],
 html.ui-glass [data-admin-page] button.bg-\[var\(--accent\)\],
-html.ui-glass [data-admin-sheet] button.bg-\[\#D71921\],
+html.ui-glass [data-admin-sheet] button.bg-\[\#6C4DFF\],
 html.ui-glass [data-admin-sheet] button.bg-\[var\(--red\)\],
 html.ui-glass [data-student-page="crew"] .cw-btn-red,
 html.ui-glass [data-student-page="crew-dashboard"] .cw-btn-red,
 html.ui-glass [data-student-page="commons"] button.bg-accent {
-  background: #D71921 !important;
+  background: #6C4DFF !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 14px rgba(215, 25, 33, 0.28) !important;
+    0 4px 14px rgba(108, 77, 255, 0.28) !important;
 }
 
 /* ==========================================================================
@@ -738,10 +738,10 @@ html.ui-glass [data-admin-page="payments"] [role="tablist"] {
 html.ui-glass .lg-segmented-indicator,
 html.ui-glass [data-admin-page="payments"] [role="tablist"] > div[aria-hidden="true"] {
   border-radius: var(--r-pill) !important;
-  background: #D71921 !important;
+  background: #6C4DFF !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 4px 14px rgba(215, 25, 33, 0.32) !important;
+    0 4px 14px rgba(108, 77, 255, 0.32) !important;
   transition:
     transform 550ms cubic-bezier(0.34, 1.5, 0.5, 1),
     opacity 200ms ease !important;
@@ -778,23 +778,23 @@ html.ui-glass [data-admin-page="payments"] [role="tablist"] > button[role="tab"]
   text-overflow: ellipsis !important;
 }
 
-/* Active tab pill state (#D71921 + subtle glow) */
-html.ui-glass [data-admin-page] div:has(> [data-testid="tab-pending-requests"]) > button.bg-\[\#D71921\],
+/* Active tab pill state (#6C4DFF + subtle glow) */
+html.ui-glass [data-admin-page] div:has(> [data-testid="tab-pending-requests"]) > button.bg-\[\#6C4DFF\],
 html.ui-glass [data-admin-page="kobans"] .akb-tab-btn--active,
 html.ui-glass [data-admin-page="applications"] div.rounded-\[16px\]:has(> button) > button.bg-\[var\(--text\)\],
 html.ui-glass [data-admin-page="audit-logs"] div.rounded-\[16px\]:has(> button) > button.bg-\[var\(--text\)\],
 html.ui-glass [data-admin-page="pricing"] div.rounded-xl:has(> button) > button.bg-\[var\(--text\)\] {
-  background: #D71921 !important;
+  background: #6C4DFF !important;
   color: #ffffff !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.30),
-    0 4px 14px rgba(215, 25, 33, 0.28) !important;
+    0 4px 14px rgba(108, 77, 255, 0.28) !important;
 }
 
 /* ==========================================================================
    A6 — USERS FILTERS
    Clean labeled groups with tidy wrapping, uniform chip size, and clear
-   #D71921 active state with press/bubble feedback.
+   #6C4DFF active state with press/bubble feedback.
    ========================================================================== */
 html.ui-glass [data-admin-page="users"] [data-users-search-wrap] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
 html.ui-glass [data-admin-page="users"] [data-users-search-wrap] input,
@@ -887,12 +887,12 @@ html.ui-glass [data-admin-page="users"] [data-users-filter-chips] > button {
 }
 
 html.ui-glass [data-admin-page="users"] [data-users-filter-chips] > button[data-active="true"] {
-  background: #D71921 !important;
-  border-color: #D71921 !important;
+  background: #6C4DFF !important;
+  border-color: #6C4DFF !important;
   color: #ffffff !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 12px rgba(215, 25, 33, 0.30) !important;
+    0 4px 12px rgba(108, 77, 255, 0.30) !important;
 }
 
 /* ==========================================================================
@@ -1019,14 +1019,14 @@ html.ui-glass [data-admin-section="grand-line-tests"] .text-\[\#9a9aa2\] {
   box-shadow: 0 8px 24px rgba(15, 16, 20, 0.06) !important;
 }
 
-[data-theme="light"] [data-student-page="messages"] .text-white:not(.boardly-red-pill):not(.bg-\[\#D71921\]),
-[data-theme="light"] [data-student-page="messages-chat"] .text-white:not(.boardly-red-pill):not(.bg-\[\#D71921\]) {
+[data-theme="light"] [data-student-page="messages"] .text-white:not(.boardly-red-pill):not(.bg-\[\#6C4DFF\]),
+[data-theme="light"] [data-student-page="messages-chat"] .text-white:not(.boardly-red-pill):not(.bg-\[\#6C4DFF\]) {
   color: var(--text) !important;
 }
 
 [data-theme="light"] [data-student-page="messages"] [role="tab"][aria-selected="true"],
 [data-theme="light"] [data-student-page="messages"] [role="tab"][aria-selected="true"] span,
-[data-theme="light"] [data-student-page="messages-chat"] .bg-\[\#D71921\],
+[data-theme="light"] [data-student-page="messages-chat"] .bg-\[\#6C4DFF\],
 [data-theme="light"] [data-student-page="messages-chat"] .boardly-red-pill,
 [data-theme="light"] [data-student-page="messages"] .boardly-red-pill {
   color: #ffffff !important;

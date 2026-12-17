@@ -1,3 +1,4 @@
+import { usePlansConfig } from '@/hooks/usePlansConfig';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -26,6 +27,7 @@ const SECTIONS = [
 ];
 
 export const TermsPage: React.FC = () => {
+  const { config: creditPlans, loading: loadingCredits } = usePlansConfig();
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
@@ -322,7 +324,7 @@ export const TermsPage: React.FC = () => {
                 practice tests, subject drills, and Boardly Arena competitive mocks. Every plan has
                 clear numeric allowances: Free (10 tests/day, 30 AI credits/month), Plus (30
                 tests/day, 300 AI credits/month), Pro (60 tests/day, 800 AI credits/month), and
-                Max (120 tests/day, 2,000 AI credits/month).
+                Max (120 tests/day, {loadingCredits ? '…' : creditPlans.max.aiCreditsPerMonth.toLocaleString('en-US')} AI credits/month).
               </li>
               <li>
                 <strong>Daily Streaks &amp; Zenryu Dragon Egg Companion:</strong> Daily study

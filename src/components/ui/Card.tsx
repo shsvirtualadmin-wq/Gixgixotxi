@@ -12,7 +12,7 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
  * Shared Card component for Nothing OS style:
  * - Padding 24px (20px under 400px wide)
  * - Radius 24px
- * - 1px border (#2A2A2A or #D71921 if red variant)
+ * - 1px border (#2A2A2A or #6C4DFF if red variant)
  * - Solid background #111 (or var(--card))
  * - Display flex, flex-direction column, gap 12px
  * - No fixed height or min-height

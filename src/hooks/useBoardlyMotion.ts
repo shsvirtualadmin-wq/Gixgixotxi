@@ -19,7 +19,7 @@ const skip =
   '[data-boardly-motion-static], [contenteditable], [role="timer"], time, [aria-live], .katex, pre, [data-motion-skip]';
 // One predictable entrance direction prevents adjacent elements from
 // colliding visually as they reveal during scroll.
-const effects = ["translateY(8px)"];
+const effects = ["translateY(14px)"];
 const numberPattern = /^([+]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%|\+|k|K|M| XP)?$/;
 
 export function useBoardlyMotion() {
@@ -93,11 +93,11 @@ function installTouchMotion() {
       seen.add(el);
       el.animate(
         [
-          { opacity: 0, transform: "translate3d(0, 8px, 0)" },
+          { opacity: 0, transform: "translate3d(0, 16px, 0)" },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ],
         {
-          duration: entranceMs,
+          duration: 520,
           easing: ease,
           fill: "none",
         },

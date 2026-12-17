@@ -1,3 +1,4 @@
+import { usePlansConfig } from '@/hooks/usePlansConfig';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSmoothMode } from '@/utils/smoothMode';
 import {
@@ -80,6 +81,7 @@ function PreviewPanel({ screen, visible, children }: {
 }
 
 export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
+  const { config: creditPlans, loading: loadingCredits } = usePlansConfig();
   const [activeScreen, setActiveScreen] = useState<PreviewItem['screen']>(0);
   const [rotate, setRotate] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -424,7 +426,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                         Clear Plans Built for Real Prep
                       </div>
                       <div className="text-[11px] text-white/70">
-                        Up to 120 tests/day, 2,000 AI credits/mo, and 10 PDFs/hr on Max
+                        Up to 120 tests/day, {loadingCredits ? '…' : creditPlans.max.aiCreditsPerMonth.toLocaleString('en-US')} AI credits/mo, and 10 PDFs/hr on Max
                       </div>
                     </div>
                   </div>

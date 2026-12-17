@@ -157,6 +157,7 @@ export function TestResultPage() {
     <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col gap-6 min-w-0 max-w-full overflow-x-hidden">
       {/* Hero Scorecard */}
       <div className="glass-panel motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200 rounded-[32px] p-5 sm:p-8 flex flex-col items-center text-center gap-4 w-full max-w-full min-w-0">
+        {percentage >= 75 && <img src="/bodi-proud.webp" alt="" width={64} height={64} className="inline-block shrink-0 align-middle" />}
         <span className="section-chip break-words max-w-full text-center">
           {t('test.resultsTitle')} · {attempt.subject ?? t('nav.practice')}
         </span>
@@ -397,7 +398,7 @@ export function TestResultPage() {
                   onClick={() => setFilter(tab.id)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#D71921] text-white font-semibold shadow-sm'
+                      ? 'bg-[#6C4DFF] text-white font-semibold shadow-sm'
                       : 'glass-pill text-[var(--text-muted)] hover:text-[var(--text)]'
                   }`}
                 >

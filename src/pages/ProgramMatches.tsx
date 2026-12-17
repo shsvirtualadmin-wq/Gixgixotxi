@@ -25,9 +25,9 @@ export function ProgramReport({
 }: Props & { subjects: string[] }) {
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState(false);
-  const saved = interests(subjects);
   const [interest, setInterest] = useState('');
   const saved = interests(interest ? [interest] : subjects);
+  const results = programsFor(trackId, route, points, saved);
   const filtered = results.filter(
     (r) =>
       (!focus || !saved.length || r.related.length) &&

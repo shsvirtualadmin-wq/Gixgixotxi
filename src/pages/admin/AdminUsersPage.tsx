@@ -125,6 +125,7 @@ interface UserActionsMenuProps {
   onClose: () => void;
   onSelect: (user: UserProfile, section?: UserOverrideSection) => void;
   copiedUid: string | null;
+  copyFailed: boolean;
   onCopyId: (uid: string, value: string) => void;
 }
 
@@ -166,6 +167,7 @@ function UserActionsMenu({
   onClose,
   onSelect,
   copiedUid,
+  copyFailed,
   onCopyId,
 }: UserActionsMenuProps) {
   const { theme } = useAdminTheme();
@@ -333,7 +335,7 @@ function UserActionsMenu({
           ) : (
             <Copy size={14} className="text-[var(--text-muted)] shrink-0" />
           )}
-          <span>{copiedUid === u.uid ? 'Copied UID' : 'Copy User ID'}</span>
+          <span role="status">{copiedUid === u.uid ? 'Copied UID' : copyFailed ? 'Copy failed. Try again' : 'Copy User ID'}</span>
         </button>
       </div>
     </div>,
@@ -1078,14 +1080,23 @@ export function AdminUsersPage() {
     setMenuState(null);
   }, []);
 
-  const handleCopyId = useCallback((uid: string, value: string) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(value).catch(() => {});
+  const copyRequest = useRef(0);
+  const [copyFailureUid, setCopyFailureUid] = useState<string | null>(null);
+  const handleCopyId = useCallback(async (uid: string, value: string) => {
+    const request = ++copyRequest.current;
+    setCopiedUid(null);
+    setCopyFailureUid(null);
+    try {
+      await navigator.clipboard.writeText(value);
+      if (request === copyRequest.current) setCopiedUid(uid);
+    } catch {
+      if (request === copyRequest.current) setCopyFailureUid(uid);
     }
-    setCopiedUid(uid);
     window.setTimeout(() => {
-      setCopiedUid((curr) => (curr === uid ? null : curr));
-    }, 1500);
+      if (request !== copyRequest.current) return;
+      setCopiedUid(null);
+      setCopyFailureUid(null);
+    }, 2500);
   }, []);
 
   // Backfill names state
@@ -3174,6 +3185,7 @@ export function AdminUsersPage() {
         onClose={handleCloseMenu}
         onSelect={handleSelectUser}
         copiedUid={copiedUid}
+        copyFailed={copyFailureUid === menuState?.user.uid}
         onCopyId={handleCopyId}
       />
 
