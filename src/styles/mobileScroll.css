@@ -1,10 +1,10 @@
 /* Keep the moving glass area limited to the header and actual dock pill.
    Only an open, scroll-locked menu gets a full-screen backdrop. */
 html:root {
-  --nav-top-tint: rgb(19 19 23 / 82%);
-  --nav-top-solid: #17171b;
-  --nav-glass: rgb(25 25 29 / 82%);
-  --nav-solid: #19191d;
+  --nav-top-tint: rgb(37 26 76 / 91%);
+  --nav-top-solid: #221A47;
+  --nav-glass: rgb(27 23 49 / 86%);
+  --nav-solid: #1B1731;
   --nav-sheet: rgb(28 28 32 / 94%);
   --nav-scrim: rgb(5 6 12 / 54%);
   --nav-frost: blur(20px) saturate(125%);
@@ -12,9 +12,9 @@ html:root {
 }
 
 html:root:is(.light, [data-theme="light"]) {
-  --nav-top-tint: linear-gradient(135deg, rgb(117 9 25 / 90%), rgb(171 16 36 / 84%));
-  --nav-top-solid: #92122a;
-  --nav-glass: rgb(255 255 255 / 83%);
+  --nav-top-tint: linear-gradient(135deg, rgb(63 35 172 / 95%), rgb(91 57 220 / 94%));
+  --nav-top-solid: #4931C9;
+  --nav-glass: rgb(246 243 255 / 88%);
   --nav-solid: #fafafa;
   --nav-sheet: rgb(253 253 253 / 95%);
   --nav-scrim: rgb(13 15 23 / 42%);
