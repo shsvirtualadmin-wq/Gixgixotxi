@@ -1477,6 +1477,7 @@ export function AmbassadorDashboardPage() {
                     </p>
                   </div>
                 ) : (
+                  <>
                   <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
                     <label className="min-w-0"><span className="sr-only">Search students</span><input type="search" value={resultSearch} onChange={(event) => setResultSearch(event.target.value)} placeholder="Search student name…" className="w-full min-h-[42px] rounded-xl px-3 text-sm bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]" /></label>
                     <label className="min-w-0"><span className="sr-only">Sort student results</span><select value={resultSort} onChange={(event) => setResultSort(event.target.value as 'rank' | 'score' | 'name')} className="w-full min-h-[42px] rounded-xl px-3 text-xs bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]"><option value="rank">Sort: Rank</option><option value="score">Sort: Highest score</option><option value="name">Sort: Student name</option></select></label>
@@ -1572,6 +1573,7 @@ export function AmbassadorDashboardPage() {
                     })}
                     </div>
                   )}
+                  </>
                 )}
               </div>
 
