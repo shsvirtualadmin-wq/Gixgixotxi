@@ -22,3 +22,7 @@ test('payment rejection requires a fresh pending request belonging to the select
   assert.ok(reject.includes("snap.data().status !== 'pending'"));
   assert.ok(reject.includes('snap.data().userId !== targetUid'));
 });
+
+test('payment approval falls back to the canonical plan catalog when remote config is unavailable', () => {
+  assert.ok(service.includes('fetchPlansConfigOnce().catch(() => null)'));
+});
