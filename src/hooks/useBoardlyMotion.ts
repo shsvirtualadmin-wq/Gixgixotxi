@@ -48,7 +48,7 @@ export function useBoardlyMotion() {
         stop?.();
         // Touch users keep CSS feedback and the hero tour without DOM-wide scans,
         // count rewrites, pointer ripples or a second scroll listener.
-        stop = lite ? () => {} : installMotion();
+        stop = lite ? installTouchMotion() : installMotion();
         root.setAttribute("data-bm-enabled", "");
       } else {
         stop?.();
@@ -69,6 +69,85 @@ export function useBoardlyMotion() {
       root.removeAttribute("data-bm-enabled");
     };
   }, []);
+}
+
+
+/**
+ * Lightweight scroll reveals for touch devices.
+ * Keep the animation language consistent: cards rise gently into place;
+ * never alternate directions or animate nested card contents independently.
+ */
+function installTouchMotion() {
+  const events = new AbortController();
+  const seen = new WeakSet<Element>();
+  const pending = new Set<Element>();
+  const selector = [
+    "main [data-motion-card]",
+    "main .glass-card",
+    "main .glass-card-highlight",
+    "main .glass-panel",
+    "main .sa-card",
+    "main .grid > article",
+    "main .grid > a",
+  ].join(",");
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const el = entry.target as HTMLElement;
+      pending.delete(el);
+      observer.unobserve(el);
+      if (!el.isConnected || el.closest(
+        '[data-boardly-motion-static], [data-motion-skip], [aria-live], [role="timer"], time, .katex, pre'
+      )) continue;
+      seen.add(el);
+      el.animate(
+        [
+          { opacity: 0, transform: "translate3d(0, 16px, 0)" },
+          { opacity: 1, transform: "translate3d(0, 0, 0)" },
+        ],
+        {
+          duration: 520,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "both",
+        },
+      );
+    }
+  }, { threshold: 0.08, rootMargin: "0px 0px -6% 0px" });
+
+  function visit(el: HTMLElement) {
+    if (!el.matches(selector) || seen.has(el) || pending.has(el)) return;
+    if (el.closest('[data-boardly-motion-static], [data-motion-skip]')) return;
+    pending.add(el);
+    observer.observe(el);
+  }
+  function scan(node: Node) {
+    if (!(node instanceof HTMLElement)) return;
+    visit(node);
+    node.querySelectorAll<HTMLElement>(selector).forEach(visit);
+  }
+  scan(document.body);
+  const changes = new MutationObserver((records) => {
+    for (const record of records) {
+      record.addedNodes.forEach(scan);
+      for (const node of record.removedNodes) {
+        if (!(node instanceof Element)) continue;
+        for (const el of pending) {
+          if (el === node || node.contains(el)) {
+            observer.unobserve(el);
+            pending.delete(el);
+          }
+        }
+      }
+    }
+  });
+  changes.observe(document.body, { childList: true, subtree: true });
+
+  return () => {
+    events.abort();
+    changes.disconnect();
+    observer.disconnect();
+    pending.clear();
+  };
 }
 
 function installMotion() {
