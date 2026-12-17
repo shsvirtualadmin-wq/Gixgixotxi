@@ -406,3 +406,33 @@
     padding: 10px;
   }
 }
+
+
+[data-admin-shell="true"] .bw-nav-more-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sa-mu);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+[data-admin-shell="true"] .bw-nav-more-toggle:hover {
+  background: var(--sa-sf);
+  color: var(--sa-ink);
+}
+[data-admin-shell="true"] .sa-nav.open .bw-nav-more-toggle {
+  min-height: 42px;
+  padding: 4px 6px;
+  font-size: 11px;
+}
