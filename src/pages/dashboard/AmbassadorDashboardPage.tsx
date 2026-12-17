@@ -1470,8 +1470,14 @@ export function AmbassadorDashboardPage() {
                     </p>
                   </div>
                 ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+                    <label className="min-w-0"><span className="sr-only">Search students</span><input type="search" value={resultSearch} onChange={(event) => setResultSearch(event.target.value)} placeholder="Search student name…" className="w-full min-h-[42px] rounded-xl px-3 text-sm bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]" /></label>
+                    <label className="min-w-0"><span className="sr-only">Sort student results</span><select value={resultSort} onChange={(event) => setResultSort(event.target.value as 'rank' | 'score' | 'name')} className="w-full min-h-[42px] rounded-xl px-3 text-xs bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]"><option value="rank">Sort: Rank</option><option value="score">Sort: Highest score</option><option value="name">Sort: Student name</option></select></label>
+                    <label className="min-w-0"><span className="sr-only">Filter result dates</span><select value={resultDateRange} onChange={(event) => setResultDateRange(event.target.value as 'all' | '7' | '30')} className="w-full min-h-[42px] rounded-xl px-3 text-xs bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]"><option value="all">All dates</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+                  </div>
+                  <p className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Showing {filteredTestResults.length} of {testResults.length} submissions. Analytics and exports use this filtered set.</p>
                   <div className="space-y-2.5">
-                    {testResults.map((r, index) => {
+                    {filteredTestResults.map((r, index) => {
                       const rank = r.rank ?? index + 1;
                       const mins = Math.floor((r.timeTakenSeconds || 0) / 60);
                       const secs = (r.timeTakenSeconds || 0) % 60;
@@ -1572,9 +1578,19 @@ export function AmbassadorDashboardPage() {
                   </div>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{testResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{filteredTestResults.length}</p></div>
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Recorded / reported attempts</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{testResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{filteredTestResults.length}</p></div>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2"><div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>SUBMISSION TREND</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Daily submissions and average accuracy from recorded timestamps.</p></div><span className="text-[10px] shrink-0" style={{ color: 'var(--cw-muted)' }}>Last {resultDateRange === '7' ? '7' : '14'} days</span></div>
+                    <div className="grid grid-cols-7 sm:grid-cols-14 gap-1.5 items-end min-h-[132px]" role="img" aria-label="Daily submission counts and average accuracy for the selected test">
+                      {resultTrend.map((day) => {
+                        const maxCount = Math.max(1, ...resultTrend.map((item) => item.count));
+                        const height = day.count ? Math.max(8, Math.round((day.count / maxCount) * 78)) : 3;
+                        return <div key={day.key} className="min-w-0 flex flex-col items-center justify-end gap-1 h-full"><span className="text-[9px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{day.count || ''}</span><div className="w-full rounded-t-md overflow-hidden flex items-end bg-[var(--surface-raised)]" style={{ height: 82 }}><div className="w-full rounded-t-md bg-[var(--cw-red-text)] transition-[height] duration-300" style={{ height: height }} title={day.count + ' submissions'} /></div><span className="text-[8px] sm:text-[9px] whitespace-nowrap" style={{ color: 'var(--cw-muted)' }}>{day.label}</span>{day.count > 0 && <span className="text-[8px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{day.average}%</span>}</div>;
+                      })}
+                    </div>
                   </div>
                   <div className="space-y-3">
                     <div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>MOST DIFFICULT QUESTIONS</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Ranked by lowest observed accuracy across graded responses.</p></div>
