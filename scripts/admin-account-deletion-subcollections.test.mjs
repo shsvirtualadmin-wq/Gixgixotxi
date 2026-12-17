@@ -13,6 +13,9 @@ test('account deletion explicitly removes Firestore subcollections and UID-linke
     "'users', cleanUid, 'following'",
     "'users', cleanUid, 'readAnnouncements'",
     "'publicProfiles', cleanUid, 'following'",
+    "'users', cleanUid, 'followers'",
+    "'publicProfiles', cleanUid, 'followers'",
+    "where('followingId', '==', cleanUid)" 
     "'notifications'",
     "'follows'",
   ]) assert.ok(deletion.includes(path), 'missing cleanup path: ' + path);
