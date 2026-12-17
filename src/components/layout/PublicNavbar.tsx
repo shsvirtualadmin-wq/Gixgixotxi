@@ -28,6 +28,13 @@ const DESKTOP_NAV_LINKS = ALL_NAV_LINKS.filter(
   (link) => link.to !== '/grand-line' && link.to !== '/rewards'
 );
 
+const MOBILE_NAV_GROUPS = [
+  { name: 'Study', links: ['/mcqs', '/material', '/formulas', '/guides'] },
+  { name: 'Community', links: ['/commons', '/rewards', '/grand-line'] },
+  { name: 'Explore', links: ['/pricing', '/features'] },
+  { name: 'More', links: ['/examiners', '/contact'] },
+];
+
 export function Navbar() {
   const client = useQueryClient();
   const warmMaterial = () => {
@@ -38,6 +45,7 @@ export function Navbar() {
   };
   const [isMounted, setIsMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [moreLinksOpen, setMoreLinksOpen] = useState(false);
   const { canChangeTheme, themeSetting, resolvedTheme, setTheme } = useTheme();
   const location = useLocation();
   const homeUrl = useHomeUrl();
@@ -211,39 +219,79 @@ export function Navbar() {
                 transform: isOpen ? 'none' : 'translateY(-6px)',
               }}
             >
-              {/* Navigation Links in the dot font with Staggered Transition & 48px+ tap target */}
-              <div className="grid grid-cols-2 gap-2 sm:gap-3 py-1 shrink-0">
-                {ALL_NAV_LINKS.map((link, idx) => {
-                  const active = isLinkActive(link.to);
-                  const forwardDelay = Math.min(idx * 14, 70);
-                  const reverseDelay = Math.min((ALL_NAV_LINKS.length - 1 - idx) * 10, 50);
-                  return (
-                    <Link
-                      key={link.to}
-              onPointerDown={link.to === '/material' ? warmMaterial : undefined}
-              onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
-              onFocus={link.to === '/material' ? warmMaterial : undefined}
-                      to={link.to}
-                      onClick={handleClose}
-                      className={`font-dot text-[16px] sm:text-[19px] leading-snug min-h-[50px] flex items-center px-3 py-2 rounded-2xl boardly-motion-drawer boardly-motion-press tracking-tight ${
-                        active
-                          ? 'bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-extrabold'
-                          : isDark
-                            ? 'text-[var(--text)] hover:text-[#D71921] hover:bg-white/[0.06] border border-transparent'
-                            : 'text-[#111827] hover:text-[#D71921] hover:bg-black/[0.04] border border-transparent'
-                      }`}
-                      style={{
-                        fontFamily: 'var(--font-dot)',
-                        letterSpacing: '0.01em',
-                        opacity: isOpen ? 1 : 0,
-                        transform: isOpen ? 'translateY(0)' : 'translateY(-6px)',
-                        '--boardly-drawer-delay': `${isOpen ? forwardDelay : reverseDelay}ms`,
-                      } as React.CSSProperties}
-                    >
-                      {link.label}
-                    </Link>
-                  );
-                })}
+              {/* Grouped public navigation: primary destinations first, secondary links tucked into More. */}
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 py-1 shrink-0">
+                {MOBILE_NAV_GROUPS.filter((group) => group.name !== 'More').map((group) => (
+                  <section
+                    key={group.name}
+                    aria-label={group.name}
+                    className="min-w-0 rounded-2xl border border-black/10 dark:border-white/10 bg-white/35 dark:bg-black/10 p-3 sm:p-4 flex flex-col gap-2"
+                  >
+                    <h3 className="px-1 pb-1 text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      {group.name}
+                    </h3>
+                    {group.links.map((to) => {
+                      const link = ALL_NAV_LINKS.find((item) => item.to === to);
+                      if (!link) return null;
+                      const active = isLinkActive(link.to);
+                      return (
+                        <Link
+                          key={link.to}
+                          onPointerDown={link.to === '/material' ? warmMaterial : undefined}
+                          onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
+                          onFocus={link.to === '/material' ? warmMaterial : undefined}
+                          to={link.to}
+                          onClick={handleClose}
+                          className={`font-heading text-[15px] sm:text-base leading-snug min-h-[48px] flex items-center px-3 py-2.5 rounded-xl boardly-motion-drawer boardly-motion-press tracking-tight transition-colors ${
+                            active
+                              ? 'bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-bold'
+                              : isDark
+                                ? 'text-[var(--text)] hover:text-[#D71921] hover:bg-white/[0.08] border border-transparent'
+                                : 'text-[#111827] hover:text-[#D71921] hover:bg-black/[0.05] border border-transparent'
+                          }`}
+                          style={{
+                            opacity: isOpen ? 1 : 0,
+                            transform: isOpen ? 'translateY(0)' : 'translateY(-6px)',
+                          }}
+                        >
+                          {link.shortLabel || link.label}
+                        </Link>
+                      );
+                    })}
+                  </section>
+                ))}
+                <section className="col-span-2 min-w-0 rounded-2xl border border-black/10 dark:border-white/10 bg-white/35 dark:bg-black/10 p-3 sm:p-4">
+                  <button
+                    type="button"
+                    onClick={() => setMoreLinksOpen((open) => !open)}
+                    aria-expanded={moreLinksOpen}
+                    className="w-full min-h-[48px] flex items-center justify-between px-2 text-sm font-semibold text-[var(--text-muted)]"
+                  >
+                    <span>More</span>
+                    <span aria-hidden="true" className="text-lg">{moreLinksOpen ? '−' : '+'}</span>
+                  </button>
+                  {moreLinksOpen && (
+                    <div className="grid grid-cols-2 gap-2 pt-2">
+                      {MOBILE_NAV_GROUPS.find((group) => group.name === 'More')?.links.map((to) => {
+                        const link = ALL_NAV_LINKS.find((item) => item.to === to);
+                        if (!link) return null;
+                        const active = isLinkActive(link.to);
+                        return (
+                          <Link
+                            key={link.to}
+                            to={link.to}
+                            onClick={handleClose}
+                            className={`font-heading text-[15px] min-h-[48px] flex items-center px-3 py-2.5 rounded-xl boardly-motion-press ${
+                              active ? 'bg-[var(--accent-red-soft)] text-[var(--accent-red)] font-bold' : 'text-[var(--text)] hover:bg-black/[0.05]'
+                            }`}
+                          >
+                            {link.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               </div>
 
               {/* Bottom Auth Buttons & Appearance segmented control */}
