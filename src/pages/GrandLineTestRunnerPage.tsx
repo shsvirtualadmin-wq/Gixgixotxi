@@ -1104,10 +1104,11 @@ export function GrandLineTestRunnerPage() {
             Question {currentIndex + 1} of {totalQ}
           </span>
           <span className="tabular-nums flex items-center gap-3">
-            <span className={questionTimeLeftSec <= 10 ? 'text-[var(--danger)] font-bold' : ''}>Question time: {String(Math.floor(questionTimeLeftSec / 60)).padStart(2, '0')}:{String(questionTimeLeftSec % 60).padStart(2, '0')}</span>
+            <span className={questionTimeLeftSec <= 10 ? 'text-[var(--danger)] font-bold' : ''}>Question time left: {String(Math.floor(questionTimeLeftSec / 60)).padStart(2, '0')}:{String(questionTimeLeftSec % 60).padStart(2, '0')}</span>
             <span>{Object.keys(answers).length} / {totalQ} answered</span>
           </span>
         </div>
+        <p className="text-[10px] text-[var(--muted)]">Switching tabs, using browser Back, or leaving this page automatically submits your attempt.</p>
         <div className="w-full h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden">
           <div
             className="h-full bg-[var(--accent)] transition-all duration-200"
