@@ -161,7 +161,7 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
 
       if (needleRef.current) {
         needleRef.current.style.transform = `rotate(${-angle}deg)`;
-        needleRef.current.style.filter = `drop-shadow(0 0 ${2 + k * 3}px rgba(215,25,33,.8))`;
+        needleRef.current.style.filter = `drop-shadow(0 0 ${2 + k * 3}px color-mix(in_srgb,var(--bodi-accent)_80%,transparent))`;
       }
       if (arcFillRef.current) {
         const pct = Math.max(0, Math.min(100, ((165 - st.X) / 150) * 100));
@@ -172,7 +172,7 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
       ticksRef.current.forEach((line, i) => {
         if (!line) return;
         const lit = TICKS[i] >= st.X - 1;
-        const stroke = lit ? (k >= 2 ? '#d71921' : '#f97316') : 'var(--line)';
+        const stroke = lit ? (k >= 2 ? 'var(--bodi-accent)' : '#f97316') : 'var(--line)';
         if (line.getAttribute('stroke') !== stroke) {
           line.setAttribute('stroke', stroke);
         }
@@ -317,7 +317,7 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
               <linearGradient id="bai-gg" x1="0" x2="1">
                 <stop offset="0" stopColor="#ff8a3d" />
                 <stop offset="0.5" stopColor="#f97316" />
-                <stop offset="1" stopColor="#d71921" />
+                <stop offset="1" stopColor="var(--bodi-accent)" />
               </linearGradient>
             </defs>
             <path
@@ -366,7 +366,7 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
                   cx={x}
                   cy={y}
                   r={i === selectedDepth ? 8 : 5}
-                  fill={i <= selectedDepth ? '#d71921' : 'var(--mut)'}
+                  fill={i <= selectedDepth ? 'var(--bodi-accent)' : 'var(--mut)'}
                 />
               );
             })}

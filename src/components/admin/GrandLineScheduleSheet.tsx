@@ -114,7 +114,7 @@ export const GrandLineStatusPills: React.FC<{
 
       {countdownStr && (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border)] tabular-nums whitespace-nowrap">
-          <Clock size={11} className="text-[#ef4444] shrink-0" />
+          <Clock size={11} className="text-[var(--accent-text)] shrink-0" />
           <span>{countdownStr}</span>
         </span>
       )}
@@ -426,7 +426,7 @@ export const GrandLineScheduleSheet: React.FC<{
                     onClick={() => setStatusMode(opt.value)}
                     className={`w-full text-left px-3.5 py-3 rounded-2xl border transition-all flex items-start gap-3 ${
                       selected
-                        ? 'bg-[#ef4444]/12 border-[#ef4444]/50 text-[var(--text)] shadow-sm'
+                        ? 'bg-[var(--sa-pr1,var(--accent))]/12 border-[var(--accent)]/50 text-[var(--text)] shadow-sm'
                         : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--text-muted)]'
                     }`}
                   >
@@ -436,7 +436,7 @@ export const GrandLineScheduleSheet: React.FC<{
                         <span className="text-xs sm:text-sm font-bold text-[var(--text)]">{opt.label}</span>
                         <span
                           className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                            selected ? 'border-[#ef4444] bg-[#ef4444]' : 'border-[var(--border-strong)]'
+                            selected ? 'border-[var(--accent)] bg-[var(--sa-pr1,var(--accent))]' : 'border-[var(--border-strong)]'
                           }`}
                         >
                           {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -457,7 +457,7 @@ export const GrandLineScheduleSheet: React.FC<{
                   type="checkbox"
                   checked={closeAllAttemptsNow}
                   onChange={(e) => setCloseAllAttemptsNow(e.target.checked)}
-                  className="mt-0.5 rounded border-[var(--border)] bg-[var(--surface)] text-[#ef4444]"
+                  className="mt-0.5 rounded border-[var(--border)] bg-[var(--surface)] text-[var(--accent-text)]"
                 />
                 <div className="text-xs">
                   <span className="font-bold text-amber-700 dark:text-amber-200 block">
@@ -636,7 +636,7 @@ export const GrandLineScheduleSheet: React.FC<{
             type="button"
             onClick={handleSave}
             disabled={!hasChanges || Boolean(validationError) || saving}
-            className="min-h-[42px] px-5 py-2 rounded-full text-xs sm:text-sm font-bold bg-[#ef4444] hover:bg-[#dc2626] disabled:opacity-40 disabled:pointer-events-none text-white shadow-lg shadow-[#ef4444]/20 transition-all inline-flex items-center gap-1.5"
+            className="min-h-[42px] px-5 py-2 rounded-full text-xs sm:text-sm font-bold bg-[var(--sa-pr1,var(--accent))] hover:bg-[var(--accent-hover)] disabled:opacity-40 disabled:pointer-events-none text-white shadow-lg shadow-[var(--accent)]/20 transition-all inline-flex items-center gap-1.5"
           >
             <CheckCircle2 size={15} />
             <span>{saving ? 'Saving...' : 'Save Changes'}</span>
@@ -794,7 +794,7 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
               type="checkbox"
               checked={closeAllAttemptsNow}
               onChange={(e) => setCloseAllAttemptsNow(e.target.checked)}
-              className="mt-0.5 rounded border-[var(--border)] bg-[var(--surface)] text-[#ef4444]"
+              className="mt-0.5 rounded border-[var(--border)] bg-[var(--surface)] text-[var(--accent-text)]"
             />
             <div className="text-xs">
               <span className="font-bold text-[var(--text)] block">
@@ -822,7 +822,7 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
             disabled={submitting}
             className={`min-h-[40px] px-5 py-2 rounded-full text-xs font-bold text-white inline-flex items-center gap-1.5 ${
               isEnding
-                ? 'bg-[#ef4444] hover:bg-[#dc2626]'
+                ? 'bg-[var(--sa-danger-solid,#b91c1c)] hover:brightness-90'
                 : 'bg-emerald-600 hover:bg-emerald-500'
             }`}
           >
@@ -942,7 +942,7 @@ export const GrandLineAdminRowControls: React.FC<{
             }`}
           >
             {canManageTests ? (
-              <Calendar size={compact ? 12 : 13} className="text-[#ef4444] shrink-0" />
+              <Calendar size={compact ? 12 : 13} className="text-[var(--accent-text)] shrink-0" />
             ) : (
               <Lock size={compact ? 11 : 12} className="text-amber-600 dark:text-amber-400 shrink-0" />
             )}

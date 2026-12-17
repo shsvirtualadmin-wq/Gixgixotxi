@@ -11,10 +11,16 @@
       "src": "/bodi-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "/bodi-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "start_url": "/",
-  "background_color": "#ffffff",
+  "background_color": "#F8F9FD",
   "theme_color": "#6C4DFF",
   "display": "standalone",
   "orientation": "portrait"

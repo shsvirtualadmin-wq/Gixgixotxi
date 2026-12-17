@@ -21,9 +21,8 @@ export function Footer() {
 
   return (
     <footer
-      className="boardly-red-footer relative overflow-hidden isolate w-full mt-auto bg-[#6C4DFF] text-white rounded-t-[36px] sm:rounded-t-[48px] lg:rounded-t-[58px] pt-16 sm:pt-20 lg:pt-24 select-none border-t border-white/25 shadow-[0_-8px_24px_rgba(0,0,0,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.35)]"
+      className="boardly-red-footer relative overflow-hidden isolate w-full mt-auto bg-[var(--bodi-violet-deep)] text-white rounded-t-[36px] sm:rounded-t-[48px] lg:rounded-t-[58px] pt-16 sm:pt-20 lg:pt-24 select-none border-t border-white/25 shadow-[var(--bodi-shadow-float)]"
       style={{
-        backgroundColor: '#6C4DFF',
         width: '100%',
         maxWidth: '100vw',
         overflowX: 'clip',

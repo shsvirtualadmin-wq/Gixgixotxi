@@ -1,19 +1,12 @@
 /* The workspace skin layers over the existing admin tools; no student routes. */
 [data-admin-workspace] {
-  --bw-canvas: #f5f6fa;
-  --bw-edge: #dde2ed;
-  --bw-subtle: #525e75;
-  --bw-accent: #344ac4;
-  --bw-tint: #eef0ff;
+  --bw-canvas: var(--sa-bg);
+  --bw-edge: var(--sa-ln);
+  --bw-subtle: var(--sa-mu);
+  --bw-accent: var(--sa-a1);
+  --bw-tint: var(--sa-sf2);
   background: var(--bw-canvas);
   overflow-x: clip;
-}
-[data-admin-workspace][data-admin-theme="dark"] {
-  --bw-canvas: #121521;
-  --bw-edge: #32384c;
-  --bw-subtle: #adb7cd;
-  --bw-accent: #b5bfff;
-  --bw-tint: #292e50;
 }
 [data-admin-workspace] .sa-app { gap: clamp(14px, 2.1vw, 32px); }
 [data-admin-workspace] .sa-nav {
@@ -32,7 +25,7 @@
 }
 .bw-brand-mark {
   display: grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px;
-  border-radius: 10px; color: white; background: #344ac4;
+  border-radius: 10px; color: white; background: var(--sa-accent);
 }
 [data-admin-workspace] .sa-sb,
 [data-admin-workspace] .sa-g { color: var(--bw-subtle); }
@@ -64,17 +57,17 @@
 .bw-skip:focus { transform: none; }
 .bw-priority {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(145px, .4fr); gap: 18px; align-items: end;
-  color: #fff; background: radial-gradient(ellipse at 90% 5%, #414fa0, transparent 70%), #202856;
-  border: 1px solid #515eaa; border-radius: 22px; padding: clamp(16px, 3.5vw, 34px);
+  color: #fff; background: var(--sa-midnight);
+  border: 1px solid color-mix(in srgb, var(--sa-accent) 44%, var(--sa-midnight)); border-radius: 22px; padding: clamp(16px, 3.5vw, 34px);
 }
 .bw-priority-main { min-inline-size: 0; display: grid; gap: 8px; }
-.bw-eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: .8rem; font-weight: 700; color: #e0e5ff; }
+.bw-eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: .8rem; font-weight: 700; color: #bbaeff; }
 .bw-queue-number { font-variant-numeric: tabular-nums; font-size: clamp(2.7rem, 7vw, 5rem); line-height: 1; letter-spacing: -.045em; overflow-wrap: anywhere; }
-.bw-queue-note { font-size: .92rem; color: #e6eaff; }
+.bw-queue-note { font-size: .92rem; color: #f5f5f7; }
 .bw-priority-links { display: grid; gap: 8px; }
 .bw-priority-links a {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
-  border: 1px solid #9ba7e5; border-radius: 12px; padding-inline: 12px; color: white;
+  border: 1px solid color-mix(in srgb, white 35%, transparent); border-radius: 12px; padding-inline: 12px; color: white;
   font-size: .84rem; font-weight: 650; background: #ffffff14; transition: background .18s ease;
 }
 .bw-priority-links a:hover { background: #ffffff30; }
@@ -435,4 +428,29 @@
   min-height: 42px;
   padding: 4px 6px;
   font-size: 11px;
+}
+
+/* Keep the same content mounted while the mobile tray leaves. Older
+   browsers use the existing display toggle rather than a JS animation. */
+@supports (transition-behavior: allow-discrete) {
+  @media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+    [data-admin-workspace] .sa-nav .sa-nav-links {
+      opacity: 0;
+      transform: translateY(-8px);
+      pointer-events: none;
+      transition: opacity 180ms ease-out, transform 230ms cubic-bezier(.22,1,.36,1),
+        display 230ms allow-discrete;
+    }
+    [data-admin-workspace] .sa-nav.open .sa-nav-links {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+    @starting-style {
+      [data-admin-workspace] .sa-nav.open .sa-nav-links {
+        opacity: 0;
+        transform: translateY(-8px);
+      }
+    }
+  }
 }

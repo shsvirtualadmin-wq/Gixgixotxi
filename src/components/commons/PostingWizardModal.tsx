@@ -472,7 +472,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
         {/* FIXED HEADER: Red dot, Doto title, "Step N of 2" chip, Close button */}
         <header className="px-5 pt-2 pb-3.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#D71921] shadow-[0_0_10px_#D71921] shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-full bg-accent shadow-[0_0_10px_var(--bodi-accent)] shrink-0" />
             <h2 className="font-doto-title text-[14px] sm:text-[15px] tracking-[0.12em] text-[var(--text)] truncate uppercase">
               {t('commons.shareResource')}
             </h2>
@@ -496,7 +496,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
         {/* Thin Progress Line (50% on Step 1, 100% on Step 2) */}
         <div className="w-full h-[2px] bg-[var(--border)] shrink-0 overflow-hidden">
           <div
-            className="h-full bg-[#D71921] shadow-[0_0_10px_#D71921] transition-all duration-300"
+            className="h-full bg-accent shadow-[0_0_10px_var(--bodi-accent)] transition-all duration-300"
             style={{ width: step === 1 ? '50%' : '100%' }}
           />
         </div>
@@ -507,7 +507,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
             <div className="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-500 dark:text-emerald-400 shadow-[0_0_30px_rgba(16,185,129,0.4)] animate-bounce">
               <Check className="w-8 h-8 stroke-[3]" />
             </div>
-            <h3 className="mt-4 font-doto-title text-lg tracking-[0.14em] text-[var(--text)] uppercase">
+            <h3 className="mt-4 font-heading text-lg tracking-[0.14em] text-[var(--text)] uppercase">
               {t('commons.postPublished')}
             </h3>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -521,8 +521,8 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
           <PostLimitBanner quota={quota} variant="modal" onBeforeNavigate={onClose} />
 
           {error && !quota.limitReached && (
-            <div className="p-3.5 rounded-2xl bg-[#D71921]/15 border border-[#D71921]/40 text-[#D71921] dark:text-red-200 text-xs font-semibold flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-[#D71921] shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-2xl bg-danger-bg border border-danger-border text-danger text-xs font-semibold flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
@@ -545,7 +545,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                       onClick={() => setType(item.id)}
                       className={`press-scale w-full text-start rounded-[22px] p-3.5 flex items-center justify-between gap-3.5 transition-all cursor-pointer ${
                         selected
-                          ? 'bg-[#D71921]/15 border-2 border-[#D71921] shadow-[0_0_24px_rgba(215,25,33,0.28)]'
+                          ? 'bg-accent/15 border-2 border-accent shadow-[0_0_24px_color-mix(in_srgb,var(--bodi-accent)_28%,transparent)]'
                           : 'bg-[var(--surface-2)] hover:bg-[var(--border)]/40 border border-[var(--border)]'
                       }`}
                     >
@@ -553,7 +553,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                         <div
                           className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
                             selected
-                              ? 'bg-[#D71921] text-white border-white/30'
+                              ? 'bg-accent text-white border-white/30'
                               : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)]'
                           }`}
                         >
@@ -572,7 +572,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                       <div
                         className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
                           selected
-                            ? 'bg-[#D71921] border-[#D71921] text-white'
+                            ? 'bg-accent border-accent text-white'
                             : 'border-[var(--border-strong)] bg-transparent'
                         }`}
                       >
@@ -591,7 +591,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                   <span className="font-doto-title text-[11px] tracking-[0.12em] text-[var(--text-secondary)] uppercase">
                     {t('commons.materialType')}:
                   </span>
-                  <span className="font-doto-title text-[12px] tracking-[0.14em] text-[#D71921] dark:text-[#ff6b72] uppercase truncate">
+                  <span className="font-doto-title text-[12px] tracking-[0.14em] text-accent-text uppercase truncate">
                     {t(selectedTypeObj.labelKey)}
                   </span>
                 </div>
@@ -607,7 +607,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
               {/* Board / Class / Subject selectors */}
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block font-doto-title text-[9px] tracking-[0.12em] text-[var(--text-secondary)] mb-1 uppercase">
+                  <label className="block font-heading text-[9px] tracking-[0.12em] text-[var(--text-secondary)] mb-1 uppercase">
                     {t('commons.subject')}
                   </label>
                   <select
@@ -624,7 +624,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-doto-title text-[9px] tracking-[0.12em] text-[var(--text-secondary)] mb-1 uppercase">
+                  <label className="block font-heading text-[9px] tracking-[0.12em] text-[var(--text-secondary)] mb-1 uppercase">
                     {t('commons.board')}
                   </label>
                   <select
@@ -641,7 +641,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-doto-title text-[9px] tracking-[0.12em] text-[var(--text-secondary)] mb-1 uppercase">
+                  <label className="block font-heading text-[9px] tracking-[0.12em] text-[var(--text-secondary)] mb-1 uppercase">
                     {t('commons.classLabel')}
                   </label>
                   <select
@@ -661,7 +661,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
               {/* Floating Label Title Input with Required Marker */}
               <div className="search-pill-wrapper relative rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] px-4 pt-5 pb-2.5 transition-all">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  {t('commons.titleLabel')} <span className="text-[#D71921]">*</span>
+                  {t('commons.titleLabel')} <span className="text-accent-text">*</span>
                 </label>
                 <input
                   type="text"
@@ -677,7 +677,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
               {/* Floating Label Description Input with Required Marker */}
               <div className="search-pill-wrapper relative rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] px-4 pt-5 pb-3 transition-all">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  {t('commons.descriptionLabel')} <span className="text-[#D71921]">*</span>
+                  {t('commons.descriptionLabel')} <span className="text-accent-text">*</span>
                 </label>
                 <textarea
                   value={description}
@@ -713,14 +713,14 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={files.length >= MAX_FILES}
-                  className="w-full rounded-[24px] p-5 border border-dashed border-[var(--border-strong)] hover:border-[#D71921]/70 bg-[var(--surface-2)] hover:bg-[var(--border)]/30 flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer relative overflow-hidden"
+                  className="w-full rounded-[24px] p-5 border border-dashed border-[var(--border-strong)] hover:border-accent/70 bg-[var(--surface-2)] hover:bg-[var(--border)]/30 flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer relative overflow-hidden"
                   style={{
                     backgroundImage:
                       'radial-gradient(currentColor 1px, transparent 1px)',
                     backgroundSize: '12px 12px',
                   }}
                 >
-                  <div className="w-11 h-11 rounded-full bg-[#D71921]/18 border border-[#D71921]/40 flex items-center justify-center text-[#D71921]">
+                  <div className="w-11 h-11 rounded-full bg-accent/18 border border-accent/40 flex items-center justify-center text-accent-text">
                     <Upload className="w-5 h-5" />
                   </div>
                   <div className="text-sm font-bold text-[var(--text)]">
@@ -752,7 +752,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                                 className="w-11 h-11 rounded-xl object-cover border border-[var(--border)] shrink-0"
                               />
                             ) : (
-                              <div className="w-11 h-11 rounded-xl bg-[#D71921]/15 border border-[#D71921]/35 flex items-center justify-center text-[#D71921] dark:text-[#ff6b72] shrink-0">
+                              <div className="w-11 h-11 rounded-xl bg-accent/15 border border-accent/35 flex items-center justify-center text-accent-text shrink-0">
                                 <FileText className="w-5 h-5" />
                               </div>
                             )}
@@ -765,7 +765,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                               </div>
                               <div className="mt-1 w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
                                 <div
-                                  className="h-full bg-[#D71921] transition-all duration-300"
+                                  className="h-full bg-accent transition-all duration-300"
                                   style={{ width: `${progress}%` }}
                                 />
                               </div>
@@ -776,7 +776,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                             type="button"
                             onClick={() => removeFileAt(idx)}
                             aria-label={`Remove ${file.name}`}
-                            className="w-10 h-10 rounded-full hover:bg-red-500/20 text-[var(--text-secondary)] hover:text-[#D71921] dark:hover:text-[#ff6b72] flex items-center justify-center shrink-0 cursor-pointer"
+                            className="w-10 h-10 rounded-full hover:bg-danger-bg text-[var(--text-secondary)] hover:text-danger flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -804,7 +804,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                       {tagsList.map((tag) => (
                         <span
                           key={tag}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#D71921]/15 border border-[#D71921]/40 text-[#D71921] dark:text-white"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-accent/15 border border-accent/40 text-accent-text dark:text-white"
                         >
                           #{tag}
                           <button
@@ -848,7 +848,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
 
               {/* Post Visibility as an iOS Segmented Control (Public / Anonymous) with explanation underneath */}
               <div className="space-y-2">
-                <span className="block font-doto-title text-[11px] tracking-[0.14em] text-[var(--text)] uppercase">
+                <span className="block font-heading text-[11px] tracking-[0.14em] text-[var(--text)] uppercase">
                   {t('commons.postVisibility')}
                 </span>
                 <div className="relative p-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid grid-cols-2 h-12">
@@ -857,7 +857,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                     onClick={() => setIsAnonymous(false)}
                     className={`rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       !isAnonymous
-                        ? 'bg-[#D71921] text-white shadow-[0_4px_14px_rgba(215,25,33,0.45)]'
+                        ? 'bg-accent text-white shadow-[0_4px_14px_color-mix(in_srgb,var(--bodi-accent)_45%,transparent)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
                     }`}
                   >
@@ -869,7 +869,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                     onClick={() => setIsAnonymous(true)}
                     className={`rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       isAnonymous
-                        ? 'bg-[#D71921] text-white shadow-[0_4px_14px_rgba(215,25,33,0.45)]'
+                        ? 'bg-accent text-white shadow-[0_4px_14px_color-mix(in_srgb,var(--bodi-accent)_45%,transparent)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
                     }`}
                   >
@@ -890,7 +890,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                   type="checkbox"
                   checked={agreedToRules}
                   onChange={(e) => setAgreedToRules(e.target.checked)}
-                  className="w-5 h-5 rounded accent-[#D71921] shrink-0 cursor-pointer"
+                  className="w-5 h-5 rounded accent-accent shrink-0 cursor-pointer"
                 />
                 <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
                   {t('commons.guidelinesConfirm')}

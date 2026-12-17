@@ -3,10 +3,6 @@
   --bodi-gold: #ffb800;
   --bodi-success: #22c98b;
   --bodi-error: #ef4444;
-  --bodi-shadow: 0 5px 22px rgb(44 28 102 / 7%);
-}
-:root:is(.dark,[data-theme="dark"]) {
-  --bodi-shadow: 0 6px 24px rgb(0 0 0 / 18%);
 }
 html:lang(en) body, html:lang(en) .font-sans { font-family: var(--font-body); }
 html:lang(en) :is(h1,h2,h3,.font-heading,.btn-red,button[data-primary]) {
@@ -36,7 +32,7 @@ html:lang(en) :is(.db-big,.db-val,.tabular-nums,.stx-hero h2 strong) {
   overflow-wrap: anywhere;
 }
 .db-root .db-c, .stx-root .stx-panel, article.boardly-post-card {
-  border-radius: 22px;
+  border-radius: var(--bodi-radius-card);
   box-shadow: var(--bodi-shadow);
 }
 article.boardly-post-card {
@@ -46,13 +42,13 @@ article.boardly-post-card {
 }
 article.boardly-post-card :where(p) { line-height: 1.6; }
 .sdn-dock-wrap nav.sdn-dock {
-  background: color-mix(in srgb, var(--surface) 91%, #927cff);
-  border-color: color-mix(in srgb, var(--surface) 72%, #927cff);
-  box-shadow: 0 8px 26px rgb(53 30 148 / 18%), inset 0 1px 0 #ffffff40;
+  background: color-mix(in srgb, var(--surface) 91%, var(--bodi-violet-glow));
+  border-color: color-mix(in srgb, var(--surface) 72%, var(--bodi-violet-glow));
+  box-shadow: var(--bodi-shadow-float), inset 0 1px 0 #ffffff40;
 }
 .sdn-dock .sdn-ind {
-  background: linear-gradient(150deg,#8066ff,#6c4dff 45%,#4931c9);
-  box-shadow: 0 3px 9px #4931c944;
+  background: var(--bodi-gradient-accent);
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--bodi-violet-deep) 27%, transparent);
 }
 @supports (backdrop-filter: blur(10px)) {
   .sdn-dock-wrap nav.sdn-dock:not(.low-fx) {
@@ -86,3 +82,33 @@ article.boardly-post-card :where(p) { line-height: 1.6; }
   --danger-bg: color-mix(in srgb,var(--bodi-error) 10%,var(--surface));
 }
 .stx-root .stx-flame { fill: var(--bodi-gold); }
+
+/* Strong enough on light and midnight surfaces, without affecting pointer use.
+   Existing component-specific focus treatments can override this low-specificity fallback. */
+:where(button, a[href], [role="button"], [role="tab"], input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--bodi-focus-outline);
+  outline-offset: 3px;
+}
+
+.bodi-control {
+  border-radius: var(--bodi-radius-control);
+  font-family: var(--font-heading);
+}
+.bodi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--bodi-radius-card);
+  box-shadow: var(--bodi-shadow);
+}
+.bodi-action {
+  background: var(--bodi-accent);
+  color: var(--text-on-accent);
+  border-radius: var(--bodi-radius-control);
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+@media (hover:hover) {
+  .bodi-action:hover:not(:disabled) { background: var(--bodi-accent-hover); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .bodi-action { transition: none; }
+}

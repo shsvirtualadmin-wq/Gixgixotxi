@@ -484,14 +484,14 @@ export function SecuritySettingsSection() {
       )}
 
       {errorMsg && (
-        <div className="rounded-2xl p-3.5 bg-red-500/10 border border-red-500/35 text-[#D71921] dark:text-red-300 text-xs font-semibold flex items-center gap-2">
+        <div className="rounded-2xl p-3.5 bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] text-xs font-semibold flex items-center gap-2">
           <AlertCircle size={15} className="shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="rounded-2xl p-3.5 bg-emerald-500/10 border border-emerald-500/35 text-emerald-600 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
+        <div className="rounded-2xl p-3.5 bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 size={15} className="shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -603,13 +603,13 @@ export function SecuritySettingsSection() {
                   void handleStartTotpSetup();
                 }
               }}
-              className="stg-row text-[#D71921] font-semibold"
+              className="stg-row text-[var(--accent-text)] font-semibold"
             >
               <div className="stg-row-left">
-                <span className="stg-row-icon !text-[#D71921]">
+                <span className="stg-row-icon !text-[var(--accent-text)]">
                   <KeyRound size={17} />
                 </span>
-                <span className="stg-row-label font-semibold text-[#D71921]">
+                <span className="stg-row-label font-semibold text-[var(--accent-text)]">
                   Set up authenticator app
                 </span>
               </div>
@@ -937,7 +937,7 @@ export function SecuritySettingsSection() {
                   <button
                     type="button"
                     onClick={handleSendDisableVerificationEmailCode}
-                    className="text-xs font-semibold text-[#D71921] hover:underline cursor-pointer shrink-0"
+                    className="text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer shrink-0"
                   >
                     Resend code
                   </button>

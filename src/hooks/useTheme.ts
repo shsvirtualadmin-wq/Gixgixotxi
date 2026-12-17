@@ -36,8 +36,8 @@ function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
   document.documentElement.setAttribute('data-theme-setting', setting);
   document.documentElement.style.colorScheme = resolved;
   // Replace the first-paint canvas colors set by the inline bootstrap.
-  document.documentElement.style.backgroundColor = resolved === 'dark' ? '#09090d' : '#ffffff';
-  document.documentElement.style.color = resolved === 'dark' ? '#f5f5f7' : '#111318';
+  document.documentElement.style.backgroundColor = 'var(--bg)';
+  document.documentElement.style.color = 'var(--text)';
 
   if (resolved === 'dark') {
     document.documentElement.classList.add('dark');
@@ -49,7 +49,8 @@ function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
 
   const metaThemeColor = document.querySelector('meta[name="theme-color"]');
   if (metaThemeColor) {
-    metaThemeColor.setAttribute('content', resolved === 'dark' ? '#09090d' : '#ffffff');
+    const palette = getComputedStyle(document.documentElement).getPropertyValue(resolved === 'dark' ? '--bodi-midnight' : '--bodi-paper').trim();
+    metaThemeColor.setAttribute('content', palette || (resolved === 'dark' ? '#100d21' : '#f8f9fd'));
   }
 
   return resolved;

@@ -65,9 +65,9 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
 
           {/* Heading */}
           <h2
-            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3 sm:mb-4"
+            className="font-heading font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3 sm:mb-4"
             style={{
-              fontFamily: 'var(--font-dot)',
+              fontFamily: 'var(--font-heading)',
               letterSpacing: '0.01em',
               fontWeight: 800,
               fontSize: 'clamp(26px, 3.6vw, 38px)',
@@ -143,7 +143,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             {/* Pinned Footer with Red-Dot Caption */}
             <div className="mt-6 pt-4 border-t border-[var(--border)] min-h-[44px] flex items-center gap-2 text-xs text-[var(--muted)]">
               <span
-                className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
+                className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
                 aria-hidden="true"
               />
               <span>Formulas and step derivations verified in KaTeX</span>
@@ -179,7 +179,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               </div>
 
               {/* Callout with red left accent line */}
-              <div className="p-3.5 sm:p-4 rounded-[18px] glass-row !border-l-[3px] !border-l-[#D71921] text-[var(--text)]">
+              <div className="p-3.5 sm:p-4 rounded-[18px] glass-row !border-l-[3px] !border-l-[var(--accent)] text-[var(--text)]">
                 <span className="text-xs font-medium text-[var(--text)] leading-relaxed block">
                   Open note sharing and peer learning built for every student.
                 </span>

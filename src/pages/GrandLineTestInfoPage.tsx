@@ -139,7 +139,7 @@ function GrandLineTestDetails() {
     return (
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 flex items-center justify-center">
         <div className="glass-panel p-8 max-w-md w-full text-center">
-          <AlertTriangle size={28} className="text-[#D71921] mx-auto mb-3" />
+          <AlertTriangle size={28} className="text-danger mx-auto mb-3" />
           <h1 className="font-dot text-xl font-bold text-[var(--text)] mb-2">Could not load Boardly Arena drill</h1>
           <p className="text-xs text-[var(--muted)] mb-6">{loadError}</p>
           <div className="flex items-center justify-center gap-3">
@@ -223,7 +223,7 @@ function GrandLineTestDetails() {
           ]}
         />
 
-        <section className="glass-panel p-7 sm:p-10 mb-8 border border-[#D71921]/30">
+        <section className="glass-panel p-7 sm:p-10 mb-8 border border-accent/30">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex flex-wrap items-center gap-2">
               <div className="section-chip-red">
@@ -280,7 +280,7 @@ function GrandLineTestDetails() {
             Published by Nakama Captain{' '}
             <Link
               to={`/captains/${encodeURIComponent(test.creatorUid)}`}
-              className="text-[var(--text)] font-semibold hover:text-[#D71921] underline underline-offset-2"
+              className="text-[var(--text)] font-semibold hover:text-accent-text underline underline-offset-2"
             >
               {creatorName}
             </Link>{' '}
@@ -291,7 +291,7 @@ function GrandLineTestDetails() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
             <div className="glass-card p-4">
               <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
-                <BookOpen size={13} className="text-[#D71921]" />
+                <BookOpen size={13} className="text-accent-text" />
                 <span>Subject / Syllabus</span>
               </div>
               <p className="text-sm font-bold text-[var(--text)]">{test.subject || 'Multi-Subject'}</p>
@@ -299,7 +299,7 @@ function GrandLineTestDetails() {
 
             <div className="glass-card p-4">
               <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
-                <Award size={13} className="text-[#D71921]" />
+                <Award size={13} className="text-accent-text" />
                 <span>Questions</span>
               </div>
               <p className="text-sm font-bold text-[var(--text)]">{qCount} MCQs</p>
@@ -307,7 +307,7 @@ function GrandLineTestDetails() {
 
             <div className="glass-card p-4">
               <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
-                <Clock size={13} className="text-[#D71921]" />
+                <Clock size={13} className="text-accent-text" />
                 <span>Est. Duration</span>
               </div>
               <p className="text-sm font-bold text-[var(--text)]">{Math.round(estMinutes)} Mins</p>
@@ -315,7 +315,7 @@ function GrandLineTestDetails() {
 
             <div className="glass-card p-4">
               <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
-                <User size={13} className="text-[#D71921]" />
+                <User size={13} className="text-accent-text" />
                 <span>Captain Author</span>
               </div>
               <p className="text-sm font-bold text-[var(--text)] truncate">{creatorName}</p>
@@ -500,7 +500,7 @@ function GrandLineTestDetails() {
                     key={`${entry.rank}-${entry.id || displayName}`}
                     className={`glass-row flex items-center justify-between gap-2 sm:gap-3 p-3 sm:p-3.5 rounded-xl border ${
                       isCurrentUser
-                        ? 'border-[#D71921]/60 bg-[#D71921]/10'
+                        ? 'border-accent/60 bg-accent/10'
                         : 'border-[var(--border)]'
                     }`}
                   >
@@ -513,7 +513,7 @@ function GrandLineTestDetails() {
                             ? 'text-[var(--text-secondary)]'
                             : entry.rank === 3
                             ? 'text-amber-700 dark:text-amber-500'
-                            : 'text-[#D71921]'
+                            : 'text-accent-text'
                         }`}
                       >
                         #{entry.rank}
@@ -530,7 +530,7 @@ function GrandLineTestDetails() {
                             {displayName}
                           </p>
                           {isCurrentUser && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#D71921] text-white shrink-0">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent text-white shrink-0">
                               You
                             </span>
                           )}
@@ -544,7 +544,7 @@ function GrandLineTestDetails() {
                       <span className="text-xs sm:text-sm font-bold text-[var(--text)] block">
                         {`${entry.score}/${entry.totalQuestions}`}
                       </span>
-                      <span className="block text-[10px] font-semibold text-[#D71921]">
+                      <span className="block text-[10px] font-semibold text-accent-text">
                         {`${displayPercentage}%`}
                       </span>
                     </div>

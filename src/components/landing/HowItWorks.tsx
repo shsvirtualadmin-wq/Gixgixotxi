@@ -64,7 +64,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
           <div className="flex justify-center mb-4">
             <span className="section-chip">
               <span
-                className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
+                className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
                 aria-hidden="true"
               />
               Simple 3-Step Strategy
@@ -73,9 +73,9 @@ export const HowItWorks = React.memo(function HowItWorks() {
 
           {/* Heading in pixel font */}
           <h2
-            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-4"
+            className="font-heading font-extrabold text-[var(--text)] tracking-tight leading-tight mb-4"
             style={{
-              fontFamily: 'var(--font-dot)',
+              fontFamily: 'var(--font-heading)',
               letterSpacing: '0.01em',
               fontWeight: 800,
               fontSize: 'clamp(26px, 3.6vw, 38px)',
@@ -116,7 +116,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
                     {/* Top row: Big dot-matrix number, icon tile top-right */}
                     <div className="flex items-center justify-between mb-5">
                       <span
-                        className="font-doto text-[34px] sm:text-[38px] leading-none font-bold text-[var(--text)]"
+                        className="font-heading text-[34px] sm:text-[38px] leading-none font-bold text-[var(--text)]"
                       >
                         {item.step}
                       </span>

@@ -149,7 +149,7 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
 
       <div className="space-y-1.5">
         <h2
-          className="cw-font-doto text-xl font-extrabold tracking-tight"
+          className="font-heading text-xl font-extrabold tracking-tight"
           style={{ color: 'var(--cw-text, var(--text-primary))' }}
         >
           Please verify your email to continue
@@ -213,7 +213,7 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
         <button
           type="submit"
           disabled={code.replace(/\D/g, '').length !== 6 || verifying}
-          className="cw-btn cw-btn-red h-11 px-5 rounded-full text-sm font-bold inline-flex items-center justify-center gap-1.5 w-full sm:w-auto disabled:opacity-50 cursor-pointer"
+          className="btn-primary h-11 px-5 rounded-full text-sm font-bold inline-flex items-center justify-center gap-1.5 w-full sm:w-auto disabled:opacity-50 cursor-pointer"
         >
           <span>{verifying ? 'Verifying...' : 'Verify Code'}</span>
           <ArrowRight size={15} />

@@ -627,7 +627,7 @@ export function GrandLineTestRunnerPage() {
 
           <div className="space-y-2">
             <span
-              className={`inline-block text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+              className={`inline-block text-[11px] font-heading uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                 isScheduled
                   ? 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning-border)]'
                   : 'bg-[var(--surface-raised)] text-[var(--text-muted)] border-[var(--border)]'
@@ -693,7 +693,7 @@ export function GrandLineTestRunnerPage() {
           </div>
 
           <div className="space-y-2">
-            <span className="inline-block text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
+            <span className="inline-block text-[11px] font-heading uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
               Attempted
             </span>
             <h1 className="text-lg sm:text-xl font-bold text-[var(--text)]">
@@ -707,7 +707,7 @@ export function GrandLineTestRunnerPage() {
           {hasScore && (
             <div className="rounded-xl bg-[var(--surface-2)] border border-[var(--border)] p-4 flex items-center justify-around gap-4">
               <div>
-                <span className="text-[11px] font-mono uppercase text-[var(--muted)] block">
+                <span className="text-[11px] font-heading uppercase text-[var(--muted)] block">
                   Previous Score
                 </span>
                 <span className="text-xl sm:text-2xl font-extrabold text-[var(--text)] tabular-nums">
@@ -716,7 +716,7 @@ export function GrandLineTestRunnerPage() {
               </div>
               <div className="h-8 w-px bg-[var(--border)]" />
               <div>
-                <span className="text-[11px] font-mono uppercase text-[var(--muted)] block">
+                <span className="text-[11px] font-heading uppercase text-[var(--muted)] block">
                   Accuracy
                 </span>
                 <span className="text-xl sm:text-2xl font-extrabold text-[var(--accent)] tabular-nums">
@@ -839,11 +839,11 @@ export function GrandLineTestRunnerPage() {
               <Trophy size={28} />
             </div>
             <div className="flex items-center justify-center gap-2 flex-wrap mb-1">
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-heading uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
                 <CheckCircle2 size={12} />
                 Attempted
               </span>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted)]">
+              <span className="text-[11px] font-heading uppercase tracking-wider text-[var(--muted)]">
                 {crewName} • {subject}
               </span>
             </div>
@@ -1000,12 +1000,12 @@ export function GrandLineTestRunnerPage() {
                             <MathText text={opt} />
                           </div>
                           {isRightOpt && (
-                            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] shrink-0">
+                            <span className="text-[10px] font-heading uppercase px-1.5 py-0.5 rounded bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] shrink-0">
                               Correct
                             </span>
                           )}
                           {isUserOpt && !isRightOpt && (
-                            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] shrink-0">
+                            <span className="text-[10px] font-heading uppercase px-1.5 py-0.5 rounded bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] shrink-0">
                               Your Answer
                             </span>
                           )}

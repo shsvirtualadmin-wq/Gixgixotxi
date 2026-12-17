@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, X } from 'lucide-react';
 import { useBodyScrollLock } from '@/utils/scrollLock';
@@ -24,6 +24,33 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   children,
 }) => {
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const [retained, setRetained] = useState(open);
+  useEffect(() => {
+    if (open) setRetained(true);
+    else if (retained) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setRetained(false);
+        return;
+      }
+      const timer = window.setTimeout(() => setRetained(false), 260);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open, retained]);
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    if (!open) { layer.dataset.sheetMotion = 'closing'; return; }
+    if (layer.dataset.sheetMotion === 'closing' ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      layer.dataset.sheetMotion = 'open';
+      return;
+    }
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => { layer.dataset.sheetMotion = 'open'; });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -99,7 +126,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     };
   }, [open]);
 
-  if (!open || typeof document === 'undefined') return null;
+  if ((!open && !retained) || typeof document === 'undefined') return null;
 
   const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
@@ -131,14 +158,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9990] flex items-end justify-center"
-      role="dialog"
-      aria-modal="true"
+      ref={(element) => {
+        layerRef.current = element;
+        if (element) element.inert = !open;
+      }}
+      className="boardly-settings-layer fixed inset-0 z-[9990] flex items-end justify-center"
+      role={open ? 'dialog' : undefined}
+      aria-modal={open ? 'true' : undefined}
+      aria-hidden={!open || undefined}
       aria-label={title || 'Dialog'}
     >
       {/* Dimmed Scrim */}
       <div
-        className="fixed inset-0 bg-[var(--overlay-scrim)]"
+        className="boardly-settings-scrim fixed inset-0 bg-[var(--overlay-scrim)]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -147,7 +179,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       <div
         ref={sheetRef}
         tabIndex={-1}
-        className="boardly-motion-panel boardly-settings-sheet relative z-10 flex w-full max-w-[640px] flex-col rounded-t-[24px] outline-none"
+        className="boardly-settings-sheet relative z-10 flex w-full max-w-[640px] flex-col rounded-t-[24px] outline-none"
         style={{
           backgroundColor: 'var(--card)',
           color: 'var(--text)',

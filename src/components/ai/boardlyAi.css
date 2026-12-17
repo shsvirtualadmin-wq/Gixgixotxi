@@ -1,56 +1,56 @@
 /* Boardly AI — Strictly scoped stylesheet (.bai-root) matching Boardly_AI.html */
 
 .bai-root {
-  --bg: #f5f6f8;
+  --bg: var(--bodi-paper);
   --card: #ffffff;
-  --ink: #111318;
+  --ink: var(--bodi-ink);
   --mut: #4b505d;
   --line: rgba(17, 19, 24, 0.14);
-  --in: #eceff4;
+  --in: var(--bodi-violet-faint);
   --dot: #d6d9e0;
-  --red: #c9141d;
+  --red: var(--bodi-accent);
   --k: #111318;
   --kt: #ffffff;
-  --ac: #c9141d;
+  --ac: var(--bodi-accent);
 
   position: fixed;
   inset: 0;
   z-index: 9950;
   background: radial-gradient(var(--dot) 1px, transparent 1.3px) 0 0 / 16px 16px var(--bg);
   color: var(--ink);
-  font: 15px/1.45 "Space Grotesk", system-ui, -apple-system, sans-serif;
+  font: 15px/1.45 var(--font-body);
   -webkit-tap-highlight-color: transparent;
   overflow: hidden;
 }
 
 :root.dark .bai-root,
 :root[data-theme="dark"] .bai-root {
-  --bg: #09090d;
-  --card: #13131a;
+  --bg: var(--bodi-midnight);
+  --card: var(--bodi-midnight-surface);
   --ink: #f5f5f7;
   --mut: #b0b4c0;
   --line: rgba(255, 255, 255, 0.14);
-  --in: #1c1c26;
+  --in: var(--bodi-midnight-raised);
   --dot: #23232e;
-  --red: #d71921;
+  --red: var(--bodi-accent);
   --k: #f5f5f7;
   --kt: #111318;
-  --ac: #d71921;
+  --ac: var(--bodi-accent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(.light) .bai-root {
-    --bg: #09090d;
-    --card: #13131a;
+    --bg: var(--bodi-midnight);
+    --card: var(--bodi-midnight-surface);
     --ink: #f5f5f7;
     --mut: #b0b4c0;
     --line: rgba(255, 255, 255, 0.14);
-    --in: #1c1c26;
+    --in: var(--bodi-midnight-raised);
     --dot: #23232e;
-    --red: #d71921;
+    --red: var(--bodi-accent);
     --k: #f5f5f7;
     --kt: #111318;
-    --ac: #d71921;
+    --ac: var(--bodi-accent);
   }
 }
 
@@ -78,13 +78,15 @@
 
 .bai-root textarea,
 .bai-root input {
-  outline: 0 !important;
-  box-shadow: none !important;
   font-family: inherit;
+}
+.bai-root :is(textarea, input):focus-visible {
+  outline: 2px solid var(--bodi-focus-outline);
+  outline-offset: 2px;
 }
 
 .bai-d {
-  font-family: "Doto", "Courier New", monospace;
+  font-family: var(--font-heading);
   font-weight: 900;
 }
 
@@ -171,8 +173,8 @@
 }
 
 @keyframes bai-rp {
-  0% { box-shadow: 0 0 0 0 rgba(215, 25, 33, 0.5); }
-  70%, 100% { box-shadow: 0 0 0 12px rgba(215, 25, 33, 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in_srgb,var(--bodi-accent)_50%,transparent); }
+  70%, 100% { box-shadow: 0 0 0 12px color-mix(in_srgb,var(--bodi-accent)_0%,transparent); }
 }
 
 .bai-tmp {
@@ -547,13 +549,13 @@
 }
 
 .bai-mo.no {
-  border-color: #d71921 !important;
-  background: color-mix(in srgb, #d71921 14%, var(--card)) !important;
+  border-color: var(--bodi-accent) !important;
+  background: color-mix(in srgb, var(--bodi-accent) 14%, var(--card)) !important;
   animation: bai-shk 0.4s;
 }
 
 .bai-mo.no b {
-  background: #d71921;
+  background: var(--bodi-accent);
   color: #fff;
 }
 
@@ -574,7 +576,7 @@
 }
 
 .bai-mw.no {
-  background: color-mix(in srgb, #d71921 12%, transparent);
+  background: color-mix(in srgb, var(--bodi-accent) 12%, transparent);
 }
 
 .bai-mw b {
@@ -699,7 +701,7 @@
 }
 
 .bai-cb.wr b {
-  color: #d71921;
+  color: var(--bodi-accent);
 }
 
 .bai-cl {
@@ -773,7 +775,7 @@
   background: var(--card);
   color: var(--ink);
   padding: 0 10px;
-  font: 600 16px "Space Grotesk", system-ui, sans-serif;
+  font: 600 16px var(--font-body);
 }
 
 .bai-mg3 input:focus {
@@ -811,7 +813,7 @@
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 22px;
-  font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
 }
 
 /* Scoped reset so app/redesign CSS can never shift or distort SVG internals */
@@ -832,7 +834,7 @@
 .diagram-svg text,
 .bai-vz svg.bai-dg text,
 .bai-vz svg.dg text {
-  font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
   user-select: none;
 }
 
@@ -931,8 +933,8 @@
 
 /* Error bubble inside chat */
 .bai-err {
-  background: color-mix(in srgb, #d71921 10%, var(--card));
-  border: 1px solid color-mix(in srgb, #d71921 35%, var(--line));
+  background: color-mix(in srgb, var(--bodi-accent) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--bodi-accent) 35%, var(--line));
   border-radius: 18px;
   padding: 12px 14px;
   font-size: 14px;
@@ -2248,7 +2250,7 @@
 }
 
 .bai-cmic.muted {
-  background: rgba(215, 25, 33, 0.85) !important;
+  background: color-mix(in_srgb,var(--bodi-accent)_85%,transparent) !important;
 }
 
 .bai-cbt {

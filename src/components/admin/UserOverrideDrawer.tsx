@@ -964,7 +964,7 @@ export function UserOverrideDrawer({
 
       {/* Flex Column Sheet: Fixed Header + Quick-Jump Chips + Scrollable Body + Sticky Footer using dvh */}
       <div
-        style={{ backgroundColor: theme === 'dark' ? '#141922' : '#ffffff', backdropFilter: 'none' }}
+        style={{ backgroundColor: 'var(--card)', backdropFilter: 'none' }}
         className={`relative w-full md:max-w-[720px] max-h-[90dvh] md:max-h-[100dvh] md:h-[100dvh] rounded-t-[24px] md:rounded-none flex flex-col z-10 overflow-hidden shadow-2xl ${
           glassEnabled
             ? 'ag-sheet-panel border-t md:border-t-0 md:border-l'
@@ -1049,7 +1049,7 @@ export function UserOverrideDrawer({
                       ? 'ag-segmented-item !min-h-[38px] !py-1.5 !px-3.5 shrink-0'
                       : `px-3 py-1.5 rounded-full text-[12px] font-heading font-semibold border transition-colors shrink-0 cursor-pointer ${
                           isActive
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                            ? 'border-[var(--accent)] bg-[var(--sa-pr1,#6c4dff)] text-white'
                             : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
                         }`
                   }
@@ -1090,7 +1090,7 @@ export function UserOverrideDrawer({
 
           {/* SECTION 1: ACCOUNT INFO */}
           <section className="space-y-2">
-            <h3 className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted)] font-semibold">
+            <h3 className="text-[11px] font-heading uppercase tracking-wider text-[var(--muted)] font-semibold">
               Account info
             </h3>
             <div className="p-4 rounded-[16px] bg-[var(--card-2)] border border-[var(--border)] space-y-2.5 text-[12px] font-heading">
@@ -1143,7 +1143,7 @@ export function UserOverrideDrawer({
           {/* SECTION 2: SUBSCRIPTION PLAN */}
           <section ref={planSectionRef} className="space-y-3 pt-1 border-t border-[var(--border)] scroll-mt-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+              <h3 className="text-[11px] font-heading uppercase tracking-wider text-[var(--text-muted)] font-semibold">
                 Subscription plan
               </h3>
               <span className="text-[11px] font-heading text-[var(--text-muted)]">
@@ -1172,7 +1172,7 @@ export function UserOverrideDrawer({
                     annualPrice: PLANS.pro_annual.price_pkr,
                     credits: BOARDLY_PLANS.pro.limits.aiCreditsPerMonth,
                     testsPerDay: BOARDLY_PLANS.pro.limits.testsPerDay,
-                    activeClass: 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm',
+                    activeClass: 'border-[var(--accent)] bg-[var(--sa-pr1,#6c4dff)] text-white shadow-sm',
                     inactiveClass: 'border-[var(--border)] bg-[var(--card)] text-[var(--text)] hover:border-[var(--accent)]/60',
                   },
                   {
@@ -1343,7 +1343,7 @@ export function UserOverrideDrawer({
                             ? 'border-violet-600 bg-violet-600 text-white font-semibold'
                             : plan === 'plus'
                               ? 'border-amber-500 bg-amber-500 text-black font-semibold'
-                              : 'border-[var(--accent)] bg-[var(--accent)] text-white font-semibold'
+                              : 'border-[var(--accent)] bg-[var(--sa-pr1,#6c4dff)] text-white font-semibold'
                           : 'border-[var(--border)] bg-transparent text-[var(--muted)] hover:text-[var(--text)]'
                       }`}
                     >
@@ -1369,7 +1369,7 @@ export function UserOverrideDrawer({
           {/* SECTION 3: SYSTEM ROLE */}
           <section ref={roleSectionRef} className="space-y-2.5 pt-1 border-t border-[var(--border)] scroll-mt-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted)] font-semibold">
+              <h3 className="text-[11px] font-heading uppercase tracking-wider text-[var(--muted)] font-semibold">
                 System role
               </h3>
               {!isSuperAdmin && (
@@ -1392,7 +1392,7 @@ export function UserOverrideDrawer({
                     className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                       isSelected
                         ? opt.key === 'super_admin'
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                          ? 'border-[var(--accent)] bg-[var(--sa-pr1,#6c4dff)] text-white'
                           : 'border-[var(--text)] bg-[var(--text)] text-[var(--bg)]'
                         : 'border-[var(--border)] bg-transparent text-[var(--muted)] hover:text-[var(--text)]'
                     } ${!canChangeRole ? 'opacity-70' : ''}`}
@@ -1420,7 +1420,7 @@ export function UserOverrideDrawer({
           {/* SECTION 4: TEST ATTEMPTS */}
           <section ref={attemptsSectionRef} className="space-y-2 pt-1 border-t border-[var(--border)] scroll-mt-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted)] font-semibold">
+              <h3 className="text-[11px] font-heading uppercase tracking-wider text-[var(--muted)] font-semibold">
                 Test attempts
               </h3>
               {!loadingAttempts && recentAttempts.length > 0 && (
@@ -1477,7 +1477,7 @@ export function UserOverrideDrawer({
           {!user.isGuest && user.accountType !== 'guest' && (
             <section ref={securitySectionRef} className="pt-1 border-t border-[var(--border)] space-y-3 scroll-mt-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-[var(--muted)]">
+                <h3 className="flex items-center gap-1.5 text-[11px] font-heading uppercase tracking-wider font-semibold text-[var(--muted)]">
                   <Shield size={13} className="text-[var(--muted)]" />
                   <span>Security (2FA)</span>
                 </h3>
@@ -1497,7 +1497,7 @@ export function UserOverrideDrawer({
               <div className="p-3.5 rounded-[14px] bg-[var(--card-2)] border border-[var(--border)] space-y-2.5 text-[12px] font-heading">
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-2 rounded-[10px] bg-[var(--card)] border border-[var(--border)]">
-                    <span className="block text-[10px] font-mono uppercase text-[var(--muted)]">
+                    <span className="block text-[10px] font-heading uppercase text-[var(--muted)]">
                       Authenticator App
                     </span>
                     <span
@@ -1509,7 +1509,7 @@ export function UserOverrideDrawer({
                     </span>
                   </div>
                   <div className="p-2 rounded-[10px] bg-[var(--card)] border border-[var(--border)]">
-                    <span className="block text-[10px] font-mono uppercase text-[var(--muted)]">
+                    <span className="block text-[10px] font-heading uppercase text-[var(--muted)]">
                       Email Code
                     </span>
                     <span
@@ -1521,7 +1521,7 @@ export function UserOverrideDrawer({
                     </span>
                   </div>
                   <div className="p-2 rounded-[10px] bg-[var(--card)] border border-[var(--border)]">
-                    <span className="block text-[10px] font-mono uppercase text-[var(--muted)]">
+                    <span className="block text-[10px] font-heading uppercase text-[var(--muted)]">
                       Backup Codes Left
                     </span>
                     <span className="font-mono font-bold text-[12px] text-[var(--text)]">
@@ -1529,7 +1529,7 @@ export function UserOverrideDrawer({
                     </span>
                   </div>
                   <div className="p-2 rounded-[10px] bg-[var(--card)] border border-[var(--border)]">
-                    <span className="block text-[10px] font-mono uppercase text-[var(--muted)]">
+                    <span className="block text-[10px] font-heading uppercase text-[var(--muted)]">
                       Trusted Devices
                     </span>
                     <span className="font-mono font-bold text-[12px] text-[var(--text)]">
@@ -1607,7 +1607,7 @@ export function UserOverrideDrawer({
 
               {securityAuditLogs.length > 0 && (
                 <div className="space-y-1.5">
-                  <span className="block text-[11px] font-mono uppercase tracking-wider text-[var(--muted)]">
+                  <span className="block text-[11px] font-heading uppercase tracking-wider text-[var(--muted)]">
                     Security history ({securityAuditLogs.length})
                   </span>
                   <div className="max-h-[160px] overflow-y-auto space-y-1.5 pr-1">
@@ -1634,7 +1634,7 @@ export function UserOverrideDrawer({
 
           {/* SECTION 6: DANGER ZONE (Suspend + Separated Permanent Delete) */}
           <section className="pt-2 border-t border-[var(--border)] space-y-3">
-            <h3 className="text-[11px] font-mono uppercase tracking-wider text-[var(--red)] font-semibold">
+            <h3 className="text-[11px] font-heading uppercase tracking-wider text-[var(--red)] font-semibold">
               Danger zone
             </h3>
 
@@ -1724,7 +1724,7 @@ export function UserOverrideDrawer({
         </div>
       </div>
 
-      {/* ─── ADMIN 2FA STEP-UP CONFIRMATION MODAL (Solid Opaque #161616) ─────── */}
+      {/* ─── ADMIN 2FA STEP-UP CONFIRMATION MODAL (Opaque brand surface) ─────── */}
       {pending2faAction && (
         <div className="fixed inset-0 z-[10030] flex items-center justify-center p-4">
           <div
@@ -1747,7 +1747,7 @@ export function UserOverrideDrawer({
 
             <div className="space-y-3">
               <div>
-                <label className="block text-[11px] font-mono uppercase text-[var(--muted)] mb-1">
+                <label className="block text-[11px] font-heading uppercase text-[var(--muted)] mb-1">
                   Reason (Required — saved in security audit log)
                 </label>
                 <textarea
@@ -1772,7 +1772,7 @@ export function UserOverrideDrawer({
               </label>
 
               <div>
-                <label className="block text-[11px] font-mono uppercase text-[var(--muted)] mb-1">
+                <label className="block text-[11px] font-heading uppercase text-[var(--muted)] mb-1">
                   Your Admin Password (Step-up check)
                 </label>
                 <input
@@ -1786,7 +1786,7 @@ export function UserOverrideDrawer({
 
               {callerHas2fa && (
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-[var(--muted)] mb-1">
+                  <label className="block text-[11px] font-heading uppercase text-[var(--muted)] mb-1">
                     Your Admin 2FA / Authenticator Code
                   </label>
                   <input
@@ -1823,7 +1823,7 @@ export function UserOverrideDrawer({
         </div>
       )}
 
-      {/* ─── CONFIRMATION MODALS FOR DESTRUCTIVE ACTIONS (Solid Opaque #161616) ─── */}
+      {/* ─── CONFIRMATION MODALS FOR DESTRUCTIVE ACTIONS (Opaque brand surface) ─── */}
       {confirmAction && (
         <div className="fixed inset-0 z-[10030] flex items-center justify-center p-4">
           <div

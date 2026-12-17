@@ -102,7 +102,7 @@ export class AiErrorBoundary extends Component<AiErrorBoundaryProps, AiErrorBoun
               </div>
               <h3
                 className="text-[16px] font-bold"
-                style={{ fontFamily: "'Doto', var(--font-dot), sans-serif" }}
+                style={{ fontFamily: 'var(--font-heading)' }}
               >
                 {title}
               </h3>
@@ -165,7 +165,7 @@ export class AiErrorBoundary extends Component<AiErrorBoundaryProps, AiErrorBoun
             <div className="space-y-1.5">
               <h2
                 className="text-[19px] font-bold"
-                style={{ fontFamily: "'Doto', var(--font-dot), sans-serif" }}
+                style={{ fontFamily: 'var(--font-heading)' }}
               >
                 {title}
               </h2>

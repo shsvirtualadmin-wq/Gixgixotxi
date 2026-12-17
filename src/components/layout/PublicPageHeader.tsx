@@ -110,8 +110,7 @@ export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => 
         {authStatus === 'unauthenticated' && (
           <Link
             to={signInUrl}
-            className="inline-flex items-center justify-center min-h-[44px] h-[44px] px-4 rounded-full bg-white text-[#780a14] hover:bg-white/90 active:scale-95 text-xs font-heading font-semibold transition-colors whitespace-nowrap"
-            style={{ color: '#780a14' }}
+            className="inline-flex items-center justify-center min-h-[44px] h-[44px] px-4 rounded-full bg-white text-[var(--bodi-violet-deep)] hover:bg-white/90 active:scale-95 text-xs font-heading font-semibold transition-colors whitespace-nowrap"
           >
             Sign In
           </Link>

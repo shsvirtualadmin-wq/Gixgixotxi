@@ -1,3 +1,4 @@
+import './authBrand.css';
 import { Logo } from '@/components/ui/Logo';
 import { useState, useEffect, useCallback, useMemo, useRef, type FormEvent, type FocusEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -727,7 +728,7 @@ export function AuthCard({
       guestCheckState.status !== 'checking';
 
     return (
-      <div className="glass glass-panel w-full rounded-[32px] p-6 sm:p-8 flex flex-col gap-5">
+      <div className="boardly-auth-card p-4 min-[360px]:p-6 sm:p-8 flex flex-col gap-5">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -742,7 +743,7 @@ export function AuthCard({
           </button>
           <span
             className="px-3 py-1 rounded-full text-[11px] uppercase bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)]"
-            style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+            style={{ fontWeight: 800 }}
           >
             {t('auth.guestMode')}
           </span>
@@ -752,7 +753,7 @@ export function AuthCard({
           <Logo compact height={23} className="mb-2 text-[var(--text)]" />
           <h1
             className="text-2xl font-extrabold text-[var(--text)] tracking-tight"
-            style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+            style={{ fontWeight: 800 }}
           >
             {t('auth.pickGuestUsername')}
           </h1>
@@ -765,9 +766,9 @@ export function AuthCard({
           {generalError && (
             <div
               role="alert"
-              className="p-3.5 rounded-2xl bg-[#6C4DFF]/10 border border-[#6C4DFF]/40 flex items-start gap-2.5 text-xs text-[var(--text)]"
+              className="p-3.5 rounded-2xl border boardly-auth-error flex items-start gap-2.5 text-xs text-[var(--text)]"
             >
-              <AlertCircle size={16} className="text-[#6C4DFF] shrink-0 mt-0.5" />
+              <AlertCircle size={16} className="text-[var(--danger)] shrink-0 mt-0.5" />
               <span>{sanitizeFriendlyAuthMessage(generalError)}</span>
             </div>
           )}
@@ -785,18 +786,18 @@ export function AuthCard({
               </label>
 
               {guestCheckState.status === 'checking' && (
-                <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                <span className="text-[11px] text-[var(--text-muted)]">
                   {t('auth.checkingAvailability')}
                 </span>
               )}
               {guestCheckState.status === 'available' && (
-                <span className="text-[11px] font-mono font-bold text-[var(--success)] inline-flex items-center gap-1">
+                <span className="text-[11px] font-bold text-[var(--success)] inline-flex items-center gap-1">
                   <CheckCircle2 size={13} />
                   <span>{t('auth.available')}</span>
                 </span>
               )}
               {(guestCheckState.status === 'taken' || guestCheckState.status === 'invalid') && (
-                <span className="text-[11px] font-mono font-bold text-[var(--danger)] inline-flex items-center gap-1">
+                <span className="text-[11px] font-bold text-[var(--danger)] inline-flex items-center gap-1">
                   <AlertCircle size={13} />
                   <span>{guestCheckState.status === 'taken' ? t('auth.taken') : t('auth.invalid')}</span>
                 </span>
@@ -804,7 +805,7 @@ export function AuthCard({
             </div>
 
             <div className="relative">
-              <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-mono font-bold text-sm pointer-events-none">
+              <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-bold text-sm pointer-events-none">
                 @
               </div>
               <input
@@ -819,7 +820,7 @@ export function AuthCard({
                 maxLength={20}
                 autoFocus
                 autoComplete="username"
-                className={`auth-form-input font-mono ps-9 pe-4 ${
+                className={`auth-form-input ps-9 pe-4 ${
                   guestCheckState.status === 'taken' || guestCheckState.status === 'invalid'
                     ? 'input-error'
                     : ''
@@ -830,7 +831,7 @@ export function AuthCard({
 
             {(guestCheckState.status === 'taken' || guestCheckState.status === 'invalid') &&
               guestCheckState.reason && (
-                <span className="text-xs text-[#6C4DFF] font-medium">
+                <span className="text-xs text-[var(--danger)] font-medium">
                   {guestCheckState.reason}
                 </span>
               )}
@@ -878,7 +879,7 @@ export function AuthCard({
   // 6. Continue with Google
   // 7. Continue as guest (ONE button only, secondary below main action)
   return (
-    <div className="glass glass-panel w-full rounded-[32px] p-6 sm:p-8 flex flex-col gap-5">
+    <div className="boardly-auth-card p-4 min-[360px]:p-6 sm:p-8 flex flex-col gap-5">
       {/* 2. Segmented Tabs in a Glass Track with Shared Sliding Red Thumb */}
       <div
         role="tablist"
@@ -970,7 +971,7 @@ export function AuthCard({
       <div className="text-start">
         <h1
           className="text-xl sm:text-2xl text-[var(--text)] tracking-tight"
-          style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+          style={{ fontWeight: 800 }}
         >
           {isAddAccountFlow
             ? mode === 'signin'
@@ -1066,9 +1067,9 @@ export function AuthCard({
                       </div>
                     </div>
                     {isSwitching ? (
-                      <Loader2 size={14} className="animate-spin text-[#6C4DFF] shrink-0" />
+                      <Loader2 size={14} className="animate-spin text-[var(--accent-text)] shrink-0" />
                     ) : (
-                      <span className="text-[11px] font-semibold text-[#6C4DFF] shrink-0">
+                      <span className="text-[11px] font-semibold text-[var(--accent-text)] shrink-0">
                         {t('common.continue')}
                       </span>
                     )}
@@ -1132,12 +1133,12 @@ export function AuthCard({
         {displayedError && (
           <div
             role="alert"
-            className="p-3.5 rounded-2xl bg-[#6C4DFF]/10 border border-[#6C4DFF]/40 flex flex-col gap-2.5 text-xs text-[var(--text)]"
+            className="p-3.5 rounded-2xl border boardly-auth-error flex flex-col gap-2.5 text-xs text-[var(--text)]"
           >
             <div className="flex items-start gap-2.5">
-              <AlertCircle size={16} className="text-[#6C4DFF] shrink-0 mt-0.5" />
+              <AlertCircle size={16} className="text-[var(--danger)] shrink-0 mt-0.5" />
               <div className="flex-1 space-y-1 text-start">
-                <span className="font-bold text-[#6C4DFF] uppercase tracking-wider text-[10px] block">
+                <span className="font-bold text-[var(--accent-text)] uppercase tracking-wider text-[10px] block">
                   {mode === 'signin' ? t('auth.signInNotice') : t('auth.signUpNotice')}
                 </span>
                 <p className="text-[var(--text)] leading-relaxed font-medium">
@@ -1160,7 +1161,7 @@ export function AuthCard({
             </div>
 
             {retryAction && (
-              <div className="pt-2 border-t border-[#6C4DFF]/25 flex flex-wrap items-center gap-2">
+              <div className="pt-2 border-t border-[var(--danger-border)] flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={Boolean(switchingSavedUid)}
@@ -1201,7 +1202,7 @@ export function AuthCard({
                       }
                     }
                   }}
-                  className="py-1.5 px-3.5 rounded-xl bg-[#6C4DFF] text-white font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
+                  className="py-1.5 px-3.5 rounded-xl bg-[var(--accent)] text-[var(--text-on-accent)] font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
                 >
                   {t('common.retry') || 'Retry'}
                 </button>
@@ -1209,10 +1210,10 @@ export function AuthCard({
             )}
 
             {emailAlreadyInUse && (
-              <div className="pt-2 border-t border-[#6C4DFF]/25 flex flex-wrap items-center gap-2.5">
+              <div className="pt-2 border-t border-[var(--danger-border)] flex flex-wrap items-center gap-2.5">
                 <Link
                   to={buildResetPasswordLink(email)}
-                  className="py-1.5 px-3 rounded-xl bg-[#6C4DFF] text-white font-semibold text-xs hover:opacity-90 transition-opacity"
+                  className="py-1.5 px-3 rounded-xl bg-[var(--accent)] text-[var(--text-on-accent)] font-semibold text-xs hover:opacity-90 transition-opacity"
                 >
                   {t('auth.forgotPasswordResetCta')}
                 </Link>
@@ -1233,14 +1234,14 @@ export function AuthCard({
             )}
 
             {authError?.code === 'auth/popup-blocked' && (
-              <div className="pt-2 border-t border-[#6C4DFF]/25 flex flex-col gap-1.5">
+              <div className="pt-2 border-t border-[var(--danger-border)] flex flex-col gap-1.5">
                 <p className="text-[11px] text-[var(--text-muted)] text-start">
                   {t('auth.popupBlockedDesc')}
                 </p>
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
-                  className="w-full py-2 px-3 rounded-xl bg-[#6C4DFF] text-white font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer text-center"
+                  className="w-full py-2 px-3 rounded-xl bg-[var(--accent)] text-[var(--text-on-accent)] font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer text-center"
                 >
                   {t('auth.retryGoogleSignIn')}
                 </button>
@@ -1266,7 +1267,7 @@ export function AuthCard({
           aria-label={t('auth.continueWithGoogle')}
         >
           {googleLoading ? (
-            <Loader2 size={18} className="animate-spin shrink-0 text-[#6C4DFF]" />
+            <Loader2 size={18} className="animate-spin shrink-0 text-[var(--accent-text)]" />
           ) : (
             <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
               <path
@@ -1296,7 +1297,7 @@ export function AuthCard({
           disabled={googleLoading || loading}
           className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
         >
-          <UserCheck size={19} className="text-[#6C4DFF] shrink-0" />
+          <UserCheck size={19} className="text-[var(--accent-text)] shrink-0" />
           <span>{t('auth.continueAsGuest')}</span>
         </button>
       </div>
@@ -1305,7 +1306,7 @@ export function AuthCard({
         <div className="flex-1 dotted-divider" />
         <span
           className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]"
-          style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+          style={{ fontWeight: 800 }}
         >
           {t('auth.orDivider')}
         </span>
@@ -1346,7 +1347,7 @@ export function AuthCard({
               />
             </div>
             {fieldErrors.name && (
-              <span className="text-xs text-[#D71921] font-medium">{fieldErrors.name}</span>
+              <span className="text-xs text-[var(--danger)] font-medium">{fieldErrors.name}</span>
             )}
           </div>
         )}
@@ -1364,14 +1365,14 @@ export function AuthCard({
               </label>
 
               {signupUsernameCheck.status === 'checking' && (
-                <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                <span className="text-[11px] text-[var(--text-muted)]">
                   {t('auth.checking')}
                 </span>
               )}
               {signupUsernameCheck.status === 'available' && (
                 <span
                   data-testid="signup-username-available"
-                  className="text-[11px] font-mono font-bold text-emerald-500 inline-flex items-center gap-1"
+                  className="text-[11px] font-bold text-[var(--success)] inline-flex items-center gap-1"
                 >
                   <CheckCircle2 size={13} />
                   <span>{t('auth.available')}</span>
@@ -1381,7 +1382,7 @@ export function AuthCard({
                 signupUsernameCheck.status === 'invalid') && (
                 <span
                   data-testid="signup-username-taken"
-                  className="text-[11px] font-mono font-bold text-[#6C4DFF] inline-flex items-center gap-1"
+                  className="text-[11px] font-bold text-[var(--danger)] inline-flex items-center gap-1"
                 >
                   <AlertCircle size={13} />
                   <span>
@@ -1394,7 +1395,7 @@ export function AuthCard({
             </div>
 
             <div className="relative" dir="ltr">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-mono font-bold text-sm pointer-events-none">
+              <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-bold text-sm pointer-events-none">
                 @
               </div>
               <input
@@ -1413,7 +1414,7 @@ export function AuthCard({
                 placeholder="ahmed_khan99"
                 maxLength={20}
                 autoComplete="username"
-                className={`auth-form-input font-mono ${
+                className={`auth-form-input ${
                   fieldErrors.username ||
                   signupUsernameCheck.status === 'taken' ||
                   signupUsernameCheck.status === 'invalid'
@@ -1422,21 +1423,21 @@ export function AuthCard({
                 }`}
                 style={{
                   height: '50px',
-                  paddingLeft: '36px',
-                  paddingRight: '16px',
+                  paddingInlineStart: '36px',
+                  paddingInlineEnd: '16px',
                 }}
               />
             </div>
 
             {fieldErrors.username ? (
-              <span className="text-xs text-[#6C4DFF] font-medium">
+              <span className="text-xs text-[var(--danger)] font-medium">
                 {fieldErrors.username}
               </span>
             ) : (
               (signupUsernameCheck.status === 'taken' ||
                 signupUsernameCheck.status === 'invalid') &&
               signupUsernameCheck.reason && (
-                <span className="text-xs text-[#6C4DFF] font-medium">
+                <span className="text-xs text-[var(--danger)] font-medium">
                   {signupUsernameCheck.reason}
                 </span>
               )
@@ -1483,7 +1484,7 @@ export function AuthCard({
             />
           </div>
           {fieldErrors.email && (
-            <span className="text-xs text-[#D71921] font-medium">{fieldErrors.email}</span>
+            <span className="text-xs text-[var(--danger)] font-medium">{fieldErrors.email}</span>
           )}
         </div>
 
@@ -1500,7 +1501,7 @@ export function AuthCard({
             {mode === 'signin' && (
               <Link
                 to={buildResetPasswordLink()}
-                className="text-xs font-medium text-[var(--text-muted)] hover:text-[#6C4DFF] transition-colors"
+                className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent-text)] transition-colors"
                 style={{ fontFamily: 'var(--font-heading)' }}
               >
                 {t('auth.forgotPassword')}
@@ -1537,7 +1538,7 @@ export function AuthCard({
             </button>
           </div>
           {fieldErrors.password && (
-            <span className="text-xs text-[#D71921] font-medium">{fieldErrors.password}</span>
+            <span className="text-xs text-[var(--danger)] font-medium">{fieldErrors.password}</span>
           )}
 
           {/* Visual-only password strength meter on Sign Up */}
@@ -1550,10 +1551,10 @@ export function AuthCard({
                     className={`h-1 rounded-full transition-colors ${
                       bar <= passwordStrength.level
                         ? passwordStrength.level <= 1
-                          ? 'bg-[#6C4DFF]'
+                          ? 'bg-[var(--accent)]'
                           : passwordStrength.level === 2
-                          ? 'bg-amber-500'
-                          : 'bg-emerald-500'
+                          ? 'bg-[var(--warning)]'
+                          : 'bg-[var(--success)]'
                         : 'bg-[var(--surface-2)]'
                     }`}
                   />
@@ -1606,7 +1607,7 @@ export function AuthCard({
               </button>
             </div>
             {fieldErrors.confirmPassword && (
-              <span className="text-xs text-[#D71921] font-medium">{fieldErrors.confirmPassword}</span>
+              <span className="text-xs text-[var(--danger)] font-medium">{fieldErrors.confirmPassword}</span>
             )}
           </div>
         )}
@@ -1635,7 +1636,7 @@ export function AuthCard({
                   }}
                   className="peer sr-only"
                 />
-                <span className="w-4 h-4 rounded border border-[var(--border)] bg-[var(--surface-2)] peer-checked:bg-[#6C4DFF] peer-checked:border-[#6C4DFF] peer-focus-visible:ring-2 peer-focus-visible:ring-[#6C4DFF]/40 flex items-center justify-center transition-colors">
+                <span className="w-4 h-4 rounded border border-[var(--border)] bg-[var(--surface-2)] peer-checked:bg-[var(--accent)] peer-checked:border-[var(--accent)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--focus-ring)] flex items-center justify-center transition-colors">
                   {termsAccepted && <Check size={12} strokeWidth={3} className="text-white" />}
                 </span>
               </span>
@@ -1643,7 +1644,7 @@ export function AuthCard({
                 {t('auth.agreePrefix')}{' '}
                 <Link
                   to="/terms"
-                  className="underline text-[var(--text)] hover:text-[#6C4DFF] font-medium"
+                  className="underline text-[var(--text)] hover:text-[var(--accent-text)] font-medium"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {t('legal.termsOfService')}
@@ -1651,7 +1652,7 @@ export function AuthCard({
                 {t('common.and')}{' '}
                 <Link
                   to="/privacy"
-                  className="underline text-[var(--text)] hover:text-[#6C4DFF] font-medium"
+                  className="underline text-[var(--text)] hover:text-[var(--accent-text)] font-medium"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {t('legal.privacyPolicy')}
@@ -1660,7 +1661,7 @@ export function AuthCard({
               </span>
             </label>
             {fieldErrors.terms && (
-              <span className="text-xs text-[#D71921] font-medium">{fieldErrors.terms}</span>
+              <span className="text-xs text-[var(--danger)] font-medium">{fieldErrors.terms}</span>
             )}
           </div>
         )}

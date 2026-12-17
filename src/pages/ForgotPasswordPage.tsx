@@ -99,12 +99,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthLayout>
       <div
-        className="w-full rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7 flex flex-col gap-5"
-        style={{
-          boxShadow: 'none',
-          backdropFilter: 'none',
-          WebkitBackdropFilter: 'none',
-        }}
+        className="boardly-auth-card p-4 min-[360px]:p-6 sm:p-8 flex flex-col gap-5"
       >
         <div className="flex items-center justify-between">
           <Logo compact height={23} className="text-[var(--text)]" />
@@ -120,7 +115,7 @@ export function ForgotPasswordPage() {
         <div className="text-start">
           <h1
             className="text-xl sm:text-2xl font-bold text-[var(--text)] tracking-tight"
-            style={{ fontFamily: 'var(--font-dot)' }}
+            style={{ fontFamily: 'var(--font-heading)' }}
           >
             {t('auth.resetPassword')}
           </h1>
@@ -131,13 +126,13 @@ export function ForgotPasswordPage() {
 
         {sent ? (
           <div className="space-y-4">
-            <div className="flex items-start gap-2.5 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-xs text-emerald-500 text-start">
+            <div className="flex items-start gap-2.5 p-4 bg-[var(--success-bg)] border border-[var(--success-border)] rounded-2xl text-xs text-[var(--success)] text-start">
               <CheckCircle size={16} className="shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-semibold">
                   {t('auth.resetLinkSentTo', { email: email.trim() })}
                 </p>
-                <p className="text-emerald-500/80">
+                <p className="text-[var(--text-secondary)]">
                   {t('auth.checkInboxSpam')}
                 </p>
               </div>
@@ -155,17 +150,17 @@ export function ForgotPasswordPage() {
               {error && (
                 <div
                   role="alert"
-                  className="p-3.5 bg-[#6C4DFF]/10 border border-[#6C4DFF]/40 rounded-2xl text-xs text-[var(--text)] space-y-2 text-start"
+                  className="p-3.5 border boardly-auth-error rounded-2xl text-xs text-[var(--text)] space-y-2 text-start"
                 >
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle size={15} className="text-[#6C4DFF] shrink-0 mt-0.5" />
+                    <AlertCircle size={15} className="text-[var(--danger)] shrink-0 mt-0.5" />
                     <span className="leading-relaxed">{error}</span>
                   </div>
                   {showSignUpHint && (
                     <div className="ps-6 pt-1">
                       <Link
                         to="/signup"
-                        className="inline-flex items-center gap-1.5 font-semibold text-[#6C4DFF] underline hover:opacity-80"
+                        className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-text)] underline hover:opacity-80"
                       >
                         <UserPlus size={13} />
                         <span>{t('auth.createAccountWithEmail')}</span>
@@ -207,7 +202,7 @@ export function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={busy}
-              className="btn-red w-full inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65"
+              className="btn-primary w-full inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65"
               style={{ height: '50px' }}
             >
               {busy && <Loader2 size={17} className="animate-spin shrink-0" />}
@@ -216,7 +211,7 @@ export function ForgotPasswordPage() {
 
             <p className="text-center text-xs text-[var(--text-muted)]">
               {t('auth.rememberedPassword')}{' '}
-              <Link to={loginUrl} className="text-[#6C4DFF] font-semibold hover:underline">
+              <Link to={loginUrl} className="text-[var(--accent-text)] font-semibold hover:underline">
                 {t('auth.signIn')}
               </Link>
             </p>

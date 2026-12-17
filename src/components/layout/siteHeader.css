@@ -30,14 +30,6 @@
 .bah-signin,
 .bah-start,
 .bah-links a,
-.bah-menu nav a {
-  color: inherit;
-  text-decoration: none;
-  font-size: 14px;
-  font-weight: 600;
-  border-radius: 18px;
-  white-space: nowrap;
-}
 .bah-signin,
 .bah-start,
 .bah-links a {
@@ -47,72 +39,9 @@
   background: var(--bah-red);
   color: white;
 }
-.bah-menu {
-  margin: auto;
-  width: min(390px, calc(100vw - 24px));
-  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  background: var(--bah-card);
-  color: var(--bah-ink);
-  border: 1px solid var(--bah-line);
-  border-radius: 24px;
-  padding: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.bah-menu::backdrop {
-  background: rgb(0 0 0 / 0.48);
-  backdrop-filter: blur(5px);
-}
-.bah-menu nav a {
-  padding: 12px 14px;
-  min-height: 44px;
-}
-:is(.bah-menu, .bah-links) a:is(:hover, [aria-current='page']) {
+.bah-links a:is(:hover, [aria-current='page']) {
   background: var(--bah-bg);
   color: var(--accent-text, var(--bah-red));
-}
-@media (prefers-reduced-motion: no-preference) {
-  /* A slower, fluid entrance for the public hamburger sheet. */
-  .bah-menu[open] > div {
-    transform-origin: 50% 0%;
-    animation: boardly-nav-liquid-in 640ms cubic-bezier(0.16, 1, 0.3, 1) both;
-    will-change: transform, opacity, filter;
-  }
-
-  .bah-menu::backdrop {
-    animation: boardly-nav-backdrop-in 560ms ease-out both;
-  }
-}
-
-@keyframes boardly-nav-liquid-in {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, -16px, 0) scale(0.965);
-    filter: blur(3px);
-  }
-  68% {
-    opacity: 1;
-    transform: translate3d(0, 2px, 0) scale(1.006);
-    filter: blur(0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
-  }
-}
-
-@keyframes boardly-nav-backdrop-in {
-  from {
-    background-color: rgb(0 0 0 / 0);
-    backdrop-filter: blur(0);
-    -webkit-backdrop-filter: blur(0);
-  }
-  to {
-    background-color: var(--nav-scrim, rgb(0 0 0 / 0.48));
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-  }
 }
 @container (max-width: 445px) {
   .bah-inner .bah-plan,
@@ -151,10 +80,6 @@
 }
 /* Profile and settings own their back controls. */
 .bah-standalone .bah-bar { position: relative; }
-.boardly-nav-shell[data-boardly-mobile-menu="closing"] [role="dialog"],
-.boardly-nav-shell[data-boardly-mobile-menu="closing"] [role="dialog"] * {
-  pointer-events: none !important;
-}
 /* Fixed workspaces must leave the header available without covering exam controls. */
 .bah-standalone :is(.nt-quiz-shell, .bah-fullscreen) {
   top: var(--bah-height) !important;
@@ -163,120 +88,4 @@
 }
 .bah-standalone .bah-fullscreen video {
   max-height: 100%;
-}
-
-
-/* Compact, well-distributed navigation for the shared app-header drawer. */
-.bah-menu .bah-menu-groups {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 10px;
-  margin: 14px 0 12px;
-}
-.bah-menu .bah-menu-group {
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--bah-line);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--bah-bg) 55%, transparent);
-}
-.bah-menu .bah-menu-group h3 {
-  margin: 0 0 6px;
-  padding: 2px 4px 5px;
-  color: var(--bah-muted, var(--bah-ink));
-  font-size: 10px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-.bah-menu .bah-menu-group-links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-}
-.bah-menu .bah-menu-group-links a {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 40px;
-  padding: 7px 8px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.2;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  background: transparent;
-  color: var(--bah-ink);
-}
-.bah-menu .bah-menu-group-links a[aria-current="page"] {
-  color: var(--bah-red);
-  background: transparent;
-  font-weight: 750;
-  box-shadow: none;
-}
-.bah-menu .bah-menu-group-links a:hover {
-  background: color-mix(in srgb, var(--bah-ink) 5%, transparent);
-  color: var(--bah-ink);
-}
-.bah-menu .bah-menu-more {
-  grid-column: 1 / -1;
-  padding: 5px 10px;
-}
-.bah-menu .bah-menu-more-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 38px;
-  padding: 4px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--bah-ink);
-  font-size: 13px;
-  font-weight: 700;
-  text-align: left;
-}
-.bah-menu .bah-menu-account {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  padding-top: 12px;
-  border-top: 1px solid var(--bah-line);
-}
-.bah-menu .bah-menu-account a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 42px;
-  padding: 8px 12px;
-  border: 1px solid var(--bah-line);
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  text-decoration: none;
-  color: var(--bah-ink);
-}
-.bah-menu .bah-menu-account a:last-child {
-  border-color: var(--bah-red);
-  background: var(--bah-red);
-  color: white;
-}
-.bah-menu .bah-menu-account a[aria-current="page"] {
-  background: transparent;
-  color: var(--bah-red);
-}
-@media (max-width: 360px) {
-  .bah-menu .bah-menu-groups {
-    gap: 7px;
-  }
-  .bah-menu .bah-menu-group {
-    padding: 8px;
-  }
-  .bah-menu .bah-menu-group-links a {
-    font-size: 12px;
-    padding-inline: 6px;
-  }
 }

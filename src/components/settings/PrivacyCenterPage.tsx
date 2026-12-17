@@ -356,7 +356,7 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
                     className="px-4 py-2.5 text-[13px] font-medium border-t"
                     style={{
                       borderColor: 'var(--border)',
-                      color: dmFeedback.type === 'error' ? '#D71921' : 'var(--text-muted)',
+                      color: dmFeedback.type === 'error' ? 'var(--danger)' : 'var(--text-muted)',
                     }}
                   >
                     {dmFeedback.text}

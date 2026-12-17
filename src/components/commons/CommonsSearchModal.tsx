@@ -335,12 +335,12 @@ export function CommonsSearchModal({
           {!hasQuery ? (
             <div className="py-4 px-2 text-center space-y-6">
               <div className="space-y-2">
-                <div className="w-14 h-14 rounded-full glass-pill flex items-center justify-center mx-auto text-[#D71921] shadow-[0_0_24px_rgba(215,25,33,0.22)]">
+                <div className="w-14 h-14 rounded-full glass-pill flex items-center justify-center mx-auto text-accent-text shadow-[0_0_24px_color-mix(in_srgb,var(--bodi-accent)_22%,transparent)]">
                   <Search size={24} />
                 </div>
                 <h3
                   className="text-xl sm:text-2xl text-primary tracking-tight"
-                  style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+                  style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
                 >
                   {t('commons.searchTitle')}
                 </h3>
@@ -355,14 +355,14 @@ export function CommonsSearchModal({
                   <div className="flex items-center justify-between px-1">
                     <span
                       className="text-[11px] uppercase tracking-[0.14em] text-muted flex items-center gap-1.5"
-                      style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+                      style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
                     >
-                      <Clock size={12} className="text-[#D71921]" /> {t('commons.recentSearches')}
+                      <Clock size={12} className="text-accent-text" /> {t('commons.recentSearches')}
                     </span>
                     <button
                       type="button"
                       onClick={clearRecentSearches}
-                      className="min-h-[32px] px-2.5 rounded-full text-muted hover:text-[#D71921] cursor-pointer text-xs font-semibold transition-colors"
+                      className="min-h-[32px] px-2.5 rounded-full text-muted hover:text-accent-text cursor-pointer text-xs font-semibold transition-colors"
                     >
                       {t('common.clear')}
                     </button>
@@ -373,7 +373,7 @@ export function CommonsSearchModal({
                         key={i}
                         type="button"
                         onClick={() => handleSelectRecent(term)}
-                        className="min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold glass-pill text-secondary hover:text-primary hover:border-[#D71921]/45 transition-all cursor-pointer flex items-center gap-1.5"
+                        className="min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold glass-pill text-secondary hover:text-primary hover:border-accent/45 transition-all cursor-pointer flex items-center gap-1.5"
                       >
                         <Clock size={12} className="text-muted shrink-0" />
                         <span>{term}</span>
@@ -388,9 +388,9 @@ export function CommonsSearchModal({
                 <div className="flex items-center justify-between px-1">
                   <span
                     className="text-[11px] uppercase tracking-[0.14em] text-muted flex items-center gap-1.5"
-                    style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+                    style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#D71921]" /> {t('commons.trySearching')}
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent" /> {t('commons.trySearching')}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -399,9 +399,9 @@ export function CommonsSearchModal({
                       key={suggestion}
                       type="button"
                       onClick={() => handleSelectRecent(suggestion)}
-                      className="min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold glass-pill text-secondary hover:text-primary hover:border-[#D71921]/45 transition-all cursor-pointer flex items-center gap-1.5"
+                      className="min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold glass-pill text-secondary hover:text-primary hover:border-accent/45 transition-all cursor-pointer flex items-center gap-1.5"
                     >
-                      <Search size={12} className="text-[#D71921] shrink-0" />
+                      <Search size={12} className="text-accent-text shrink-0" />
                       <span>{suggestion}</span>
                     </button>
                   ))}
@@ -423,7 +423,7 @@ export function CommonsSearchModal({
               <div className="py-12 text-center space-y-2">
                 <p
                   className="text-base text-primary"
-                  style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+                  style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
                 >
                   {t('commons.noSearchResults', { query: debouncedQuery })}
                 </p>

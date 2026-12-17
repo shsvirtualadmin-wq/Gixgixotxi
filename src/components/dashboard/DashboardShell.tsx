@@ -207,13 +207,13 @@ export function DashboardShell() {
     <div className="max-w-[1400px] w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-2 shrink-0">
       <div className="px-3.5 py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
         <span>
-          Signed in as guest (<strong className="text-[var(--text)] font-mono">@{profile?.username || user?.displayName || 'guest'}</strong>). Clearing browser data means you cannot return unless you upgrade.
+          Signed in as guest (<strong className="text-[var(--text)] font-semibold">@{profile?.username || user?.displayName || 'guest'}</strong>). Clearing browser data means you cannot return unless you upgrade.
         </span>
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setUpgradeModalOpen(true)}
-            className="px-2.5 py-1 rounded-full bg-[#D71921] text-white font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer hover:opacity-90 transition-opacity"
+            className="px-2.5 py-1 rounded-full bg-[var(--accent)] text-white font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer hover:opacity-90 transition-opacity"
           >
             <UserPlus size={12} />
             <span>Create account</span>

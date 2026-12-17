@@ -45,11 +45,11 @@ export const TermsPage: React.FC = () => {
       <div className="text-center max-w-3xl mx-auto mb-12">
         <div className="inline-flex items-center gap-2 mb-4 flex-wrap justify-center">
           <span className="section-chip-red inline-block">LEGAL · {LEGAL_VERSION_DISPLAY}</span>
-          <span className="px-3 py-1 rounded-full text-xs font-mono bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)]">
+          <span className="px-3 py-1 rounded-full text-xs font-sans bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)]">
             Last updated: {LEGAL_LAST_UPDATED_LABEL}
           </span>
         </div>
-        <h1 className="font-dot text-4xl sm:text-5xl text-[var(--text)] mb-4">
+        <h1 className="font-heading text-4xl sm:text-5xl text-[var(--text)] mb-4">
           Terms of Service
         </h1>
         <p className="text-[var(--muted)] text-base sm:text-lg leading-relaxed">
@@ -60,7 +60,7 @@ export const TermsPage: React.FC = () => {
 
       {/* Mobile Table of Contents */}
       <div className="lg:hidden glass-card p-5 mb-8">
-        <h2 className="font-dot text-xs text-[var(--muted)] uppercase tracking-wider mb-3">
+        <h2 className="font-heading text-xs text-[var(--muted)] uppercase tracking-wider mb-3">
           Jump to a Section
         </h2>
         <div className="flex flex-wrap gap-2">
@@ -69,7 +69,7 @@ export const TermsPage: React.FC = () => {
               key={s.id}
               type="button"
               onClick={() => scrollTo(s.id)}
-              className="px-3 py-1.5 rounded-full text-xs bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--red)] transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-full text-xs bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--accent-text)] transition-colors cursor-pointer"
             >
               {s.title}
             </button>
@@ -80,7 +80,7 @@ export const TermsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 sm:gap-12 items-start">
         {/* Sticky Sidebar TOC (Desktop) */}
         <aside className="hidden lg:block glass-card p-6 sticky top-28 max-h-[calc(100dvh-var(--sdn-page-pb)-7.5rem)] overflow-y-auto">
-          <h3 className="font-dot text-sm text-[var(--muted)] uppercase tracking-wider mb-4">
+          <h3 className="font-heading text-sm text-[var(--muted)] uppercase tracking-wider mb-4">
             Contents
           </h3>
           <ul className="space-y-2.5 text-sm">
@@ -100,7 +100,7 @@ export const TermsPage: React.FC = () => {
             <p>Looking for how we handle your data?</p>
             <Link
               to="/privacy"
-              className="text-[var(--red)] font-semibold hover:underline inline-block"
+              className="text-[var(--accent-text)] font-semibold hover:underline inline-block"
             >
               Read our Privacy Policy →
             </Link>
@@ -115,10 +115,10 @@ export const TermsPage: React.FC = () => {
             className="scroll-mt-28 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] p-5 sm:p-6 space-y-3"
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="font-dot text-lg sm:text-xl text-[var(--text)]">
+              <h2 className="font-heading text-lg sm:text-xl text-[var(--text)]">
                 Summary (Key Points in Plain English)
               </h2>
-              <span className="text-xs font-mono text-[var(--red)] font-semibold">
+              <span className="text-xs font-sans text-[var(--accent-text)] font-semibold">
                 {LEGAL_VERSION_DISPLAY} · {LEGAL_LAST_UPDATED_LABEL}
               </span>
             </div>
@@ -167,7 +167,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="acceptance" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               1. Acceptance &amp; Operator Details
             </h2>
             <p>
@@ -177,7 +177,7 @@ export const TermsPage: React.FC = () => {
               <strong>Rawalpindi, Pakistan</strong>. By creating an account, continuing as a guest,
               or using our website (`boardly.cfd`), Progressive Web App (PWA), or related services,
               you agree to these Terms of Service and our{' '}
-              <Link to="/privacy" className="text-[var(--red)] hover:underline font-medium">
+              <Link to="/privacy" className="text-[var(--accent-text)] hover:underline font-medium">
                 Privacy Policy
               </Link>
               .
@@ -190,7 +190,7 @@ export const TermsPage: React.FC = () => {
               or guardian can email us at{' '}
               <a
                 href="mailto:shsvirtualadmin@gmail.com"
-                className="text-[var(--red)] hover:underline font-mono"
+                className="text-[var(--accent-text)] hover:underline font-sans"
               >
                 shsvirtualadmin@gmail.com
               </a>{' '}
@@ -199,7 +199,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="accounts" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               2. Accounts, Guest Mode &amp; Sign-In
             </h2>
             <p>Boardly offers two types of student accounts:</p>
@@ -247,7 +247,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="security-2fa" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               3. Email Verification &amp; Two-Step Security
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
@@ -284,7 +284,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="usernames" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               4. Usernames, Display Names &amp; Impersonation
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
@@ -315,7 +315,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="features" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               5. Practice Tests, Streaks &amp; AI Study Tools
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
@@ -341,7 +341,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="commons-community" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               6. Boardly Commons, Examiners &amp; Direct Chat
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
@@ -367,7 +367,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="moderation-admin" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               7. Moderation &amp; Administrator Access
             </h2>
             <p>
@@ -391,7 +391,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="rewards-kobans" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               8. Rewards, Referrals &amp; Kobans
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
@@ -421,7 +421,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="pro-payments" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               9. Boardly Plus &amp; Pro, Manual Payments &amp; Zero Refunds
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
@@ -458,7 +458,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="acceptable-use" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               10. Acceptable Use &amp; Anti-Abuse Rules
             </h2>
             <p>When using Boardly, you agree not to:</p>
@@ -485,7 +485,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="intellectual-property" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               11. Intellectual Property &amp; User Content
             </h2>
             <p>
@@ -505,7 +505,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="university-disclaimer" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               12. University &amp; Exam Non-Affiliation Disclaimer
             </h2>
             <p>
@@ -522,7 +522,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="mobile-android" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               13. Web, PWA &amp; Mobile / Android Access
             </h2>
             <p>
@@ -537,13 +537,13 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="termination" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               14. Suspension, Termination &amp; Disclaimers
             </h2>
             <p>
               <strong>Suspension &amp; Termination:</strong> You may stop using Boardly at any time
               or request account deletion as described in our{' '}
-              <Link to="/privacy" className="text-[var(--red)] hover:underline font-medium">
+              <Link to="/privacy" className="text-[var(--accent-text)] hover:underline font-medium">
                 Privacy Policy
               </Link>
               . We may suspend, restrict, or permanently delete accounts that violate these Terms,
@@ -561,7 +561,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section id="governing-law" className="scroll-mt-28 space-y-4">
-            <h2 className="font-dot text-2xl text-[var(--text)]">
+            <h2 className="font-heading text-2xl text-[var(--text)]">
               15. Governing Law, Updates &amp; Contact
             </h2>
             <p>
@@ -589,7 +589,7 @@ export const TermsPage: React.FC = () => {
                 <strong>Email:</strong>{' '}
                 <a
                   href="mailto:shsvirtualadmin@gmail.com"
-                  className="text-[var(--red)] hover:underline font-mono"
+                  className="text-[var(--accent-text)] hover:underline font-sans"
                 >
                   shsvirtualadmin@gmail.com
                 </a>

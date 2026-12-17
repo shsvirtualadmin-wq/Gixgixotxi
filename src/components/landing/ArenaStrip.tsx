@@ -70,7 +70,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                 {/* Grand Line chip */}
                 <span className="section-chip !border-[var(--accent-red-border)] inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold font-heading tracking-wide">
                   <span
-                    className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
+                    className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
                     aria-hidden="true"
                   />
                   Boardly Arena
@@ -78,9 +78,9 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
 
                 {/* Pixel heading */}
                 <h2
-                  className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight"
+                  className="font-heading font-extrabold text-[var(--text)] tracking-tight leading-tight"
                   style={{
-                    fontFamily: 'var(--font-dot)',
+                    fontFamily: 'var(--font-heading)',
                     letterSpacing: '0.01em',
                     fontWeight: 800,
                     fontSize: 'clamp(24px, 3.4vw, 34px)',
@@ -98,7 +98,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                 <div className="pt-2 w-full sm:w-auto">
                   <Link
                     to="/grand-line"
-                    className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white font-semibold text-sm tracking-wide font-heading shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 group w-full sm:w-auto"
+                    className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--text-on-accent)] font-semibold text-sm tracking-wide font-heading shadow-[var(--bodi-shadow)] hover:shadow-[var(--bodi-shadow)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 group w-full sm:w-auto"
                   >
                     <span>Browse Boardly Arena</span>
                     <ArrowRight size={16} className="transition-transform group-hover:translate-x-1.5" />
@@ -115,7 +115,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                       className="font-semibold text-[var(--text)] flex items-center gap-2 font-heading tracking-tight"
                       style={{ fontFamily: 'var(--font-heading)' }}
                     >
-                      <span className="w-2 h-2 rounded-full bg-[#D71921] shrink-0" />
+                      <span className="w-2 h-2 rounded-full bg-[var(--accent)] shrink-0" />
                       Boardly Arena Top Scorers
                     </span>
                     <span
@@ -138,7 +138,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                           className="glass-row px-3.5 py-3 rounded-[14px] transition-colors flex items-center justify-between text-xs"
                         >
                           <div className="flex items-center gap-3">
-                            <span className="font-doto font-bold text-sm text-[var(--text)] w-6 text-left shrink-0">
+                            <span className="font-heading font-bold text-sm text-[var(--text)] w-6 text-left shrink-0">
                               {String(idx + 1).padStart(2, '0')}
                             </span>
                             <div
@@ -150,7 +150,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                           </div>
 
                           <div className="text-right shrink-0">
-                            <div className="font-doto font-bold text-sm text-[var(--text)]">
+                            <div className="font-heading font-bold text-sm text-[var(--text)]">
                               {student.score} pts
                             </div>
                           </div>

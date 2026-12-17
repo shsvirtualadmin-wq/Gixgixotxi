@@ -175,7 +175,7 @@ export function CommonsCommentsDrawer({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[var(--glass-border)] flex items-center justify-between shrink-0">
           <div>
-            <h3 className="text-sm font-bold text-primary font-dot">
+            <h3 className="text-sm font-bold text-primary font-heading">
               {t('commons.commentsTitle')} (<span className="ltr-nums">{formatNumber(comments.length)}</span>)
             </h3>
             <p className="text-xs text-muted truncate max-w-[260px] sm:max-w-md mt-0.5">

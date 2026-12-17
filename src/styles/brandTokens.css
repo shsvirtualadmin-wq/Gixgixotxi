@@ -1,0 +1,34 @@
+/* Boardly / Bodi design vocabulary. Keep product colors separate from
+   semantic warning, error and success colors and from educational graphics. */
+:root {
+  --bodi-violet: #6c4dff;
+  --bodi-violet-deep: #4931c9;
+  --bodi-violet-glow: #927cff;
+  --bodi-violet-light: #bbaeff;
+  --bodi-violet-faint: #f4f2ff;
+  --bodi-violet-muted: #f0ecff;
+  --bodi-paper: #f8f9fd;
+  --bodi-ink: #19182b;
+  --bodi-midnight: #100d21;
+  --bodi-midnight-surface: #1b1731;
+  --bodi-midnight-raised: #272141;
+  --bodi-accent: var(--bodi-violet);
+  --bodi-accent-hover: var(--bodi-violet-deep);
+  --bodi-radius-control: 12px;
+  --bodi-radius-card: 22px;
+  --bodi-radius-sheet: 24px;
+  --bodi-radius-pill: 999px;
+  --bodi-icon-control: 18px;
+  --bodi-shadow: 0 5px 22px rgb(44 28 102 / 7%);
+  --bodi-shadow-float: 0 8px 26px rgb(53 30 148 / 18%);
+  --bodi-gradient-accent: linear-gradient(150deg, #8066ff, var(--bodi-violet) 45%, var(--bodi-violet-deep));
+  --bodi-gradient-soft: linear-gradient(180deg, var(--bodi-violet-faint), #fff);
+  --bodi-focus-outline: var(--bodi-violet-deep);
+}
+
+:root:is(.dark, [data-theme="dark"]) {
+  --bodi-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  --bodi-shadow-float: 0 10px 28px rgb(0 0 0 / 32%);
+  --bodi-gradient-soft: linear-gradient(160deg, var(--bodi-midnight-raised), var(--bodi-midnight-surface));
+  --bodi-focus-outline: var(--bodi-violet-light);
+}

@@ -235,7 +235,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
             </div>
           ) : loadError ? (
             <div className="captain-glass-card p-8 text-center">
-              <AlertTriangle size={26} className="text-[#D71921] mx-auto mb-2" />
+              <AlertTriangle size={26} className="text-danger mx-auto mb-2" />
               <p className="text-sm font-bold text-[var(--text)] mb-1">
                 Could not load leaderboard standings
               </p>
@@ -328,7 +328,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                             size={15}
                           />
                           {isCurrentUser && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#D71921] text-white shrink-0">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent text-white shrink-0">
                               You
                             </span>
                           )}
@@ -344,7 +344,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                           ? `${entry.score}/${entry.totalQuestions}`
                           : `${entry.score}`}
                       </span>
-                      <span className="text-[11px] font-bold text-[#D71921] block whitespace-nowrap mt-0.5">
+                      <span className="text-[11px] font-bold text-accent-text block whitespace-nowrap mt-0.5">
                         {`${displayPercentage}%`}
                       </span>
                     </div>
@@ -370,7 +370,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                     className="captain-glass-card captain-glass-card--interactive p-4 sm:p-5 h-full min-h-[112px] flex flex-col justify-between gap-2"
                   >
                     <div className="space-y-1.5 min-w-0">
-                      <span className="inline-block text-[10px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#D71921]/12 text-[#D71921]">
+                      <span className="inline-block text-[10px] font-heading font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-accent/12 text-accent-text">
                         {t.subject}
                       </span>
                       <h3 className="font-sans text-sm sm:text-base font-bold text-[var(--text)] leading-snug line-clamp-2">

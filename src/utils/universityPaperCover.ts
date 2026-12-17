@@ -1,5 +1,5 @@
 import type { jsPDF } from 'jspdf';
-import { BOARDLY_LOGO_DOTS } from './logoDottedSvg';
+import { BODI_PDF_MARK, BODI_PRINT_PALETTE } from '../constants/bodiAssets.generated';
 
 const BANKS = {
   'fast-nuces': ['FAST-NUCES', 'FAST'],
@@ -74,9 +74,9 @@ export async function drawUniversityPaperCover(doc: jsPDF, data: Cover) {
   const width = doc.internal.pageSize.getWidth() / mm(1);
   const height = doc.internal.pageSize.getHeight() / mm(1);
   const ink = '#17161D';
-  const red = '#A71333';
-  const muted = '#674453';
-  const pale = '#D9CFD3';
+  const red = BODI_PRINT_PALETTE.deep;
+  const muted = '#65637B';
+  const pale = '#DED7F8';
   const rect = (x: number, y: number, w: number, h: number, fill: string) => {
     doc.setFillColor(fill);
     doc.rect(mm(x), mm(y), mm(w), mm(h), 'F');
@@ -99,19 +99,19 @@ export async function drawUniversityPaperCover(doc: jsPDF, data: Cover) {
   const label = (s: string, x: number, y: number, color = muted, align: 'left' | 'right' = 'left') =>
     write(s, x, y, 9, color, 'courier', 'normal', align);
 
-  rect(0, 0, width, height, '#F9F7F1');
-  // Inset, bevel-cut panel with an original raspberry print treatment.
+  rect(0, 0, width, height, '#F8F9FD');
+  // Inset, bevel-cut panel with an approved violet and midnight palette.
   const edge = (y: number) => y < 367
     ? 396 - (y - 92) * 21 / 275 : 375 - (y - 367) * 36 / 364;
   const panelBottom = (x: number) => 731 - (x - 339) * 49 / 215;
   const rightEdge = (y: number) => y <= 682 ? 554 : 339 + (731 - y) * 215 / 49;
-  doc.setFillColor('#A71333');
+  doc.setFillColor('#4931C9');
   doc.lines([[mm(158), 0], [0, mm(590)], [-mm(215), mm(49)], [mm(36), -mm(364)]],
     mm(396), mm(92), [1, 1], 'F', true);
   for (let y = 92; y < 731;) {
     const end = Math.min(y + 4, y < 367 ? 367 : y < 682 ? 682 : 731);
     const amount = (y - 92) / 639;
-    const col = [210, 26, 65].map((v, i) => Math.round(v + ([110, 10, 41][i] - v) * amount));
+    const col = [108, 77, 255].map((v, i) => Math.round(v + ([27, 23, 49][i] - v) * amount));
     const x = edge(y);
     const r = rightEdge(y);
     const bottom = Math.min(731, end + 0.6);
@@ -123,24 +123,15 @@ export async function drawUniversityPaperCover(doc: jsPDF, data: Cover) {
       [mm(edge(bottom) - next), 0]], mm(x), mm(y), [1, 1], 'FD', true);
     y = end;
   }
-  line(411, 93, 387, 368, '#FF829B', 1);
-  line(387, 368, 352, panelBottom(352) - 1, '#FF829B', 1);
-  line(547, 93, 547, panelBottom(547) - 1, '#C44C6C');
-  doc.setFillColor('#B63457');
+  line(411, 93, 387, 368, '#B5A4FF', 1);
+  line(387, 368, 352, panelBottom(352) - 1, '#B5A4FF', 1);
+  line(547, 93, 547, panelBottom(547) - 1, '#927CFF');
+  doc.setFillColor('#8066FF');
   for (let y = 584; y < 672; y += 14) {
     for (let x = 433; x < 550; x += 14) doc.circle(mm(x), mm(y), mm(1), 'F');
   }
 
-  doc.setLineWidth(mm(0.9));
-  doc.setDrawColor(red);
-  doc.roundedRect(mm(40), mm(39), mm(24), mm(24), mm(5.7), mm(5.7), 'S');
-  doc.setFillColor(ink);
-  for (const [x, y] of BOARDLY_LOGO_DOTS) {
-    if (x < 547) {
-      doc.circle(mm(40 + (x - 228) * 24 / 319), mm(39 + (y - 286) * 24 / 319),
-        mm(13 * 24 / 319), 'F');
-    }
-  }
+  doc.addImage(BODI_PDF_MARK, 'PNG', mm(40), mm(39), mm(24), mm(24), 'bodi-mark', 'FAST');
   write('Boardly', 74, 56, 16, ink, 'helvetica', 'bold');
   label('PRACTICE  /  QUESTION PAPER', width - 41, 56, muted, 'right');
   line(41, 78, width - 41, 78);
@@ -190,20 +181,20 @@ export async function drawUniversityPaperCover(doc: jsPDF, data: Cover) {
   label('FULL NAME', 40, 550);
   write(data.candidate === 'Candidate' ? '' : data.candidate, 44, 569, 11, ink,
     data.mathFont, 'normal', 'left', 241);
-  line(40, 575, 292, 575, '#B9A3AE');
+  line(40, 575, 292, 575, '#BDB2DC');
   label('DATE', 40, 609);
-  line(40, 634, 292, 634, '#B9A3AE');
+  line(40, 634, 292, 634, '#BDB2DC');
   write('BOARDLY PRACTICE SERIES', 40, 691, 9, red, 'helvetica', 'bold');
   write('Independent practice material.', 40, 715, 9, muted);
   write('Not an official examination paper.', 40, 731, 9, muted);
-  rect(0, 774, width, height - 774, '#25141D');
-  rect(41, 796, 3, 21, '#E34C75');
+  rect(0, 774, width, height - 774, BODI_PRINT_PALETTE.midnight);
+  rect(41, 796, 3, 21, '#B5A4FF');
   write('boardly.cfd', 54, 812, 12, '#FFFFFF', 'helvetica', 'bold');
 }
 
 export function drawUniversityPaperCoverPageNumber(doc: jsPDF, pageCount: number) {
   doc.setFont('courier', 'normal');
   doc.setFontSize(9);
-  doc.setTextColor('#FFD6E2');
+  doc.setTextColor('#E5DEFF');
   doc.text(`Page 1 of ${pageCount}`, 195.5, 286.5, { align: 'right' });
 }

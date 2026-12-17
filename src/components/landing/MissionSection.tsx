@@ -40,7 +40,7 @@ export const MissionSection = React.memo(function MissionSection() {
             <div className="flex justify-center mb-5 sm:mb-6">
               <span className="section-chip">
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
+                  className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
                   aria-hidden="true"
                 />
                 Why We Built Boardly
@@ -49,9 +49,9 @@ export const MissionSection = React.memo(function MissionSection() {
 
             {/* "Our Mission" heading */}
             <h2
-              className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-5 sm:mb-6"
+              className="font-heading font-extrabold text-[var(--text)] tracking-tight leading-tight mb-5 sm:mb-6"
               style={{
-                fontFamily: 'var(--font-dot)',
+                fontFamily: 'var(--font-heading)',
                 letterSpacing: '0.01em',
                 fontWeight: 800,
                 fontSize: 'clamp(26px, 3.6vw, 38px)',

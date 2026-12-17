@@ -30,7 +30,7 @@ export const WeakChapters = memo(function WeakChapters({
         </h2>
         <span
           className="text-[11px] font-bold uppercase tracking-wider shrink-0 ltr-nums"
-          style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+          style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
         >
           01–05
         </span>
@@ -81,7 +81,7 @@ export const WeakChapters = memo(function WeakChapters({
                 {/* Doto 900 rank 01-05 */}
                 <span
                   className="text-lg sm:text-xl font-black tabular-nums shrink-0 w-7 text-center"
-                  style={{ fontFamily: 'var(--font-dot)', color: 'var(--accent)' }}
+                  style={{ fontFamily: 'var(--font-stats)', color: 'var(--accent)' }}
                 >
                   {rankLabel}
                 </span>
@@ -96,7 +96,7 @@ export const WeakChapters = memo(function WeakChapters({
                   </div>
                   <div
                     className="text-[11px] truncate text-start"
-                    style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+                    style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
                   >
                     {c.universityName} · {c.subject} · <span className="ltr-nums">{formatNumber(c.answered)} · {formatNumber(pct)}%</span>
                   </div>

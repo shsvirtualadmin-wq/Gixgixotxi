@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import type { Express, Request, Response } from 'express';
 import pdfLib, { type PDFFont, type PDFPage } from 'pdf-lib';
-import { BOARDLY_LOGO_DOTS } from '../utils/logoDottedSvg';
+import { BODI_PDF_MARK, BODI_PDF_WATERMARK } from '../constants/bodiAssets.generated';
 const { PDFDocument, StandardFonts, rgb } = pdfLib;
 import katex from 'katex';
 import { FORMULA_PDF_WINDOW_MS, formulaPdfQuotaStatus } from '../lib/formulaPdfQuota';
@@ -663,7 +663,7 @@ export async function renderChapterFormulaPdf(
   const mono = await pdfDoc.embedFont(StandardFonts.Courier);
   const width = 595.28, height = 841.89, margin = 42;
   const inner = width - margin * 2;
-  const red = rgb(.77, .098, .173), ink = rgb(.098, .098, .122);
+  const red = rgb(73 / 255, 49 / 255, 201 / 255), ink = rgb(25 / 255, 24 / 255, 43 / 255);
   const muted = rgb(.325, .333, .376), neutral = rgb(.866, .866, .898);
   const rule = (page: PDFPage, y: number, accent = false) => page.drawLine({
     start: { x: margin, y }, end: { x: width - margin, y },
@@ -671,19 +671,9 @@ export async function renderChapterFormulaPdf(
   });
   const text = (page: PDFPage, value: string, x: number, y: number, size: number, font = regular, color = ink) =>
     page.drawText(toAsciiPdfSafe(value), { x, y, size, font, color });
+  const [bodi, watermark] = await Promise.all([pdfDoc.embedPng(BODI_PDF_MARK), pdfDoc.embedPng(BODI_PDF_WATERMARK)]);
   const logo = (page: PDFPage, x: number, top: number, w: number, faint = false) => {
-    const scale = w / 319;
-    page.drawSvgPath('M76 0H243Q319 0 319 76V246Q319 322 243 322H76Q0 322 0 246V76Q0 0 76 0Z', {
-      x, y: top, scale, borderWidth: 6,
-      borderColor: faint ? rgb(.965, .937, .945) : red,
-    });
-    for (const [cx, cy] of BOARDLY_LOGO_DOTS) {
-      if (cx >= 547) break;
-      page.drawCircle({
-        x: x + (cx - 228) * scale, y: top - (cy - 286) * scale,
-        size: 13 * scale, color: faint ? rgb(.957, .957, .965) : ink,
-      });
-    }
+    page.drawImage(faint ? watermark : bodi, { x, y: top - w, width: w, height: w });
   };
 
   const cover = pdfDoc.addPage([width, height]);

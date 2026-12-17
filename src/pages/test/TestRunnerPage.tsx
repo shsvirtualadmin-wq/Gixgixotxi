@@ -629,7 +629,7 @@ export function TestRunnerPage() {
                 }`}
                 aria-label={t('test.timeLeft')}
               >
-                <Clock size={14} className="text-[#d71921] shrink-0" />
+                <Clock size={14} className="text-[var(--accent-text)] shrink-0" />
                 <span className="nt-doto min-w-[5ch] whitespace-nowrap text-center tabular-nums ltr-nums">{formatTimerText(secondsRemaining)}</span>
               </div>
             )}

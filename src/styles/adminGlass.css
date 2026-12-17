@@ -9,37 +9,35 @@
 [data-admin-shell="true"],
 [data-admin-portal="true"],
 [data-admin-glass-portal="1"] {
-  /* Core reference tokens (Light default) */
-  --sa-bg: #eeeef1;
-  --sa-cd: #ffffff;
-  --sa-ink: #0b0b0d;
-  --sa-mu: #6e6e76;
-  --sa-ln: #e8e8ea;
-  --sa-dot: #dcdce0;
-  --sa-a1: #2f5bff;
-  --sa-sf: #f1f1f3;
-  --sa-sf2: #e7e7ea;
-  --sa-pr1: #26262b;
-  --sa-pr2: #0b0b0d;
-  --sa-prt: #ffffff;
-  --sa-ok: #0f7a43;
-  --sa-okb: #dff5e8;
-  --sa-wn: #8a5a00;
-  --sa-wnb: #fdf0d2;
-  --sa-bd: #b4182c;
-  --sa-bdb: #fde3e7;
-  --sa-gr: #0b0b0d;
-  --sa-el: 0 1px 2px rgba(0, 0, 0, 0.07),
-           0 6px 14px rgba(0, 0, 0, 0.07),
-           0 18px 36px rgba(0, 0, 0, 0.09),
-           inset 0 1px 0 #ffffff;
-  --sa-el-hover: 0 2px 4px rgba(0, 0, 0, 0.08),
-                 0 18px 36px rgba(0, 0, 0, 0.14);
-
-  /* Typography tokens */
-  --font-dot: 'Doto', ui-monospace, SFMono-Regular, monospace;
-  --font-heading: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Admin can select a theme independently of the student shell. Resolve that
+     palette here before bridging the old --sa-* and component aliases. */
+  --sa-bg: var(--bodi-light-bg, #f8f9fd);
+  --sa-cd: var(--bodi-light-surface, #fff);
+  --sa-ink: var(--bodi-light-text, #19182b);
+  --sa-mu: var(--bodi-light-muted, #65637b);
+  --sa-ln: color-mix(in srgb, var(--sa-ink) 13%, transparent);
+  --sa-dot: var(--sa-ln);
+  --sa-accent: var(--bodi-accent, #6c4dff);
+  --sa-accent-strong: var(--bodi-accent-hover, #4931c9);
+  --sa-a1: var(--sa-accent-strong);
+  --sa-sf: var(--bodi-light-raised, #f4f2ff);
+  --sa-sf2: var(--bodi-light-muted-surface, #f0ecff);
+  --sa-pr1: #6c4dff;
+  --sa-pr2: var(--sa-accent-strong);
+  --sa-prt: var(--text-on-accent, #fff);
+  --sa-ok: #047857;
+  --sa-okb: color-mix(in srgb, var(--sa-ok) 11%, var(--sa-cd));
+  --sa-wn: #92400e;
+  --sa-wnb: color-mix(in srgb, var(--bodi-gold, #ffb800) 14%, var(--sa-cd));
+  --sa-bd: #b91c1c;
+  --sa-bdb: color-mix(in srgb, var(--sa-bd) 9%, var(--sa-cd));
+  --sa-danger-solid: #b91c1c;
+  --sa-gr: var(--sa-ink);
+  --sa-midnight: var(--bodi-dark-bg, #100d21);
+  --sa-el: 0 5px 22px rgb(44 28 102 / 7%);
+  --sa-el-hover: 0 8px 26px rgb(44 28 102 / 12%);
+  --sa-accent-shadow: 0 4px 14px color-mix(in srgb, var(--sa-accent) 22%, transparent);
+  --font-sans: var(--font-body, 'Inter', system-ui, sans-serif);
 
   /* Bridge legacy admin Tailwind CSS variables cleanly to Super Admin tokens */
   --bg: var(--sa-bg);
@@ -51,25 +49,25 @@
   --surface-hover: var(--sa-sf2);
   --input-bg: var(--sa-sf);
   --border: var(--sa-ln);
-  --border-strong: #d4d4da;
+  --border-strong: color-mix(in srgb, var(--sa-ink) 22%, transparent);
   --text: var(--sa-ink);
   --text-primary: var(--sa-ink);
-  --text-secondary: #3f3f46;
+  --text-secondary: var(--bodi-light-secondary, #39374f);
   --muted: var(--sa-mu);
   --text-muted: var(--sa-mu);
-  --accent: var(--sa-a1);
-  --accent-hover: #244ae0;
+  --accent: var(--sa-accent);
+  --accent-hover: var(--sa-accent-strong);
   --accent-text: var(--sa-a1);
-  --accent-soft: rgba(47, 91, 255, 0.1);
+  --accent-soft: color-mix(in srgb, var(--sa-accent) 12%, transparent);
   --success: var(--sa-ok);
   --success-bg: var(--sa-okb);
-  --success-border: rgba(15, 122, 67, 0.25);
+  --success-border: color-mix(in srgb, var(--sa-ok) 25%, transparent);
   --warning: var(--sa-wn);
   --warning-bg: var(--sa-wnb);
-  --warning-border: rgba(138, 90, 0, 0.25);
+  --warning-border: color-mix(in srgb, var(--sa-wn) 25%, transparent);
   --danger: var(--sa-bd);
   --danger-bg: var(--sa-bdb);
-  --danger-border: rgba(180, 24, 44, 0.25);
+  --danger-border: color-mix(in srgb, var(--sa-bd) 25%, transparent);
   --red: var(--sa-bd);
   --pill-chip-bg: var(--sa-sf);
   --pill-chip-border: var(--sa-ln);
@@ -91,39 +89,21 @@
 [data-admin-shell="true"][data-admin-theme="dark"],
 [data-admin-portal="true"][data-admin-theme="dark"],
 [data-admin-glass-portal="1"][data-admin-theme="dark"] {
-  --sa-bg: #0b0b0d;
-  --sa-cd: #151518;
-  --sa-ink: #f4f4f5;
-  --sa-mu: #9a9aa3;
-  --sa-ln: #26262b;
-  --sa-dot: #1c1c20;
-  --sa-a1: #7c9bff;
-  --sa-sf: #1d1d21;
-  --sa-sf2: #27272c;
-  --sa-pr1: #f4f4f5;
-  --sa-pr2: #d4d4d8;
-  --sa-prt: #0b0b0d;
-  --sa-ok: #6ee7a0;
-  --sa-okb: #13301f;
-  --sa-wn: #f6c453;
-  --sa-wnb: #33280d;
-  --sa-bd: #ff8a9a;
-  --sa-bdb: #3a1620;
-  --sa-gr: #f4f4f5;
-  --sa-el: 0 1px 2px rgba(0, 0, 0, 0.6),
-           0 8px 20px rgba(0, 0, 0, 0.5),
-           0 20px 40px rgba(0, 0, 0, 0.4),
-           inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --sa-el-hover: 0 2px 6px rgba(0, 0, 0, 0.65),
-                 0 18px 36px rgba(0, 0, 0, 0.55);
-
-  --border-strong: #36363e;
-  --text-secondary: #d4d4dc;
-  --accent-hover: #6487ff;
-  --accent-soft: rgba(124, 155, 255, 0.14);
-  --success-border: rgba(110, 231, 160, 0.25);
-  --warning-border: rgba(246, 196, 83, 0.25);
-  --danger-border: rgba(255, 138, 154, 0.28);
+  --sa-bg: var(--bodi-dark-bg, #100d21);
+  --sa-cd: var(--bodi-dark-surface, #1b1731);
+  --sa-ink: var(--bodi-dark-text, #f5f5f7);
+  --sa-mu: var(--bodi-dark-muted, #b0b4c0);
+  --sa-a1: var(--bodi-dark-accent-text, #bbaeff);
+  --sa-accent: #927cff;
+  --sa-sf: var(--bodi-dark-raised, #272141);
+  --sa-sf2: color-mix(in srgb, var(--sa-a1) 17%, var(--sa-cd));
+  --sa-ok: #4ade80;
+  --sa-wn: #fbbf24;
+  --sa-bd: #ff7b82;
+  --sa-el: 0 6px 24px rgb(0 0 0 / 18%);
+  --sa-el-hover: 0 10px 29px rgb(0 0 0 / 25%);
+  --text-secondary: var(--bodi-dark-secondary, #d4d7e0);
+  --accent-soft: color-mix(in srgb, var(--sa-accent) 18%, transparent);
 
   color-scheme: dark;
 }
@@ -192,7 +172,7 @@
 
 [data-admin-shell="true"] .sa-lg {
   margin: 0;
-  font-family: var(--font-dot);
+  font-family: var(--font-heading, var(--font-sans));
   font-weight: 700;
   font-size: 28px;
   line-height: 1.05;
@@ -364,7 +344,7 @@
 [data-admin-shell="true"] .ag-dot-heading,
 [data-admin-portal="true"] .ag-dot-heading,
 [data-admin-glass-portal="1"] .ag-dot-heading {
-  font-family: var(--font-dot);
+  font-family: var(--font-heading, var(--font-sans));
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--sa-ink);
@@ -374,7 +354,7 @@
 [data-admin-shell="true"] .sa-hd h1,
 [data-admin-shell="true"] .sa-hd h2 {
   margin: 0;
-  font-family: var(--font-dot);
+  font-family: var(--font-heading, var(--font-sans));
   font-weight: 700;
   font-size: 34px;
   line-height: 1.08;
@@ -472,19 +452,19 @@
   transform: none;
 }
 
-/* Primary button (high-contrast dark in light mode, white in dark mode) */
+/* Primary action: the shared violet with readable, fixed on-accent text. */
 [data-admin-shell="true"] .sa-pr,
 [data-admin-portal="true"] .sa-pr,
 [data-admin-glass-portal="1"] .sa-pr,
 [data-admin-shell="true"] .ag-ios-btn--primary,
 [data-admin-portal="true"] .ag-ios-btn--primary,
 [data-admin-glass-portal="1"] .ag-ios-btn--primary {
-  background: linear-gradient(180deg, var(--sa-pr1), var(--sa-pr2));
+  background: var(--sa-pr1);
   color: var(--sa-prt);
-  box-shadow: 0 6px 14px rgba(22, 20, 31, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: var(--sa-accent-shadow);
 }
 
-/* Accent button (#2f5bff with shimmer) */
+/* Legacy accent aliases share the same primary action. */
 [data-admin-shell="true"] .sa-ac,
 [data-admin-portal="true"] .sa-ac,
 [data-admin-glass-portal="1"] .sa-ac,
@@ -494,35 +474,18 @@
 [data-admin-shell="true"] .btn-red,
 [data-admin-portal="true"] .btn-red,
 [data-admin-glass-portal="1"] .btn-red {
-  background: #2f5bff;
-  color: #ffffff !important;
+  background: var(--sa-pr1);
+  color: var(--sa-prt) !important;
   border-color: transparent;
   border-radius: 999px;
-  box-shadow: 0 6px 16px rgba(47, 91, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: var(--sa-accent-shadow);
 }
 
-[data-admin-shell="true"] .sa-ac::after,
-[data-admin-portal="true"] .sa-ac::after,
-[data-admin-glass-portal="1"] .sa-ac::after,
-[data-admin-shell="true"] .ag-ios-btn--accent::after,
-[data-admin-portal="true"] .ag-ios-btn--accent::after,
-[data-admin-glass-portal="1"] .ag-ios-btn--accent::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.4) 50%, transparent 65%);
-  transform: translateX(-120%);
-  transition: transform 0.6s ease;
-  pointer-events: none;
-}
-
-[data-admin-shell="true"] .sa-ac:hover:not(:disabled)::after,
-[data-admin-portal="true"] .sa-ac:hover:not(:disabled)::after,
-[data-admin-glass-portal="1"] .sa-ac:hover:not(:disabled)::after,
-[data-admin-shell="true"] .ag-ios-btn--accent:hover:not(:disabled)::after,
-[data-admin-portal="true"] .ag-ios-btn--accent:hover:not(:disabled)::after,
-[data-admin-glass-portal="1"] .ag-ios-btn--accent:hover:not(:disabled)::after {
-  transform: translateX(120%);
+@media (hover:hover) {
+  :is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"])
+    :is(.sa-pr, .sa-ac, .ag-ios-btn--primary, .ag-ios-btn--accent):hover:not(:disabled) {
+    background: var(--sa-pr2);
+  }
 }
 
 /* Soft / Secondary button */
@@ -595,9 +558,9 @@
 [data-admin-shell="true"] .ag-ios-btn--danger-solid,
 [data-admin-portal="true"] .ag-ios-btn--danger-solid,
 [data-admin-glass-portal="1"] .ag-ios-btn--danger-solid {
-  background: linear-gradient(135deg, #ff5a5f, #d9263d);
+  background: var(--sa-danger-solid);
   color: #ffffff;
-  box-shadow: 0 8px 18px rgba(217, 38, 61, 0.32);
+  box-shadow: none;
 }
 
 /* Done button */
@@ -619,11 +582,8 @@
   padding: 24px 28px;
   border-radius: 28px;
   color: #ffffff;
-  background-color: #0b0b0d;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1.2px, transparent 1.3px);
-  background-size: 16px 16px;
-  background-position: 0 0;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.2);
+  background-color: var(--sa-midnight);
+  box-shadow: var(--sa-el);
   border: 1px solid var(--sa-ln);
 }
 
@@ -635,7 +595,7 @@
 
 [data-admin-shell="true"] .sa-bg-num {
   display: block;
-  font-family: var(--font-dot);
+  font-family: var(--font-stats, var(--font-sans));
   font-weight: 700;
   font-size: 72px;
   line-height: 1;
@@ -669,7 +629,7 @@
 [data-admin-shell="true"] .sa-sp i:nth-child(6) { animation-delay: -3.0s; }
 [data-admin-shell="true"] .sa-sp i:nth-child(7) {
   animation-delay: -3.6s;
-  background: #4d7cff;
+  background: var(--sa-accent);
   opacity: 1;
 }
 
@@ -727,7 +687,7 @@
 }
 
 [data-admin-shell="true"] .sa-q b {
-  font-family: var(--font-dot);
+  font-family: var(--font-stats, var(--font-sans));
   font-weight: 700;
   font-size: 36px;
   line-height: 1.1;
@@ -818,7 +778,7 @@
 
 [data-admin-shell="true"] .sa-sc b {
   display: block;
-  font-family: var(--font-dot);
+  font-family: var(--font-stats, var(--font-sans));
   font-weight: 700;
   font-size: 30px;
   line-height: 1.1;
@@ -1069,7 +1029,7 @@
   height: 26px;
   flex: none;
   border-radius: 999px;
-  background: #656974;
+  background: var(--sa-mu);
   position: relative;
   cursor: pointer;
   transition: background 0.2s ease;
@@ -1094,7 +1054,7 @@
 [data-admin-shell="true"] .sa-swc:is(:checked, [role="switch"][aria-checked="true"]),
 [data-admin-portal="true"] .sa-swc:is(:checked, [role="switch"][aria-checked="true"]),
 [data-admin-glass-portal="1"] .sa-swc:is(:checked, [role="switch"][aria-checked="true"]) {
-  background: #3457cc;
+  background: var(--sa-accent);
 }
 
 [data-admin-shell="true"] .sa-swc:is(:checked, [role="switch"][aria-checked="true"])::after,
@@ -1205,7 +1165,7 @@
   gap: 10px;
   padding: 12px 18px;
   border-radius: 999px;
-  background: #16141f;
+  background: var(--sa-midnight);
   color: #ffffff;
   font-family: var(--font-sans);
   font-size: 13.5px;
@@ -1225,7 +1185,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #4d7cff;
+  background: var(--sa-accent);
   flex: none;
 }
 
@@ -1290,11 +1250,11 @@
 [data-admin-shell="true"] .akb-btn-primary,
 [data-admin-portal="true"] .akb-btn-primary,
 [data-admin-glass-portal="1"] .akb-btn-primary {
-  background: #2f5bff !important;
-  color: #ffffff !important;
+  background: var(--sa-pr1) !important;
+  color: var(--sa-prt) !important;
   border-radius: 999px !important;
   border-color: transparent !important;
-  box-shadow: 0 6px 16px rgba(47, 91, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: var(--sa-accent-shadow);
 }
 
 [data-admin-shell="true"] .aqb-btn-secondary,
@@ -1578,5 +1538,27 @@ html :is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glas
   [data-admin-shell="true"] .sa-sc {
     flex: 1 1 calc(50% - 6px);
     min-width: 0;
+  }
+}
+
+/* Real text stays proportional. Monospace is opt-in for ID/debug/code values. */
+:is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"])
+  :is(h1, h2, h3, h4, p, label, button, input, select, textarea, th, .font-dot).font-mono,
+:is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"]) .font-dot {
+  font-family: var(--font-sans);
+}
+:is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"])
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea):focus-visible {
+  outline: 2px solid var(--sa-a1);
+  outline-offset: 2px;
+}
+:is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"])
+  :is(svg.lucide) { stroke-width: 1.85; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"])
+    :is(.ag-skeleton, .sa-sp i, .sa-toast, .sa-sw, .sa-swc, .sa-ni, .sa-pg, .sa-q, .sa-bt) {
+    animation: none !important;
+    transition: none !important;
   }
 }

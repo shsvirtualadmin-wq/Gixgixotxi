@@ -28,7 +28,7 @@ export function CommonsAboutPage() {
           <div className="text-center max-w-3xl mx-auto space-y-4">
             <div className="flex justify-center">
               <span className="section-chip">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shadow-[0_0_8px_rgba(215,25,33,0.85)] shrink-0" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_8px_color-mix(in_srgb,var(--bodi-accent)_85%,transparent)] shrink-0" aria-hidden="true" />
                 Community Square
               </span>
             </div>
@@ -36,7 +36,7 @@ export function CommonsAboutPage() {
             <h1
               className="section-heading text-3xl sm:text-5xl font-extrabold tracking-tight text-[var(--text)] leading-tight"
               style={{
-                fontFamily: 'var(--font-dot)',
+                fontFamily: 'var(--font-heading)',
                 fontSize: 'clamp(28px, 4.2vw, 48px)',
               }}
             >
@@ -51,12 +51,12 @@ export function CommonsAboutPage() {
           {/* Why Commons Was Made (Large Glass Panel) */}
           <div className="relative">
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] pointer-events-none -z-10 blur-3xl opacity-60">
-              <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,rgba(215,25,33,0.12)_0%,rgba(215,25,33,0.03)_50%,transparent_75%)]" />
+              <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--bodi-accent)_12%,transparent)_0%,color-mix(in_srgb,var(--bodi-accent)_3%,transparent)_50%,transparent_75%)]" />
             </div>
 
             <div className="glass-panel p-7 sm:p-10 lg:p-12 space-y-4 max-w-4xl mx-auto">
               <div className="flex items-center gap-2.5 mb-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#D71921] shadow-[0_0_8px_rgba(215,25,33,0.85)] shrink-0" />
+                <span className="w-2.5 h-2.5 rounded-full bg-accent shadow-[0_0_8px_color-mix(in_srgb,var(--bodi-accent)_85%,transparent)] shrink-0" />
                 <h2 className="text-xl sm:text-2xl font-bold text-[var(--text)] font-heading">
                   Why Boardly Commons Was Made
                 </h2>
@@ -75,13 +75,13 @@ export function CommonsAboutPage() {
             <div className="text-center max-w-2xl mx-auto space-y-3">
               <div className="flex justify-center">
                 <span className="section-chip">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shadow-[0_0_8px_rgba(215,25,33,0.85)] shrink-0" aria-hidden="true" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_8px_color-mix(in_srgb,var(--bodi-accent)_85%,transparent)] shrink-0" aria-hidden="true" />
                   What You Can Do
                 </span>
               </div>
               <h2
                 className="section-heading text-2xl sm:text-4xl font-extrabold text-[var(--text)]"
-                style={{ fontFamily: 'var(--font-dot)', fontSize: 'clamp(24px, 3.4vw, 38px)' }}
+                style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(24px, 3.4vw, 38px)' }}
               >
                 Four Ways to Learn in Commons
               </h2>
@@ -141,7 +141,7 @@ export function CommonsAboutPage() {
           {/* Simple Community Rules (Large Glass Panel) */}
           <div className="glass-panel p-7 sm:p-10 lg:p-12 space-y-6 max-w-4xl mx-auto">
             <div className="flex items-center gap-2.5">
-              <ShieldCheck size={22} className="text-[#D71921]" />
+              <ShieldCheck size={22} className="text-accent-text" />
               <h3 className="text-xl font-bold text-[var(--text)] font-heading">
                 Simple Community Rules
               </h3>
@@ -214,13 +214,13 @@ export function CommonsAboutPage() {
           {/* Action Call to Action (Matching Panel A) */}
           <div className="relative overflow-hidden">
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] pointer-events-none -z-10 blur-3xl opacity-75">
-              <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,rgba(215,25,33,0.18)_0%,rgba(215,25,33,0.04)_50%,transparent_75%)]" />
+              <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--bodi-accent)_18%,transparent)_0%,color-mix(in_srgb,var(--bodi-accent)_4%,transparent)_50%,transparent_75%)]" />
             </div>
 
             <div className="glass-panel p-8 sm:p-12 lg:p-14 text-center space-y-4 max-w-4xl mx-auto">
               <h3
                 className="section-heading text-2xl sm:text-3xl md:text-4xl font-extrabold text-[var(--text)]"
-                style={{ fontFamily: 'var(--font-dot)', fontSize: 'clamp(24px, 3.2vw, 36px)' }}
+                style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(24px, 3.2vw, 36px)' }}
               >
                 Ready to Join the Discussion?
               </h3>

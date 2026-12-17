@@ -49,8 +49,8 @@ function BoardlyLikeIcon({ active }: { active: boolean }) {
     >
       <path
         d="M12 20.6C11.7 20.6 11.4 20.48 11.18 20.28C6.35 15.92 3.25 13.06 3.25 9.18C3.25 6.18 5.56 3.9 8.48 3.9C10.1 3.9 11.4 4.68 12 5.72C12.6 4.68 13.9 3.9 15.52 3.9C18.44 3.9 20.75 6.18 20.75 9.18C20.75 13.06 17.65 15.92 12.82 20.28C12.6 20.48 12.3 20.6 12 20.6Z"
-        fill={active ? '#D71921' : 'none'}
-        stroke={active ? '#D71921' : 'currentColor'}
+        fill={active ? 'var(--bodi-accent)' : 'none'}
+        stroke={active ? 'var(--bodi-accent)' : 'currentColor'}
         strokeWidth="1.9"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -102,7 +102,7 @@ function BoardlyShareIcon({ copied }: { copied: boolean }) {
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
         <path
           d="M5 12.5L9.5 17L19 7.5"
-          stroke="#D71921"
+          stroke="var(--bodi-accent)"
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -149,8 +149,8 @@ function BoardlyBookmarkIcon({ active }: { active: boolean }) {
     >
       <path
         d="M6.4 5.2C6.4 4.2 7.2 3.4 8.2 3.4H15.8C16.8 3.4 17.6 4.2 17.6 5.2V20.2L12 16.4L6.4 20.2V5.2Z"
-        fill={active ? '#D71921' : 'none'}
-        stroke={active ? '#D71921' : 'currentColor'}
+        fill={active ? 'var(--bodi-accent)' : 'none'}
+        stroke={active ? 'var(--bodi-accent)' : 'currentColor'}
         strokeWidth="1.85"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -200,7 +200,7 @@ function SubjectLikeBurst({ subject }: { subject: PostSubjectTheme }) {
       <span className="bfx-layer" aria-hidden="true">
         {/* Orbiting atom + electron rings */}
         <svg className="bfx-physics-atom" viewBox="0 0 44 44" width="44" height="44">
-          <ellipse cx="22" cy="22" rx="17" ry="6.5" fill="none" stroke="#D71921" strokeWidth="1.5" opacity="0.88" />
+          <ellipse cx="22" cy="22" rx="17" ry="6.5" fill="none" stroke="var(--bodi-accent)" strokeWidth="1.5" opacity="0.88" />
           <ellipse
             cx="22"
             cy="22"
@@ -223,7 +223,7 @@ function SubjectLikeBurst({ subject }: { subject: PostSubjectTheme }) {
             opacity="0.75"
             transform="rotate(120 22 22)"
           />
-          <circle cx="22" cy="22" r="2.6" fill="#D71921" />
+          <circle cx="22" cy="22" r="2.6" fill="var(--bodi-accent)" />
           <circle cx="38" cy="22" r="2" fill="#FF6B75" />
           <circle cx="14" cy="9" r="1.8" fill="#38BDF8" />
         </svg>
@@ -232,7 +232,7 @@ function SubjectLikeBurst({ subject }: { subject: PostSubjectTheme }) {
           <path
             d="M2 8 Q 8 1, 14 8 T 26 8 T 38 8 T 46 8"
             fill="none"
-            stroke="#D71921"
+            stroke="var(--bodi-accent)"
             strokeWidth="1.8"
             strokeLinecap="round"
           />
@@ -244,18 +244,18 @@ function SubjectLikeBurst({ subject }: { subject: PostSubjectTheme }) {
   if (subject === 'chemistry') {
     const bubbles = [
       { x: -16, y: -44, size: 7, delay: 0, color: '#34D399' },
-      { x: 14, y: -50, size: 9, delay: 80, color: '#D71921' },
+      { x: 14, y: -50, size: 9, delay: 80, color: 'var(--bodi-accent)' },
       { x: -3, y: -56, size: 6, delay: 140, color: '#60A5FA' },
       { x: 24, y: -36, size: 6, delay: 60, color: '#FBBF24' },
-      { x: -24, y: -34, size: 5, delay: 120, color: '#D71921' },
+      { x: -24, y: -34, size: 5, delay: 120, color: 'var(--bodi-accent)' },
     ];
     return (
       <span className="bfx-layer" aria-hidden="true">
         <svg className="bfx-chem-flask" viewBox="0 0 28 28" width="24" height="24">
           <path
             d="M11 4H17M12 4V10.5L6.5 20.5C5.9 21.6 6.7 23 8 23H20C21.3 23 22.1 21.6 21.5 20.5L16 10.5V4"
-            fill="rgba(215,25,33,0.22)"
-            stroke="#D71921"
+            fill="color-mix(in_srgb,var(--bodi-accent)_22%,transparent)"
+            stroke="var(--bodi-accent)"
             strokeWidth="1.7"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -302,7 +302,7 @@ function SubjectLikeBurst({ subject }: { subject: PostSubjectTheme }) {
           <path
             d="M21 3 C 7 10, 7 17, 21 24 C 7 31, 7 36, 21 40"
             fill="none"
-            stroke="#D71921"
+            stroke="var(--bodi-accent)"
             strokeWidth="2"
             strokeLinecap="round"
           />
@@ -550,7 +550,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
           title={likeLabel}
           className={`relative flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1.5 sm:px-2.5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer select-none overflow-visible ${
             isLiked
-              ? 'text-[#D71921] bg-[#D71921]/10'
+              ? 'text-accent-text bg-accent/10'
               : 'text-secondary hover:text-primary hover:bg-surface-muted'
           }`}
         >
@@ -559,7 +559,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
           </span>
           <span className="truncate">{likeLabel}</span>
           {likesCount > 0 && (
-            <span className="ltr-nums font-mono text-[11px] sm:text-xs font-bold opacity-90 shrink-0">
+            <span className="ltr-nums tabular-nums text-[11px] sm:text-xs font-bold opacity-90 shrink-0">
               {formatCount(likesCount)}
             </span>
           )}
@@ -580,7 +580,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
             </span>
             <span className="truncate">{commentLabel}</span>
             {commentsCount > 0 && (
-              <span className="ltr-nums font-mono text-[11px] sm:text-xs font-bold opacity-85 shrink-0">
+              <span className="ltr-nums tabular-nums text-[11px] sm:text-xs font-bold opacity-85 shrink-0">
                 {formatCount(commentsCount)}
               </span>
             )}
@@ -598,7 +598,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
             </span>
             <span className="truncate">{commentLabel}</span>
             {commentsCount > 0 && (
-              <span className="ltr-nums font-mono text-[11px] sm:text-xs font-bold opacity-85 shrink-0">
+              <span className="ltr-nums tabular-nums text-[11px] sm:text-xs font-bold opacity-85 shrink-0">
                 {formatCount(commentsCount)}
               </span>
             )}
@@ -611,7 +611,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
           onClick={handleShareClick}
           className={`relative flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1.5 sm:px-2.5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer select-none overflow-visible ${
             copied
-              ? 'text-[#D71921] bg-[#D71921]/10'
+              ? 'text-accent-text bg-accent/10'
               : 'text-secondary hover:text-primary hover:bg-surface-muted'
           }`}
           title={shareLabel}
@@ -622,7 +622,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
           </span>
           <span className="truncate">{copied ? copiedLabel || shareLabel : shareLabel}</span>
           {sharesCount > 0 && (
-            <span className="ltr-nums font-mono text-[11px] sm:text-xs font-bold opacity-85 shrink-0">
+            <span className="ltr-nums tabular-nums text-[11px] sm:text-xs font-bold opacity-85 shrink-0">
               {formatCount(sharesCount)}
             </span>
           )}
@@ -637,7 +637,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
           title={isSaved ? savedLabel : saveLabel}
           className={`relative shrink-0 inline-flex items-center justify-center min-w-[40px] h-9 sm:h-10 px-2.5 rounded-xl transition-colors cursor-pointer select-none overflow-visible ${
             isSaved
-              ? 'text-[#D71921] bg-[#D71921]/10'
+              ? 'text-accent-text bg-accent/10'
               : 'text-muted hover:text-primary hover:bg-surface-muted'
           }`}
         >

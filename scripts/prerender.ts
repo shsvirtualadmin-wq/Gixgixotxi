@@ -27,7 +27,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
           '@id': 'https://boardly.cfd/#organization',
           name: 'Boardly',
           url: 'https://boardly.cfd',
-          logo: 'https://boardly.cfd/logo.png',
+          logo: 'https://boardly.cfd/bodi-512.png',
           parentOrganization: {
             '@type': 'Organization',
             name: 'SHS Virtual Academy',
@@ -947,7 +947,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
     title: 'Boardly Arena: live timed MCQ practice',
     description: 'Compete in a timed MCQ session, get instant results and see your rank. Free for every student.',
     canonical: 'https://boardly.cfd/arena',
-    ogImage: 'https://boardly.cfd/og-arena.png',
+    ogImage: 'https://boardly.cfd/og/boardly-arena.jpg',
     robots: 'index,follow',
     schema: {
       '@context': 'https://schema.org',
@@ -978,7 +978,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
     title: 'Register for Boardly Arena',
     description: 'Free entry. Takes about a minute.',
     canonical: 'https://boardly.cfd/arena/register',
-    ogImage: 'https://boardly.cfd/og-arena.png',
+    ogImage: 'https://boardly.cfd/og/boardly-arena.jpg',
     robots: 'index,follow',
     schema: {
       '@context': 'https://schema.org',
@@ -999,7 +999,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
     title: 'Boardly Arena Leaderboard',
     description: 'See the latest Arena rankings.',
     canonical: 'https://boardly.cfd/arena/leaderboard',
-    ogImage: 'https://boardly.cfd/og-arena.png',
+    ogImage: 'https://boardly.cfd/og/boardly-arena.jpg',
     robots: 'index,follow',
     schema: {
       '@context': 'https://schema.org',
@@ -1022,7 +1022,7 @@ function generateNavigationHeader(): string {
     <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
         <a href="/" class="flex items-center">
-          <img src="/logo.png" alt="Boardly" class="h-8 w-auto object-contain" />
+          <img src="/bodi-logo.webp" alt="Boardly" class="h-8 w-auto object-contain" />
         </a>
         <nav class="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600" aria-label="Main Navigation">
           <a href="/" class="hover:text-blue-600">Home</a>
@@ -1152,7 +1152,7 @@ function prerenderAllRoutes() {
       /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
       `<meta property="og:url" content="${route.canonical}" />`
     );
-    const resolvedOgImage = route.ogImage || 'https://boardly.cfd/logo.png';
+    const resolvedOgImage = route.ogImage || 'https://boardly.cfd/og/boardly-default.jpg';
     renderedHtml = renderedHtml.replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
       `<meta property="og:image" content="${resolvedOgImage}" />`

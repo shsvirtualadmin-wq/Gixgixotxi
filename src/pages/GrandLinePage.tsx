@@ -247,19 +247,19 @@ export function GrandLinePage() {
 
       <div className="pb-20 boardly-container page-enter overflow-x-hidden">
         <section className="relative pt-7 sm:pt-10 pb-7 sm:pb-9">
-          <div className="absolute inset-x-0 top-0 h-56 -z-10 pointer-events-none bg-gradient-to-b from-[#D71921]/[0.07] via-[#D71921]/[0.025] to-transparent rounded-b-[36px]" />
+          <div className="absolute inset-x-0 top-0 h-56 -z-10 pointer-events-none bg-gradient-to-b from-accent/[0.07] via-accent/[0.025] to-transparent rounded-b-[36px]" />
           <div className="max-w-6xl mx-auto">
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
               <div className="max-w-2xl">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#D71921]/20 bg-[#D71921]/[0.07] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#D71921]">
-                  <span className="h-2 w-2 rounded-full bg-[#D71921] animate-pulse" />
+                <div className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent/[0.07] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-accent-text">
+                  <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
                   Public testing arena
                 </div>
                 <h1 className="mt-4 text-[2.15rem] sm:text-5xl font-extrabold tracking-[-0.045em] leading-[1.05] text-[var(--text)]">The {GRAND_LINE_NAME}</h1>
                 <p className="mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-[var(--muted)]">Take timed mock tests by {NAKAMA_CAPTAINS_NAME}, sharpen your accuracy and see how you rank against students across Pakistan.</p>
                 <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                  <Link to="/grand-line/about" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] hover:border-[#D71921]/40 hover:text-[#D71921] transition-colors"><Info size={15} /> How it works</Link>
-                  <Link to="/examiner/apply" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#D71921] px-4 text-sm font-bold text-white shadow-[0_6px_18px_rgba(215,25,33,0.2)] hover:bg-[#b8141b] transition-colors">Become an examiner <Play size={14} /></Link>
+                  <Link to="/grand-line/about" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] hover:border-accent/40 hover:text-accent-text transition-colors"><Info size={15} /> How it works</Link>
+                  <Link to="/examiner/apply" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white shadow-[0_6px_18px_color-mix(in_srgb,var(--bodi-accent)_20%,transparent)] hover:bg-accent-hover transition-colors">Become an examiner <Play size={14} /></Link>
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:w-[390px] shrink-0">
@@ -274,11 +274,11 @@ export function GrandLinePage() {
           <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
             <div className="relative flex-1 min-w-0">
               <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
-              <input type="search" aria-label="Search tests or examiners" placeholder="Search tests, subjects or examiners" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full min-h-11 pl-10 pr-4 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[#D71921]/20 focus:border-[#D71921]/50" />
+              <input type="search" aria-label="Search tests or examiners" placeholder="Search tests, subjects or examiners" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full min-h-11 pl-10 pr-4 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent/50" />
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1 pb-0.5">
               {['all', 'mathematics', 'physics', 'chemistry', 'biology', 'english'].map((subj) => (
-                <button key={subj} type="button" aria-pressed={subjectFilter === subj} onClick={() => setSubjectFilter(subj)} className={`min-h-9 px-3.5 rounded-lg text-xs font-semibold capitalize whitespace-nowrap transition-all shrink-0 ${subjectFilter === subj ? 'bg-[#D71921] text-white shadow-sm' : 'bg-[var(--surface-raised)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'}`}>
+                <button key={subj} type="button" aria-pressed={subjectFilter === subj} onClick={() => setSubjectFilter(subj)} className={`min-h-9 px-3.5 rounded-lg text-xs font-semibold capitalize whitespace-nowrap transition-all shrink-0 ${subjectFilter === subj ? 'bg-accent text-white shadow-sm' : 'bg-[var(--surface-raised)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'}`}>
                   {subj === 'all' ? 'All subjects' : subj}
                 </button>
               ))}
@@ -318,7 +318,7 @@ export function GrandLinePage() {
             </div>
           ) : loadError ? (
             <div className="p-10 text-center rounded-[28px] glass-panel space-y-3">
-              <AlertCircle size={32} className="mx-auto text-[#D71921]" />
+              <AlertCircle size={32} className="mx-auto text-danger" />
               <p className="text-sm font-bold text-[var(--text)]">{loadError}</p>
               <p className="text-xs text-[var(--muted)]">
                 Please check your connection and try again.
@@ -353,12 +353,12 @@ export function GrandLinePage() {
                 return (
                   <article
                     key={test.id}
-                    className="group relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 flex flex-col justify-between gap-4 w-full min-w-0 h-full shadow-[0_2px_12px_rgba(15,23,42,0.035)] hover:shadow-[0_12px_30px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 hover:border-[#D71921]/25 transition-all duration-200"
+                    className="group relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 flex flex-col justify-between gap-4 w-full min-w-0 h-full shadow-[0_2px_12px_rgba(15,23,42,0.035)] hover:shadow-[0_12px_30px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 hover:border-accent/25 transition-all duration-200"
                   >
                     <div className="flex flex-col gap-2.5 min-w-0 w-full">
                       {/* Row 1: Badges */}
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#D71921]/15 border border-[#D71921]/30 text-[#D71921] whitespace-nowrap">
+                        <span className="text-[10px] font-heading uppercase px-2 py-0.5 rounded-full bg-accent/15 border border-accent/30 text-accent-text whitespace-nowrap">
                           {test.subject}
                         </span>
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--muted)] whitespace-nowrap">
@@ -387,7 +387,7 @@ export function GrandLinePage() {
                       <Link
                         to={routes.grandLineTest(test.id, test.title)}
                         title={test.title}
-                        className="block w-full min-w-0 text-[17px] sm:text-lg font-extrabold leading-snug tracking-[-0.02em] text-[var(--text)] group-hover:text-[#D71921] transition-colors break-words line-clamp-3 min-h-[3.6em]"
+                        className="block w-full min-w-0 text-[17px] sm:text-lg font-extrabold leading-snug tracking-[-0.02em] text-[var(--text)] group-hover:text-accent-text transition-colors break-words line-clamp-3 min-h-[3.6em]"
                       >
                         {test.title}
                       </Link>
@@ -443,7 +443,7 @@ export function GrandLinePage() {
                         onClick={() => setActiveLeaderboardTestId(test.id)}
                         className={
                           activeLeaderboardTestId === test.id
-                            ? 'border-[#D71921] text-[#D71921]'
+                            ? 'border-accent text-accent-text'
                             : ''
                         }
                       >
@@ -573,10 +573,10 @@ export function GrandLinePage() {
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <Trophy size={20} className="text-[#D71921] shrink-0" />
+                <Trophy size={20} className="text-accent-text shrink-0" />
                 <h2
-                  className="text-lg sm:text-xl font-bold text-[var(--text)] font-dot truncate"
-                  style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+                  className="text-lg sm:text-xl font-bold text-[var(--text)] font-heading truncate"
+                  style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
                 >
                   {activeTest ? `Leaderboard: ${activeTest.title}` : 'Test Leaderboard'}
                 </h2>
@@ -601,7 +601,7 @@ export function GrandLinePage() {
             </div>
           ) : leaderboardError ? (
             <div className="p-8 text-center rounded-2xl glass-panel space-y-3" role="alert">
-              <AlertCircle size={24} className="mx-auto text-[#D71921]" />
+              <AlertCircle size={24} className="mx-auto text-danger" />
               <p className="text-xs text-[var(--muted)]">{leaderboardError}</p>
               <Button variant="outline" size="sm" onClick={() => setLeaderboardRetryCount((count) => count + 1)}>
                 <RefreshCw size={13} />
@@ -636,13 +636,13 @@ export function GrandLinePage() {
                     key={entry.id || `${rank}-${studentName}-${idx}`}
                     className={`p-3 sm:p-3.5 rounded-2xl glass-row flex items-center justify-between gap-2.5 sm:gap-3 text-xs min-w-0 ${
                       isOwnRow
-                        ? 'border border-[#D71921]/50 bg-[#D71921]/10'
+                        ? 'border border-accent/50 bg-accent/10'
                         : ''
                     }`}
                   >
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                       <div
-                        className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center font-bold text-[11px] sm:text-xs shrink-0 font-dot tabular-nums ${
+                        className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center font-bold text-[11px] sm:text-xs shrink-0 font-heading tabular-nums ${
                           rank === 1
                             ? 'bg-amber-400 text-black'
                             : rank === 2
@@ -672,7 +672,7 @@ export function GrandLinePage() {
                             {studentName}
                           </span>
                           {isOwnRow && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-[#D71921] text-white text-[9px] font-mono font-bold uppercase shrink-0">
+                            <span className="px-1.5 py-0.2 rounded-full bg-accent text-white text-[9px] font-heading font-bold uppercase shrink-0">
                               You
                             </span>
                           )}
@@ -685,7 +685,7 @@ export function GrandLinePage() {
                     </div>
 
                     <div className="text-right shrink-0 tabular-nums">
-                      <span className="text-xs sm:text-sm font-bold font-dot text-[#D71921] block">
+                      <span className="text-xs sm:text-sm font-bold font-heading text-accent-text block">
                         {entry.score}/{entry.totalQuestions}
                       </span>
                       <span className="text-[10px] font-mono text-[var(--text-faint)] block">

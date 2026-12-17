@@ -26,7 +26,7 @@ const CoPilotLiveClock = memo(function CoPilotLiveClock({ clockText }: { clockTe
     <span
       className="text-[10.5px] sm:text-[11px] font-bold tabular-nums shrink-0"
       style={{
-        fontFamily: 'var(--font-mono)',
+        fontFamily: 'var(--font-body)',
         color: 'var(--text-muted)',
       }}
       data-testid="copilot-live-clock"
@@ -355,7 +355,7 @@ export const BoardlyCoPilotCard = memo(function BoardlyCoPilotCard({
             <span
               className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider truncate"
               style={{
-                fontFamily: 'var(--font-mono)',
+                fontFamily: 'var(--font-body)',
                 color: 'var(--accent)',
               }}
             >

@@ -67,7 +67,7 @@ export const RecentAttempts = memo(function RecentAttempts({
         </h2>
         <span
           className="text-[11px] font-bold uppercase tracking-wider shrink-0 ltr-nums"
-          style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}
+          style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
         >
           {formatNumber(safeAttempts.length)}
         </span>
@@ -91,7 +91,7 @@ export const RecentAttempts = memo(function RecentAttempts({
           </span>
           <span
             className="text-sm sm:text-base font-black tabular-nums shrink-0 ltr-nums"
-            style={{ fontFamily: 'var(--font-dot)', color: 'var(--text)' }}
+            style={{ fontFamily: 'var(--font-stats)', color: 'var(--text)' }}
           >
             {formatNumber(summary.count)}
           </span>
@@ -113,7 +113,7 @@ export const RecentAttempts = memo(function RecentAttempts({
           </span>
           <span
             className="text-sm sm:text-base font-black tabular-nums shrink-0 ltr-nums"
-            style={{ fontFamily: 'var(--font-dot)', color: 'var(--text)' }}
+            style={{ fontFamily: 'var(--font-stats)', color: 'var(--text)' }}
           >
             {summary.avgAccuracy === null ? '—' : `${formatNumber(summary.avgAccuracy)}%`}
           </span>
@@ -135,7 +135,7 @@ export const RecentAttempts = memo(function RecentAttempts({
           </span>
           <span
             className="text-sm sm:text-base font-black tabular-nums shrink-0 ltr-nums"
-            style={{ fontFamily: 'var(--font-dot)', color: 'var(--accent)' }}
+            style={{ fontFamily: 'var(--font-stats)', color: 'var(--accent)' }}
           >
             {summary.bestAccuracy === null ? '—' : `${formatNumber(summary.bestAccuracy)}%`}
           </span>
@@ -241,7 +241,7 @@ export const RecentAttempts = memo(function RecentAttempts({
                   </svg>
                   <span
                     className="absolute inset-0 flex items-center justify-center text-xs font-black tabular-nums"
-                    style={{ fontFamily: 'var(--font-dot)', color: 'var(--text)' }}
+                    style={{ fontFamily: 'var(--font-stats)', color: 'var(--text)' }}
                   >
                     {pct === null ? '—' : `${formatNumber(pct)}%`}
                   </span>
@@ -253,7 +253,7 @@ export const RecentAttempts = memo(function RecentAttempts({
                     <span
                       className="inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider shrink-0"
                       style={{
-                        fontFamily: 'var(--font-mono)',
+                        fontFamily: 'var(--font-body)',
                         backgroundColor: isRetry ? 'var(--tag-danger-bg)' : 'var(--accent-soft)',
                         color: isRetry ? 'var(--tag-danger-text)' : 'var(--accent)',
                       }}
@@ -273,7 +273,7 @@ export const RecentAttempts = memo(function RecentAttempts({
                     <span
                       className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
                       style={{
-                        fontFamily: 'var(--font-mono)',
+                        fontFamily: 'var(--font-body)',
                         backgroundColor: 'var(--pill-chip-bg)',
                         border: '1px solid var(--pill-chip-border)',
                         color: 'var(--text-secondary)',
@@ -297,7 +297,7 @@ export const RecentAttempts = memo(function RecentAttempts({
                     <span
                       className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0 ltr-nums"
                       style={{
-                        fontFamily: 'var(--font-mono)',
+                        fontFamily: 'var(--font-body)',
                         backgroundColor: 'var(--pill-chip-bg)',
                         color: 'var(--text-muted)',
                       }}

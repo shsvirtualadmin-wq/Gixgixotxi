@@ -903,7 +903,7 @@ export function AdminApplicationsPage() {
                           <KobanIcon size={16} />
                           <span>Monthly allotment: 5,000 Kobans</span>
                         </div>
-                        <p className="text-[11px] font-mono text-[var(--text-muted)]">
+                        <p className="text-[11px] font-heading text-[var(--text-muted)]">
                           Status for {currentMonthLabel} (PKT):{' '}
                           {capAllotment?.granted ? (
                             <span className="text-[var(--success)] font-bold">

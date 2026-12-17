@@ -115,25 +115,11 @@ html:root:is(.low-fx, [data-low-fx="true"]) {
   }
 }
 
-/* Compact floating dock on phones only; the shared clearance follows --sdn-dock-h. */
+/* Keep the approved 300 × 54 pill on phones without oversized icons. */
 @media (max-width: 767.98px) {
-  html:root {
-    --sdn-tab-size: 46px;
-    --sdn-tab-width: var(--sdn-tab-size);
-    --sdn-dock-padding: 3px;
-  }
-
-  html .sdn-dock {
-    gap: 10px;
-  }
-
   html .sdn-dock svg {
     width: 23px;
     height: 23px;
-  }
-
-  html .sdn-dock .sdn-sep {
-    margin-inline: 5.5px;
   }
 }
 

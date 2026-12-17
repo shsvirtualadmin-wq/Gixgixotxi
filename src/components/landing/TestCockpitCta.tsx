@@ -10,7 +10,7 @@ export const TestCockpitCta = React.memo(function TestCockpitCta() {
           <div className="flex justify-center mb-5">
             <span className="section-chip">
               <span
-                className="w-1.5 h-1.5 rounded-full bg-[#6C4DFF] shrink-0"
+                className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
                 aria-hidden="true"
               />
               Test Cockpit
@@ -20,7 +20,7 @@ export const TestCockpitCta = React.memo(function TestCockpitCta() {
           {/* Heading in pixel font */}
           <h2
             className="section-heading text-2xl sm:text-3xl md:text-4xl mb-4 max-w-2xl mx-auto text-[var(--text)]"
-            style={{ fontFamily: 'var(--font-dot)', fontSize: 'clamp(24px, 3.2vw, 36px)' }}
+            style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(24px, 3.2vw, 36px)' }}
           >
             Ready to test with authentic university patterns?
           </h2>

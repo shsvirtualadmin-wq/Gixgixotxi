@@ -20,7 +20,7 @@ export function CommunityGuidelinesPage() {
   };
 
   return (
-    <div className="min-h-full bg-[var(--bg)] text-[var(--text)] antialiased px-4 sm:px-6 md:px-8 pt-4 sm:pt-6 pb-[var(--sdn-page-pb)] flex justify-center selection:bg-[#D71921] selection:text-white page-slide-right">
+    <div className="min-h-full bg-[var(--bg)] text-[var(--text)] antialiased px-4 sm:px-6 md:px-8 pt-4 sm:pt-6 pb-[var(--sdn-page-pb)] flex justify-center selection:bg-accent selection:text-white page-slide-right">
       <PageMeta
         title="Community Guidelines — Boardly Commons Academic Standards"
         description="Read Boardly Commons community guidelines covering acceptable study notes, prohibited exam leaks and spam, anonymous posting standards, and daily posting quotas."
@@ -45,7 +45,7 @@ export function CommunityGuidelinesPage() {
             <div className="min-w-0">
               <span
                 className="text-sm sm:text-base text-[var(--text)] truncate block"
-                style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+                style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
               >
                 Guidelines
               </span>
@@ -57,26 +57,26 @@ export function CommunityGuidelinesPage() {
 
           {/* Red Badge */}
           <span
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#D71921]/20 border border-[#D71921]/45 text-[#FF5A65] text-[10px] sm:text-[11px] uppercase tracking-[0.12em] shrink-0"
-            style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent/20 border border-accent/45 text-accent-text text-[10px] sm:text-[11px] uppercase tracking-[0.12em] shrink-0"
+            style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
           >
-            <Shield size={13} className="text-[#D71921] shrink-0" />
+            <Shield size={13} className="text-accent-text shrink-0" />
             <span>OFFICIAL RULES</span>
           </span>
         </div>
 
         {/* Hero Title Card */}
         <div className="glass glass-panel rounded-[32px] p-6 sm:p-8 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D71921]/15 border border-[#D71921]/40 text-[#FF5A65] text-[11px] uppercase tracking-[0.14em]">
-            <span className="w-2 h-2 rounded-full bg-[#D71921] shadow-[0_0_10px_#D71921]" />
-            <span style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/15 border border-accent/40 text-accent-text text-[11px] uppercase tracking-[0.14em]">
+            <span className="w-2 h-2 rounded-full bg-accent shadow-[0_0_10px_var(--bodi-accent)]" />
+            <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}>
               ACADEMIC STANDARDS &amp; SAFETY
             </span>
           </div>
 
           <h1
             className="text-2xl sm:text-4xl tracking-tight text-[var(--text)] leading-tight"
-            style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+            style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
           >
             Boardly Commons Guidelines
           </h1>
@@ -92,16 +92,16 @@ export function CommunityGuidelinesPage() {
         <section className="space-y-3">
           <div className="flex items-center gap-2.5 px-1">
             <span
-              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-[#D71921]/20 border border-[#D71921]/45 text-[#FF5A65] text-xs"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-accent/20 border border-accent/45 text-accent-text text-xs"
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               01
             </span>
             <h2
               className="text-lg sm:text-xl text-[var(--text)] flex items-center gap-2 tracking-tight"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
-              <CheckCircle2 size={18} className="text-[#D71921] shrink-0" />
+              <CheckCircle2 size={18} className="text-accent-text shrink-0" />
               <span>What We Encourage</span>
             </h2>
           </div>
@@ -149,16 +149,16 @@ export function CommunityGuidelinesPage() {
         <section className="space-y-3">
           <div className="flex items-center gap-2.5 px-1">
             <span
-              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-[#D71921]/20 border border-[#D71921]/45 text-[#FF5A65] text-xs"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-accent/20 border border-accent/45 text-accent-text text-xs"
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               02
             </span>
             <h2
               className="text-lg sm:text-xl text-[var(--text)] flex items-center gap-2 tracking-tight"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
-              <AlertTriangle size={18} className="text-[#D71921] shrink-0" />
+              <AlertTriangle size={18} className="text-danger shrink-0" />
               <span>Strictly Prohibited</span>
             </h2>
           </div>
@@ -207,16 +207,16 @@ export function CommunityGuidelinesPage() {
         <section className="space-y-3">
           <div className="flex items-center gap-2.5 px-1">
             <span
-              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-[#D71921]/20 border border-[#D71921]/45 text-[#FF5A65] text-xs"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-accent/20 border border-accent/45 text-accent-text text-xs"
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               03
             </span>
             <h2
               className="text-lg sm:text-xl text-[var(--text)] flex items-center gap-2 tracking-tight"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
-              <Lock size={18} className="text-[#D71921] shrink-0" />
+              <Lock size={18} className="text-accent-text shrink-0" />
               <span>Anonymous Posting Standards</span>
             </h2>
           </div>
@@ -232,23 +232,23 @@ export function CommunityGuidelinesPage() {
         <section className="space-y-3">
           <div className="flex items-center gap-2.5 px-1">
             <span
-              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-[#D71921]/20 border border-[#D71921]/45 text-[#FF5A65] text-xs"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 rounded-full bg-accent/20 border border-accent/45 text-accent-text text-xs"
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               04
             </span>
             <h2
               className="text-lg sm:text-xl text-[var(--text)] tracking-tight"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               Daily Posting Limit
             </h2>
           </div>
 
-          <div className="glass glass-panel p-5 sm:p-6 rounded-[28px] border border-[#D71921]/35 space-y-1.5">
+          <div className="glass glass-panel p-5 sm:p-6 rounded-[28px] border border-accent/35 space-y-1.5">
             <span
-              className="text-sm sm:text-base block text-[#FF5A65]"
-              style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
+              className="text-sm sm:text-base block text-accent-text"
+              style={{ fontFamily: 'var(--font-heading)', fontWeight: 800 }}
             >
               Free: {POST_LIMITS.free} posts/day · Plus: {POST_LIMITS.pro} posts/day · Pro:{' '}
               {POST_LIMITS.plus} posts/day · Max: {POST_LIMITS.max} posts/day
@@ -263,7 +263,7 @@ export function CommunityGuidelinesPage() {
         <div className="pt-2 text-center text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
           <p>
             Boardly Commons is run by SHS Virtual Academy. Questions or reports: use the Report option on any post or contact us through the{' '}
-            <Link to="/contact" className="text-[#D71921] hover:underline font-semibold">
+            <Link to="/contact" className="text-accent-text hover:underline font-semibold">
               Contact page
             </Link>
             .

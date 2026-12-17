@@ -484,7 +484,7 @@ export function PracticePage() {
                 <div className="text-[10px] uppercase font-semibold text-[var(--muted)] tracking-wider">
                   {t('dashboard.dailyLimits')}
                 </div>
-                <div className="font-doto text-2xl sm:text-3xl font-bold text-[var(--text)] mt-0.5 ltr-nums">
+                <div className="font-heading text-2xl sm:text-3xl font-bold text-[var(--text)] mt-0.5 ltr-nums">
                   {testsLeft}
                 </div>
               </div>
@@ -494,7 +494,7 @@ export function PracticePage() {
                   <Clock size={12} className="text-[var(--red)]" />
                   <span>{t('settings.resetsAtMidnight')}</span>
                 </div>
-                <div className="font-doto text-sm sm:text-base font-bold text-[var(--text)] mt-0.5">
+                <div className="font-heading text-sm sm:text-base font-bold text-[var(--text)] mt-0.5">
                   <PKTMidnightCountdown />
                 </div>
               </div>
@@ -513,7 +513,7 @@ export function PracticePage() {
         {universitiesError && (
           <div
             style={{
-              backgroundColor: 'rgba(215, 25, 33, 0.08)',
+              backgroundColor: 'var(--accent-soft)',
               borderColor: 'var(--accent)',
               color: 'var(--text)',
             }}
@@ -538,7 +538,7 @@ export function PracticePage() {
           <div
             ref={errorBannerRef}
             style={{
-              backgroundColor: 'rgba(215, 25, 33, 0.08)',
+              backgroundColor: 'var(--accent-soft)',
               borderColor: 'var(--accent)',
               color: 'var(--text)',
             }}
@@ -690,7 +690,7 @@ export function PracticePage() {
                   {t('dashboard.noMcqsForFilter')}
                 </p>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase bg-[var(--surface)] border border-[var(--border)] text-[var(--muted)] shrink-0">
+              <span className="px-2.5 py-1 rounded-full text-[10px] tabular-nums font-bold uppercase bg-[var(--surface)] border border-[var(--border)] text-[var(--muted)] shrink-0">
                 {t('common.comingSoon')}
               </span>
             </div>
@@ -760,7 +760,7 @@ export function PracticePage() {
                             >
                               <Layers size={12} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
                               <span className="min-w-0 break-words">{topicItem.topic}</span>
-                              <span className="font-mono text-[10px] text-[var(--muted)] ltr-nums shrink-0">({formatNumber(topicItem.count)})</span>
+                              <span className="tabular-nums text-[10px] text-[var(--muted)] ltr-nums shrink-0">({formatNumber(topicItem.count)})</span>
                             </button>
                           ))}
                         </div>
@@ -973,7 +973,7 @@ export function PracticePage() {
               {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-[var(--glass-border)]">
                 <div className="text-start">
-                  <h3 id="practice-track-picker-title" className="text-lg font-bold text-[var(--text)] font-dot">
+                  <h3 id="practice-track-picker-title" className="text-lg font-bold text-[var(--text)] font-heading">
                     {t('settings.targetUniversity')}
                   </h3>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
@@ -1024,7 +1024,7 @@ export function PracticePage() {
                             <span className="font-bold text-sm text-[var(--text)]">
                               {criteria.name}
                             </span>
-                            <span className="ms-2 text-[10px] font-mono px-2 py-0.5 rounded-full glass-pill text-[var(--muted)]">
+                            <span className="ms-2 text-[10px] tabular-nums px-2 py-0.5 rounded-full glass-pill text-[var(--muted)]">
                               {criteria.badge}
                             </span>
                           </div>
@@ -1047,10 +1047,10 @@ export function PracticePage() {
 
                       {/* Criteria Highlights: MCQs, Time, Split */}
                       <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--glass-border)] text-[10px]">
-                        <span className="px-2 py-0.5 rounded-md glass-pill font-dot font-bold text-[var(--text)] ltr-nums">
+                        <span className="px-2 py-0.5 rounded-md glass-pill font-heading font-bold text-[var(--text)] ltr-nums">
                           {t('dashboard.mcqsCount', { count: formatNumber(criteria.totalQuestions) })}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md glass-pill font-dot font-bold text-[var(--text)] ltr-nums">
+                        <span className="px-2 py-0.5 rounded-md glass-pill font-heading font-bold text-[var(--text)] ltr-nums">
                           {formatNumber(criteria.durationMinutes)} min
                         </span>
                         <span className="text-[var(--muted)] truncate max-w-[280px]">
@@ -1086,13 +1086,13 @@ export function PracticePage() {
               <div className="flex items-center justify-between pb-3 border-b border-[var(--glass-border)]">
                 <div className="text-start">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[10px] font-dot font-bold uppercase tracking-wider text-[var(--accent)] ltr-nums">
+                    <span className="text-[10px] font-heading font-bold uppercase tracking-wider text-[var(--accent)] ltr-nums">
                       {formatNumber(drillStep)} / 2
                     </span>
                     <span className="text-[10px] text-[var(--muted)]">·</span>
                     <span className="text-[10px] text-[var(--muted)]">{t('dashboard.chapterDrill')}</span>
                   </div>
-                  <h3 id="practice-drill-picker-title" className="text-lg font-bold text-[var(--text)] font-dot">
+                  <h3 id="practice-drill-picker-title" className="text-lg font-bold text-[var(--text)] font-heading">
                     {drillStep === 1 ? t('dashboard.subjects') : `${formatSubjectName(drillSubject)} · ${t('dashboard.setupTest')}`}
                   </h3>
                 </div>
@@ -1152,7 +1152,7 @@ export function PracticePage() {
                   <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[var(--muted)]">{t('dashboard.subjects')}:</span>
-                      <strong className="text-[var(--text)] font-semibold capitalize font-mono text-sm">
+                      <strong className="text-[var(--text)] font-semibold capitalize tabular-nums text-sm">
                         {formatSubjectName(drillSubject)}
                       </strong>
                     </div>
@@ -1275,7 +1275,7 @@ export function PracticePage() {
                           />
                         )}
                         <div className="min-w-0 text-start">
-                          <span className="text-[10px] font-mono uppercase font-bold text-[var(--accent)]">
+                          <span className="text-[10px] tabular-nums uppercase font-bold text-[var(--accent)]">
                             {t('nav.practice')}
                           </span>
                           <h3 className="text-base sm:text-lg font-bold text-[var(--text)] truncate">
@@ -1284,7 +1284,7 @@ export function PracticePage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] ltr-nums">
+                        <span className="text-xs tabular-nums font-bold px-2.5 py-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] ltr-nums">
                           {t('test.score')}: {formatNumber(correctCount)}/{formatNumber(answeredCount)}
                         </span>
                         <button
@@ -1306,13 +1306,13 @@ export function PracticePage() {
 
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold bg-[var(--surface-2)] border border-[var(--border)] ltr-nums">
+                        <span className="px-2.5 py-0.5 rounded-full tabular-nums text-[10px] font-bold bg-[var(--surface-2)] border border-[var(--border)] ltr-nums">
                           {formatNumber(d1PracticeIndex + 1)} / {formatNumber(d1PracticeMcqs.length)}
                         </span>
-                        <span className="px-2.5 py-0.5 rounded-full font-mono text-[10px] bg-[var(--surface-2)] border border-[var(--border)]">
+                        <span className="px-2.5 py-0.5 rounded-full tabular-nums text-[10px] bg-[var(--surface-2)] border border-[var(--border)]">
                           {currentQ.subject} · {currentQ.topic}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full font-mono text-[10px] uppercase bg-[var(--surface-2)] border border-[var(--border)]">
+                        <span className="px-2 py-0.5 rounded-full tabular-nums text-[10px] uppercase bg-[var(--surface-2)] border border-[var(--border)]">
                           {currentQ.difficulty}
                         </span>
                       </div>
@@ -1384,7 +1384,7 @@ export function PracticePage() {
                             className={`p-3.5 rounded-2xl border text-left flex items-start gap-3 transition-all cursor-pointer ${styleClass}`}
                           >
                             <span
-                              className={`w-6 h-6 rounded-full text-xs font-mono font-bold flex items-center justify-center shrink-0 ${
+                              className={`w-6 h-6 rounded-full text-xs tabular-nums font-bold flex items-center justify-center shrink-0 ${
                                 isAnswered && isCorrect
                                   ? 'bg-emerald-500 text-white'
                                   : isAnswered && isSelected
@@ -1404,7 +1404,7 @@ export function PracticePage() {
 
                     {isAnswered && (
                       <div className="p-4 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-xs space-y-1.5">
-                        <div className="font-bold font-mono uppercase text-[11px] flex items-center gap-2">
+                        <div className="font-bold tabular-nums uppercase text-[11px] flex items-center gap-2">
                           <span
                             className={
                               chosen === currentQ.correct_answer

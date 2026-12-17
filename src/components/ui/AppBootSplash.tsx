@@ -41,8 +41,8 @@ export const AppBootSplash: React.FC<AppBootSplashProps> = ({
         justifyContent: 'center',
         padding: '24px 16px',
         boxSizing: 'border-box',
-        backgroundColor: 'var(--bg, #09090d)',
-        color: 'var(--text, #f5f5f7)',
+        backgroundColor: 'var(--bg, #f8f9fd)',
+        color: 'var(--text, #19182b)',
       }}
     >
       <div
@@ -61,7 +61,7 @@ export const AppBootSplash: React.FC<AppBootSplashProps> = ({
           className="b-boot-logo"
           style={{
             display: 'block',
-            color: 'var(--text, #f5f5f7)',
+            color: 'var(--text, #19182b)',
             transition: 'none',
           }}
         />

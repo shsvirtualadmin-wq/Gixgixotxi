@@ -254,7 +254,7 @@ const AccountBookmarks: React.FC = () => {
       <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="w-11 h-11 rounded-2xl bg-[#D71921]/12 border border-[#D71921]/25 text-[#D71921] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--accent)]/12 border border-[var(--accent)]/25 text-[var(--accent-text)] flex items-center justify-center shrink-0">
               <Bookmark size={21} />
             </div>
             <div className="min-w-0 flex-1">
@@ -299,13 +299,13 @@ const AccountBookmarks: React.FC = () => {
                     onClick={() => setActiveTab(tab.id)}
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                       active
-                        ? 'bg-[#D71921] text-white shadow-sm'
+                        ? 'bg-[var(--accent)] text-white shadow-sm'
                         : 'text-[var(--muted)] hover:text-[var(--text)]'
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
-                      className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md ${
+                      className={`tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
                         active ? 'bg-white/20 text-white' : 'bg-[var(--card)] text-[var(--muted)]'
                       }`}
                     >
@@ -327,7 +327,7 @@ const AccountBookmarks: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search saved formulas or posts…"
                 aria-label="Search bookmarks"
-                className="w-full pl-9 pr-9 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[#D71921]/60 transition-colors"
+                className="w-full pl-9 pr-9 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--accent)]/60 transition-colors"
               />
               {searchQuery && (
                 <button
@@ -345,19 +345,19 @@ const AccountBookmarks: React.FC = () => {
       </div>
 
       {loadWarning && (
-        <p role="status" className="rounded-2xl bg-[#D71921]/10 border border-[#D71921]/30 px-4 py-3 text-sm text-[var(--text)]">
+        <p role="status" className="rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 px-4 py-3 text-sm text-[var(--text)]">
           {loadWarning}
         </p>
       )}
 
       {/* Error banner */}
       {error && (
-        <div role="alert" className="rounded-2xl bg-[#D71921]/10 border border-[#D71921]/30 px-4 py-3 text-sm text-[var(--text)] flex items-center justify-between gap-3">
+        <div role="alert" className="rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] px-4 py-3 text-sm text-[var(--danger)] flex items-center justify-between gap-3">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-xs font-semibold text-[#D71921] hover:underline cursor-pointer shrink-0"
+            className="text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer shrink-0"
           >
             Dismiss
           </button>
@@ -367,7 +367,7 @@ const AccountBookmarks: React.FC = () => {
       {/* Guest prompt */}
       {isGuest ? (
         <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-8 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#D71921]/10 border border-[#D71921]/25 text-[#D71921] flex items-center justify-center mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent-text)] flex items-center justify-center mx-auto">
             <UserPlus size={24} />
           </div>
           <div className="max-w-md mx-auto space-y-1.5">
@@ -382,7 +382,7 @@ const AccountBookmarks: React.FC = () => {
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <Link
               to="/signup"
-              className="px-5 py-2.5 rounded-xl bg-[#D71921] text-white text-sm font-semibold hover:opacity-90 transition-opacity"
+              className="px-5 py-2.5 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 transition-opacity"
             >
               Create free account
             </Link>
@@ -430,7 +430,7 @@ const AccountBookmarks: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="px-5 py-2.5 rounded-xl bg-[#D71921] text-white text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Clear search
               </button>
@@ -438,7 +438,7 @@ const AccountBookmarks: React.FC = () => {
               <>
                 <Link
                   to="/dashboard/formulas"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D71921] text-white text-sm font-semibold hover:opacity-90 transition-opacity"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 transition-opacity"
                 >
                   <Sigma size={16} />
                   <span>Explore Formula Vault</span>
@@ -461,17 +461,17 @@ const AccountBookmarks: React.FC = () => {
             <section className="space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Sigma size={17} className="text-[#D71921]" />
+                  <Sigma size={17} className="text-[var(--accent-text)]" />
                   <h2 className="font-heading text-lg font-bold text-[var(--text)]">
                     Saved Formulas
                   </h2>
-                  <span className="text-xs font-mono text-[var(--muted)]">
+                  <span className="text-xs tabular-nums text-[var(--muted)]">
                     ({visibleFormulas.length})
                   </span>
                 </div>
                 <Link
                   to="/dashboard/formulas"
-                  className="text-xs font-semibold text-[#D71921] hover:underline"
+                  className="text-xs font-semibold text-[var(--accent-text)] hover:underline"
                 >
                   Open Formula Vault →
                 </Link>
@@ -483,12 +483,12 @@ const AccountBookmarks: React.FC = () => {
                   return (
                     <article
                       key={formula.id}
-                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 flex flex-col justify-between gap-4 hover:border-[#D71921]/40 transition-colors"
+                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent)]/40 transition-colors"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="flex items-center flex-wrap gap-1.5 text-[11px] font-mono text-[var(--muted)] mb-1">
+                            <div className="flex items-center flex-wrap gap-1.5 text-[11px] tabular-nums text-[var(--muted)] mb-1">
                               {formula.category_name && (
                                 <span className="px-2 py-0.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)]">
                                   {formula.category_name}
@@ -512,7 +512,7 @@ const AccountBookmarks: React.FC = () => {
                             disabled={busy || refreshing}
                             title="Remove bookmark"
                             aria-label={`Remove ${formula.title} from bookmarks`}
-                            className="p-2 rounded-xl text-[var(--muted)] hover:text-[#D71921] hover:bg-[#D71921]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                            className="p-2 rounded-xl text-[var(--muted)] hover:text-[var(--accent-text)] hover:bg-[var(--accent)]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -537,12 +537,12 @@ const AccountBookmarks: React.FC = () => {
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
-                        <span className="text-[11px] font-mono text-[var(--muted)]">
+                        <span className="text-[11px] tabular-nums text-[var(--muted)]">
                           {formula.formula_no ? `#${formula.formula_no}` : 'Formula Vault'}
                         </span>
                         <Link
                           to={`/dashboard/formulas/${encodeURIComponent(formula.id)}`}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D71921] hover:underline"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:underline"
                         >
                           <span>View in Vault</span>
                           <ExternalLink size={13} />
@@ -560,17 +560,17 @@ const AccountBookmarks: React.FC = () => {
             <section className="space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <BookOpen size={17} className="text-[#D71921]" />
+                  <BookOpen size={17} className="text-[var(--accent-text)]" />
                   <h2 className="font-heading text-lg font-bold text-[var(--text)]">
                     Saved Commons Posts
                   </h2>
-                  <span className="text-xs font-mono text-[var(--muted)]">
+                  <span className="text-xs tabular-nums text-[var(--muted)]">
                     ({visiblePosts.length})
                   </span>
                 </div>
                 <Link
                   to="/dashboard/commons"
-                  className="text-xs font-semibold text-[#D71921] hover:underline"
+                  className="text-xs font-semibold text-[var(--accent-text)] hover:underline"
                 >
                   Open Commons →
                 </Link>
@@ -590,12 +590,12 @@ const AccountBookmarks: React.FC = () => {
                   return (
                     <article
                       key={post.id}
-                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 flex flex-col justify-between gap-4 hover:border-[#D71921]/40 transition-colors"
+                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent)]/40 transition-colors"
                     >
                       <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="flex items-center flex-wrap gap-1.5 text-[11px] font-mono text-[var(--muted)] mb-1">
+                            <div className="flex items-center flex-wrap gap-1.5 text-[11px] tabular-nums text-[var(--muted)] mb-1">
                               {post.subject && (
                                 <span className="px-2 py-0.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] capitalize">
                                   {post.subject}
@@ -606,7 +606,7 @@ const AccountBookmarks: React.FC = () => {
                             </div>
                             <Link
                               to={slugPath}
-                              className="block font-heading text-base font-bold text-[var(--text)] hover:text-[#D71921] transition-colors leading-snug line-clamp-2"
+                              className="block font-heading text-base font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors leading-snug line-clamp-2"
                             >
                               {post.title || 'Untitled Commons Post'}
                             </Link>
@@ -618,7 +618,7 @@ const AccountBookmarks: React.FC = () => {
                             disabled={busy || refreshing}
                             title="Remove from bookmarks"
                             aria-label={`Remove ${post.title || 'post'} from bookmarks`}
-                            className="p-2 rounded-xl text-[var(--muted)] hover:text-[#D71921] hover:bg-[#D71921]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                            className="p-2 rounded-xl text-[var(--muted)] hover:text-[var(--accent-text)] hover:bg-[var(--accent)]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -632,7 +632,7 @@ const AccountBookmarks: React.FC = () => {
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
-                        <div className="flex items-center gap-3 text-xs font-mono text-[var(--muted)]">
+                        <div className="flex items-center gap-3 text-xs tabular-nums text-[var(--muted)]">
                           <span className="inline-flex items-center gap-1">
                             <ThumbsUp size={13} />
                             {Number(post.upvotes || 0)}
@@ -645,7 +645,7 @@ const AccountBookmarks: React.FC = () => {
 
                         <Link
                           to={slugPath}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D71921] hover:underline"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:underline"
                         >
                           <span>Open Post</span>
                           <ExternalLink size={13} />

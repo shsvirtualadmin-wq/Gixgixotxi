@@ -404,7 +404,7 @@ export function AdminPlansPage() {
                 </span>
                 <div>
                   <h2 className="font-heading font-bold text-sm text-[var(--text)]">Free</h2>
-                  <p className="text-[11px] font-mono text-[var(--muted)]">
+                  <p className="text-[11px] font-heading text-[var(--muted)]">
                     {BOARDLY_PLANS.free.limits.testsPerDay} tests/day &middot; No PDFs
                   </p>
                 </div>
@@ -426,7 +426,7 @@ export function AdminPlansPage() {
                     setFreeCreditsMonthly(e.target.value);
                     setDirty(true);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-a1)]"
                 />
               )}
             </Field>
@@ -449,7 +449,7 @@ export function AdminPlansPage() {
                 </span>
                 <div>
                   <h2 className="font-semibold text-sm text-[var(--sa-ink)] m-0">Boardly Plus</h2>
-                  <p className="text-[11px] font-mono text-[var(--sa-mu)] m-0">
+                  <p className="text-[11px] font-heading text-[var(--sa-mu)] m-0">
                     {BOARDLY_PLANS.pro.limits.testsPerDay} tests/day &middot;{' '}
                     {BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDFs/hr
                   </p>
@@ -473,7 +473,7 @@ export function AdminPlansPage() {
                       setProPricePkr(e.target.value);
                       setDirty(true);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-a1)]"
                   />
                 )}
               </Field>
@@ -492,7 +492,7 @@ export function AdminPlansPage() {
                       setProPriceKobans(e.target.value);
                       setDirty(true);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-a1)]"
                   />
                 )}
               </Field>
@@ -511,7 +511,7 @@ export function AdminPlansPage() {
                       setProCreditsMonthly(e.target.value);
                       setDirty(true);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-a1)]"
                   />
                 )}
               </Field>
@@ -541,7 +541,7 @@ export function AdminPlansPage() {
                 </span>
                 <div>
                   <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Pro</h2>
-                  <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
+                  <p className="text-[11px] font-heading text-amber-600 dark:text-amber-400">
                     Best value &middot; {BOARDLY_PLANS.plus.limits.testsPerDay} tests/day
                   </p>
                 </div>
@@ -632,7 +632,7 @@ export function AdminPlansPage() {
                 </span>
                 <div>
                   <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Max</h2>
-                  <p className="text-[11px] font-mono text-violet-600 dark:text-violet-400">
+                  <p className="text-[11px] font-heading text-violet-600 dark:text-violet-400">
                     {BOARDLY_PLANS.max.limits.testsPerDay} tests/day &middot;{' '}
                     {BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} PDFs/hr
                   </p>
@@ -731,7 +731,7 @@ export function AdminPlansPage() {
                     setAnnualDiscountPct(e.target.value);
                     setDirty(true);
                   }}
-                  className="w-32 px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
+                  className="w-32 px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-a1)]"
                 />
                 <span className="text-xs font-heading text-[var(--muted)]">
                   Annual preview ({parsed.annualDiscountPct}% discount): Plus (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Pro (PKR{' '}

@@ -1,3 +1,4 @@
+import '@/components/auth/authBrand.css';
 import { Link } from 'react-router-dom';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Logo } from '@/components/ui/Logo';
@@ -29,7 +30,7 @@ export function NotFoundPage() {
         noindex={true}
       />
       <div className="w-full flex-1 min-h-[calc(100dvh-160px)] flex items-center justify-center px-4 sm:px-6 py-12 page-enter">
-        <div className="glass-panel max-w-lg w-full mx-auto text-center p-8 sm:p-12 space-y-6 rounded-[32px] sm:rounded-[36px]">
+        <div className="boardly-auth-card max-w-lg mx-auto text-center p-5 sm:p-12 space-y-6">
           <div className="flex justify-center pb-1">
             <Link to={homeUrl} aria-label="Boardly">
               <Logo height={32} className="text-[var(--text)] hover:opacity-80 transition-opacity" />
@@ -37,21 +38,21 @@ export function NotFoundPage() {
           </div>
           <div className="flex justify-center">
             <span className="section-chip-red">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#6C4DFF] animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
               {t('notFound.error404')}
             </span>
           </div>
 
           <div>
             <h1
-              className="text-6xl sm:text-7xl font-black text-[#6C4DFF] font-dot tracking-tight drop-shadow-[0_0_24px_rgba(108, 77, 255,0.4)] ltr-nums"
-              style={{ fontFamily: 'var(--font-dot)' }}
+              className="text-6xl sm:text-7xl font-black text-[var(--accent-text)] font-heading tracking-tight ltr-nums"
+              style={{ fontFamily: 'var(--font-heading)' }}
             >
               404
             </h1>
             <h2
-              className="text-2xl sm:text-3xl font-black text-[var(--text)] mt-3 font-dot tracking-tight"
-              style={{ fontFamily: 'var(--font-dot)' }}
+              className="text-2xl sm:text-3xl font-black text-[var(--text)] mt-3 font-heading tracking-tight"
+              style={{ fontFamily: 'var(--font-heading)' }}
             >
               {t('notFound.title')}
             </h2>

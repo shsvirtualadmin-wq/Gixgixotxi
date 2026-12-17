@@ -92,7 +92,7 @@ export const MaterialSubjectPage: React.FC = () => {
               <FolderOpen size={13} />
               <span>Subject Study Library</span>
             </div>
-            <h1 className="font-dot text-3xl sm:text-4xl font-bold text-[var(--text)] mb-2">
+            <h1 className="font-heading text-3xl sm:text-4xl font-bold text-[var(--text)] mb-2">
               {subjectTitle} Study Material &amp; Notes
             </h1>
             <p className="text-sm text-[var(--text-secondary)]">
@@ -114,8 +114,8 @@ export const MaterialSubjectPage: React.FC = () => {
           <LineLoader context="generic" variant="section" />
         ) : loadError ? (
           <div className="glass-panel p-10 text-center">
-            <AlertTriangle size={28} className="text-[#D71921] mx-auto mb-3" />
-            <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-2">
+            <AlertTriangle size={28} className="text-danger mx-auto mb-3" />
+            <h2 className="font-heading text-xl font-bold text-[var(--text)] mb-2">
               Could not load {subjectTitle} study materials
             </h2>
             <p className="text-xs text-[var(--text-secondary)] mb-6">
@@ -133,7 +133,7 @@ export const MaterialSubjectPage: React.FC = () => {
         ) : materials.length === 0 ? (
           <div className="glass-panel p-10 text-center">
             <FileText size={28} className="text-[var(--text-muted)] mx-auto mb-3" />
-            <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-2">
+            <h2 className="font-heading text-xl font-bold text-[var(--text)] mb-2">
               No {subjectTitle} study materials uploaded yet
             </h2>
             <p className="text-xs text-[var(--text-secondary)] mb-6">
@@ -168,12 +168,12 @@ export const MaterialSubjectPage: React.FC = () => {
                 <React.Fragment key={item.id}>
                   <div className="rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-4 sm:p-5 flex flex-col justify-between gap-4 w-full max-w-full min-w-0 box-border overflow-x-hidden">
                     <div className="min-w-0">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D71921] block mb-1.5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-text)] block mb-1.5">
                         {typeMeta.badgeLabel}
                       </span>
                       <Link
                         to={`/material/${slug}`}
-                        className="boardly-post-title font-dot text-lg font-bold text-[var(--text)] hover:text-[#D71921] transition-colors block mb-2 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]"
+                        className="boardly-post-title font-heading text-lg font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors block mb-2 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]"
                       >
                         {String(item.title || 'Study material')}
                       </Link>
@@ -226,7 +226,7 @@ export const MaterialSubjectPage: React.FC = () => {
               <nav aria-label="Material pages" className="md:col-span-2 flex items-center justify-center gap-3 flex-wrap py-3 text-sm">
                 <button type="button" disabled={!page} onClick={()=>goToPage(page-1)} className="rounded-full border px-4 min-h-11 disabled:opacity-40">Previous</button>
                 <span aria-live="polite">{page+1} / {pageCount}</span>
-                <button type="button" disabled={page+1>=pageCount} onClick={()=>goToPage(page+1)} className="rounded-full bg-[#D71921] text-white px-5 min-h-11 disabled:opacity-40">Next</button>
+                <button type="button" disabled={page+1>=pageCount} onClick={()=>goToPage(page+1)} className="rounded-full bg-[var(--accent)] text-[var(--text-on-accent)] px-5 min-h-11 disabled:opacity-40">Next</button>
               </nav>
             )}
             {materials.length > 0 && materials.length < materialFirstAfter && (

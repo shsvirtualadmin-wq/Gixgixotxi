@@ -269,7 +269,7 @@ function AdmissionTrackLogo({
       }
     >
       {unavailable ? (
-        <Calculator aria-hidden className="size-10 text-[#a41524]" />
+        <Calculator aria-hidden className="size-10 text-[var(--accent-text)]" />
       ) : (
         <img
           src={`/pdf-bank-logos/${id}.png`}
@@ -373,7 +373,7 @@ export default function AggregateCalculatorPage() {
     return (
       <div ref={root} className="boardly-dotted-surface w-full flex-1">
         <article className="mx-auto w-full max-w-2xl space-y-4 px-4 py-6 text-[var(--text)]">
-          <h1 className="font-dot text-3xl font-bold">Choose a university</h1>
+          <h1 className="font-heading text-3xl font-bold">Choose a university</h1>
           <label className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 focus-within:border-[var(--accent)]">
             <Search size={20} aria-hidden />
             <input

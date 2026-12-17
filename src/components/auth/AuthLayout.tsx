@@ -1,3 +1,4 @@
+import './authBrand.css';
 import { Logo } from '@/components/ui/Logo';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -13,42 +14,29 @@ export function AuthLayout({ children }: AuthLayoutProps) {
 
   return (
     <div
-      className="min-h-[100dvh] w-full flex flex-col justify-between relative overflow-x-hidden"
-      style={{ backgroundColor: 'var(--bg)', color: 'var(--text)' }}
+      className="boardly-auth-screen min-h-[100dvh] w-full flex flex-col justify-between relative overflow-x-clip"
     >
-      {/* Subtle calm dot-matrix & crimson ambient glow on wide screens */}
-      <div
-        aria-hidden="true"
-        className="hidden md:block pointer-events-none fixed inset-0 z-0 opacity-60"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 50% 18%, rgba(108, 77, 255, 0.08), transparent 55%), radial-gradient(rgba(128, 128, 138, 0.14) 1px, transparent 1px)',
-          backgroundSize: '100% 100%, 22px 22px',
-        }}
-      />
-
-      {/* Slim Top Bar: Dot-Matrix Boardly Wordmark on Left, Theme Toggle & Back to home on Right */}
-      <header className="relative z-10 w-full h-14 sm:h-16 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-8 flex items-center justify-between shrink-0">
+      <header className="relative z-10 w-full min-h-14 sm:min-h-16 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-8 flex items-center justify-between gap-3 shrink-0">
         <Link
           to="/"
-          className="inline-flex items-center no-underline select-none"
+          className="inline-flex items-center shrink-0 no-underline select-none"
           aria-label="Boardly Home"
         >
           <Logo compact height={22} aria-hidden="true" />
         </Link>
 
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-center gap-1.5 sm:gap-4 min-w-0">
           {canChangeTheme && (<button
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer border border-[var(--border)]"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer border border-[var(--border)]"
           >
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>)}
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs sm:text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
             style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.01em' }}
           >
             <ArrowLeft size={16} />

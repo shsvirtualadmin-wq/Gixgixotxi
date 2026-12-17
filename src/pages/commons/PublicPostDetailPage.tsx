@@ -339,7 +339,7 @@ export const PublicPostDetailPage: React.FC = () => {
           <button
             type="button"
             onClick={() => void loadData()}
-            className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-[#D71921] text-white text-sm font-semibold hover:opacity-90 transition-opacity"
+            className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-accent text-white text-sm font-semibold hover:opacity-90 transition-opacity"
           >
             Retry
           </button>
@@ -682,7 +682,7 @@ export const PublicPostDetailPage: React.FC = () => {
                   ) : (
                     <Link
                       to={`/u/${encodeURIComponent(authorProfileIdentifier || '')}`}
-                      className="font-bold text-primary hover:text-[#D71921] transition-colors text-sm sm:text-base truncate max-w-full"
+                      className="font-bold text-primary hover:text-accent-text transition-colors text-sm sm:text-base truncate max-w-full"
                     >
                       {authorDisplay}
                     </Link>
@@ -709,7 +709,7 @@ export const PublicPostDetailPage: React.FC = () => {
                     <span>{post.isAnonymous ? 'Anonymous' : 'Public'}</span>
                   </span>
                   <span>·</span>
-                  <span className="text-[#D71921] font-medium">{typeMeta.badgeLabel}</span>
+                  <span className="text-accent-text font-medium">{typeMeta.badgeLabel}</span>
                   {post.subject && (
                     <>
                       <span>·</span>
@@ -728,7 +728,7 @@ export const PublicPostDetailPage: React.FC = () => {
             <button
               type="button"
               onClick={() => requireAuth('report this post', () => setReportOpen(true))}
-              className="p-2 rounded-xl bg-surface-muted border border-border text-muted hover:text-[#D71921] transition-colors cursor-pointer shrink-0"
+              className="p-2 rounded-xl bg-surface-muted border border-border text-muted hover:text-accent-text transition-colors cursor-pointer shrink-0"
               title="Report post"
               aria-label="Report post"
             >
@@ -737,7 +737,7 @@ export const PublicPostDetailPage: React.FC = () => {
           </div>
 
           {/* Post H1 Title */}
-          <h1 className="boardly-post-title font-dot text-2xl sm:text-3xl font-bold text-primary mb-4 leading-snug min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
+          <h1 className="boardly-post-title font-heading text-2xl sm:text-3xl font-bold text-primary mb-4 leading-snug min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
             <MathText text={post.title} />
           </h1>
 
@@ -792,7 +792,7 @@ export const PublicPostDetailPage: React.FC = () => {
                     className="glass-row flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl min-w-0"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-9 h-9 rounded-lg bg-[#D71921]/15 border border-[#D71921]/30 flex items-center justify-center text-[#D71921] shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-accent/15 border border-accent/30 flex items-center justify-center text-accent-text shrink-0">
                         {isPdf ? <FileText size={18} /> : <File size={18} />}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -867,7 +867,7 @@ export const PublicPostDetailPage: React.FC = () => {
         >
           <div className="flex items-center justify-between mb-6 min-w-0">
             <h2 className="font-dot text-xl font-bold text-primary flex items-center gap-2">
-              <MessageSquare size={18} className="text-[#D71921]" />
+              <MessageSquare size={18} className="text-accent-text" />
               <span>Discussion ({comments.length})</span>
             </h2>
           </div>
@@ -875,7 +875,7 @@ export const PublicPostDetailPage: React.FC = () => {
           {/* Comment Composer (Requires Login on Submit/Focus) */}
           <form onSubmit={handleCommentSubmit} className="mb-6 space-y-3 min-w-0">
             {replyingTo && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#D71921]/15 border border-[#D71921]/30 text-xs text-primary">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-accent/15 border border-accent/30 text-xs text-primary">
                 <span>
                   Replying to <strong>{replyingTo.authorName}</strong>
                 </span>
@@ -909,7 +909,7 @@ export const PublicPostDetailPage: React.FC = () => {
                   type="checkbox"
                   checked={isAnonComment}
                   onChange={(e) => setIsAnonComment(e.target.checked)}
-                  className="accent-[#D71921]"
+                  className="accent-accent"
                 />
                 <span>Comment anonymously</span>
               </label>
@@ -941,7 +941,7 @@ export const PublicPostDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void loadData()}
-                className="inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-[#D71921] text-white text-xs font-semibold hover:opacity-90 transition-opacity"
+                className="inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-accent text-white text-xs font-semibold hover:opacity-90 transition-opacity"
               >
                 Retry
               </button>
@@ -981,7 +981,7 @@ export const PublicPostDetailPage: React.FC = () => {
                     id={`comment-${c.id}`}
                     className={`boardly-post-card glass-card p-4 w-full max-w-full min-w-0 box-border overflow-x-hidden transition-all scroll-mt-28 ${
                       isHighlighted
-                        ? 'border-[#D71921] ring-2 ring-[#D71921]/40 bg-[#D71921]/[0.08]'
+                        ? 'border-accent ring-2 ring-accent/40 bg-accent/[0.08]'
                         : ''
                     }`}
                   >
@@ -990,7 +990,7 @@ export const PublicPostDetailPage: React.FC = () => {
                         {!c.isAnonymous && c.authorUid ? (
                           <Link
                             to={`/u/${encodeURIComponent(cProfileId || '')}`}
-                            className="inline-flex items-center gap-2 text-xs font-bold text-primary hover:text-[#D71921] transition-colors min-w-0"
+                            className="inline-flex items-center gap-2 text-xs font-bold text-primary hover:text-accent-text transition-colors min-w-0"
                           >
                             <BoardlyAvatar
                               uid={c.authorUid}
@@ -1024,7 +1024,7 @@ export const PublicPostDetailPage: React.FC = () => {
                           {commentTime}
                         </a>
                         {isHighlighted && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#D71921]/20 border border-[#D71921]/40 text-[10px] font-semibold text-[#D71921] dark:text-[#FCA5A5]">
+                          <span className="px-2 py-0.5 rounded-full bg-accent/20 border border-accent/40 text-[10px] font-semibold text-accent-text dark:text-[#FCA5A5]">
                             Linked Comment
                           </span>
                         )}
@@ -1092,7 +1092,7 @@ export const PublicPostDetailPage: React.FC = () => {
               </h2>
               <Link
                 to={commonsSubjectHref}
-                className="text-xs text-[#D71921] hover:underline font-semibold"
+                className="text-xs text-accent-text hover:underline font-semibold"
               >
                 View All →
               </Link>
@@ -1105,7 +1105,7 @@ export const PublicPostDetailPage: React.FC = () => {
                   className="boardly-post-card glass-card-interactive p-4 block min-w-0 max-w-full box-border overflow-x-hidden"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#D71921] font-semibold uppercase">
+                    <span className="text-[11px] text-accent-text font-semibold uppercase">
                       {rp.subject || 'Commons'}
                     </span>
                     <span className="text-[11px] text-muted">

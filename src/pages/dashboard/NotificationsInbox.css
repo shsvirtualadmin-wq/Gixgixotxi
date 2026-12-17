@@ -9,7 +9,7 @@
   --inbox-accent: var(--accent-text);
   --inbox-tint: var(--accent-soft);
   --inbox-focus: var(--accent);
-  --inbox-shadow: 0 10px 26px #3022390b;
+  --inbox-shadow: var(--bodi-shadow);
   background: var(--inbox-canvas);
   color: var(--inbox-ink);
   font: inherit;
@@ -28,7 +28,7 @@
   --inbox-accent: var(--accent-text);
   --inbox-tint: var(--accent-soft);
   --inbox-focus: var(--accent);
-  --inbox-shadow: 0 10px 26px #0003;
+  --inbox-shadow: var(--bodi-shadow);
 }
 
 .bd-inbox-wrap {
@@ -43,7 +43,7 @@
 .bd-inbox-hero .bd-inbox-actions { margin-inline-start:auto; flex:0 1 auto; }
 .bd-inbox-hero h1 {
   margin: 6px 0 4px;
-  font-family: var(--font-dot, monospace);
+  font-family: var(--font-heading, inherit);
   font-size: clamp(1.95rem, 4.8vw, 3.15rem);
   line-height: 1.04;
   letter-spacing: -.045em;
@@ -98,8 +98,8 @@
 }
 .ntf-root.bd-inbox .bd-inbox-segment button { color: var(--inbox-muted); }
 .ntf-root.bd-inbox .bd-inbox-segment button[aria-pressed='true'] {
-  color: white;
-  background: #c81930;
+  color: var(--text-on-accent);
+  background: var(--accent);
 }
 .ntf-root.bd-inbox .bd-inbox-action {
   border: 1px solid var(--inbox-border);
@@ -360,13 +360,13 @@
 /* Keep the Inbox canvas continuous across the bottom dock's reserved space. */
 html:has(.ntf-root.bd-inbox),
 main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
-  background-color: #f7f6f4 !important;
+  background-color: var(--bg) !important;
 }
 html[data-theme='dark']:has(.ntf-root.bd-inbox),
 html.dark:has(.ntf-root.bd-inbox),
 :root[data-theme='dark'] main.dashboard-main-scroll:has(.ntf-root.bd-inbox),
 :root.dark main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
-  background-color: #111014 !important;
+  background-color: var(--bg) !important;
 }
 
 .bd-inbox-segment { flex:1; border:1px solid var(--inbox-border); background:var(--inbox-panel); }

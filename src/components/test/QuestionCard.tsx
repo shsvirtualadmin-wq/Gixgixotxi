@@ -211,7 +211,7 @@ export const QuestionCard = memo(function QuestionCard({
 
         {isUnavailable ? (
           <div className="nt-qcard-stem flex flex-col items-center justify-center text-center gap-1.5 py-2">
-            <AlertTriangle className="text-[#d71921]" size={22} />
+            <AlertTriangle className="text-[var(--danger)]" size={22} />
             <p className="text-sm font-semibold">{t('common.noResults')}</p>
             <p className="text-xs text-[var(--nt-muted)]">
               {t('common.somethingWrong')}
@@ -243,7 +243,7 @@ export const QuestionCard = memo(function QuestionCard({
               if (optIdx === correctIndex) {
                 stateIcon = <Check size={16} className="text-emerald-500 shrink-0" />;
               } else if (isSelected) {
-                stateIcon = <X size={16} className="text-[#d71921] shrink-0" />;
+                stateIcon = <X size={16} className="text-[var(--danger)] shrink-0" />;
               }
             }
 

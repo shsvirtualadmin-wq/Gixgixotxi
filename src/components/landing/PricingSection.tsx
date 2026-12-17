@@ -10,25 +10,21 @@ const PAID_CARD_STYLES: Array<{
   tier: PaidPlanTier;
   borderColor: string;
   checkColor: string;
-  buttonGradient: string;
 }> = [
   {
     tier: 'pro',
     borderColor: 'var(--seal-pro-border)',
     checkColor: 'var(--seal-pro-text)',
-    buttonGradient: 'linear-gradient(135deg, #0d9488, #0f766e)',
   },
   {
     tier: 'plus',
     borderColor: 'var(--seal-plus-border)',
     checkColor: 'var(--seal-plus-text)',
-    buttonGradient: 'linear-gradient(135deg, #db2777, #9333ea)',
   },
   {
     tier: 'max',
     borderColor: 'var(--seal-max-border)',
     checkColor: 'var(--seal-max-text)',
-    buttonGradient: 'linear-gradient(135deg, #2563eb, #4f46e5 55%, #7c3aed)',
   },
 ];
 
@@ -72,9 +68,9 @@ export const PricingSection = React.memo(function PricingSection() {
         {/* Centered Section Header */}
         <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-14 space-y-4">
           <h2
-            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight"
+            className="font-heading font-extrabold text-[var(--text)] tracking-tight leading-tight"
             style={{
-              fontFamily: 'var(--font-dot)',
+              fontFamily: 'var(--font-heading)',
               letterSpacing: '0.01em',
               fontWeight: 800,
               fontSize: 'clamp(24px, 3.4vw, 36px)',
@@ -104,7 +100,7 @@ export const PricingSection = React.memo(function PricingSection() {
               className="min-h-[38px] rounded-full px-4 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
               style={
                 billingCycle === 'monthly'
-                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }
                   : { backgroundColor: 'transparent', color: 'var(--muted)' }
               }
             >
@@ -118,14 +114,14 @@ export const PricingSection = React.memo(function PricingSection() {
               className="min-h-[38px] rounded-full px-3 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               style={
                 billingCycle === 'annual'
-                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }
                   : { backgroundColor: 'transparent', color: 'var(--muted)' }
               }
             >
               <span>Yearly</span>
               <span
                 className="rounded-full px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
-                style={{ backgroundColor: '#10b981', color: '#ffffff' }}
+                style={{ backgroundColor: 'var(--tag-success-bg)', color: 'var(--tag-success-text)' }}
               >
                 {annualSavingsBadge}
               </span>
@@ -147,7 +143,7 @@ export const PricingSection = React.memo(function PricingSection() {
             }}
           >
             <div className="h-[92px] flex items-center justify-center mb-1">
-              <span className="text-xs font-mono uppercase tracking-widest text-[var(--muted)]">
+              <span className="text-xs font-sans uppercase tracking-widest text-[var(--muted)]">
                 Starter
               </span>
             </div>
@@ -206,7 +202,7 @@ export const PricingSection = React.memo(function PricingSection() {
           </div>
 
           {/* Pro, Plus, Max Cards */}
-          {PAID_CARD_STYLES.map(({ tier, borderColor, checkColor, buttonGradient }, idx) => {
+          {PAID_CARD_STYLES.map(({ tier, borderColor, checkColor }, idx) => {
             const spec = BOARDLY_PLANS[tier];
             const monthly = catalog[`${tier}_monthly` as const];
             const annual = catalog[`${tier}_annual` as const];
@@ -227,7 +223,7 @@ export const PricingSection = React.memo(function PricingSection() {
                 {spec.tag && (
                   <span
                     className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white"
-                    style={{ backgroundColor: '#be185d' }}
+                    style={{ backgroundColor: `var(--seal-${tier}-bg)`, color: checkColor }}
                   >
                     {spec.tag}
                   </span>
@@ -257,7 +253,7 @@ export const PricingSection = React.memo(function PricingSection() {
                 <Link
                   to="/signup"
                   className="mb-5 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95"
-                  style={{ background: buttonGradient }}
+                  style={{ background: 'var(--accent)' }}
                 >
                   {spec.ctaLabel}
                 </Link>

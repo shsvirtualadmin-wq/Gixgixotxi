@@ -35,7 +35,7 @@ export const DesktopQuestionSidePanel = memo(function DesktopQuestionSidePanel({
     <aside className="nt-desktop-side" aria-label={t('test.paletteTitle') || 'Question palette'}>
       {timerText && (
         <div className={`nt-side-timer${isTimerUrgent ? ' is-urgent' : ''}`}>
-          <Clock size={16} className="text-[#d71921] shrink-0" />
+          <Clock size={16} className="text-[var(--accent-text)] shrink-0" />
           <div className="nt-side-timer-meta">
             <span>{t('test.timeLeft') || 'Time left'}</span>
             <strong className="nt-doto ltr-nums">{timerText}</strong>

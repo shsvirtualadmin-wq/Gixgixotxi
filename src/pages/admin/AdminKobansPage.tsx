@@ -767,7 +767,7 @@ export function AdminKobansPage() {
                   onClick={() => setRequestFilter(st)}
                   className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs capitalize font-heading font-bold transition-all cursor-pointer whitespace-nowrap border ${
                     requestFilter === st
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--sa-pr1,#6c4dff)] text-white border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--glass-bg)] text-[var(--text-muted)] hover:text-[var(--text)] border-[var(--glass-border)]'
                   }`}
                 >
@@ -1424,7 +1424,7 @@ export function AdminKobansPage() {
                     onClick={() => setGalleryCategory(tab.key)}
                     className={`min-h-[38px] px-3 py-1.5 rounded-full text-xs font-heading font-bold transition-all cursor-pointer border ${
                       galleryCategory === tab.key
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        ? 'bg-[var(--sa-pr1,#6c4dff)] text-white border-[var(--accent)]'
                         : 'bg-[var(--input-bg)] text-[var(--text-muted)] hover:text-[var(--text)] border-[var(--glass-border)]'
                     }`}
                   >
@@ -1454,7 +1454,7 @@ export function AdminKobansPage() {
                           onClick={() => setGalleryViewport(vp)}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${
                             galleryViewport === vp
-                              ? 'bg-[var(--accent)] text-white'
+                              ? 'bg-[var(--sa-pr1,#6c4dff)] text-white'
                               : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                           }`}
                         >

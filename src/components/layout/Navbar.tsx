@@ -4,7 +4,7 @@ import { buildLoginRedirectUrl, buildSignupRedirectUrl } from '@/utils/routeGuar
 import './mobileMenu.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, X, BookOpen, Calculator, FileText, FlaskConical, Gift, GraduationCap, HelpCircle, Mail, MessagesSquare, Trophy, Wallet, Sparkles } from 'lucide-react';
 import { useBodyScrollLock } from '@/utils/scrollLock';
@@ -80,47 +80,113 @@ export function MobileMenu({ triggerClass, member = false, warmMaterial }: {
   warmMaterial: () => void;
 }) {
   const panel = useRef<HTMLDialogElement>(null);
+  const panelId = useId();
   const [open, setOpen] = useState(false);
+  const frame = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
   const { canChangeTheme, themeSetting, setTheme } = useTheme();
   const location = useLocation();
+
+  const clearMotion = useCallback(() => {
+    if (frame.current !== null) window.cancelAnimationFrame(frame.current);
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    frame.current = closeTimer.current = null;
+  }, []);
+  const finishClose = useCallback(() => {
+    clearMotion();
+    const dialog = panel.current;
+    if (!dialog?.open) return;
+    dialog.close();
+    dialog.dataset.motionState = 'closed';
+    const details = dialog.querySelector('details');
+    if (details) details.open = false;
+    dialog.querySelector('nav')?.scrollTo(0, 0);
+    setOpen(false);
+  }, [clearMotion]);
+  const close = useCallback(() => {
+    const dialog = panel.current;
+    if (!dialog?.open || dialog.dataset.motionState === 'closing') return;
+    const wasOpen = dialog.dataset.motionState === 'open';
+    clearMotion();
+    if (wasOpen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      dialog.dataset.motionState = 'closing';
+      // transitionend handles the usual case; a mobile browser can skip it
+      // when the tab goes into the background or the OS changes motion settings.
+      closeTimer.current = window.setTimeout(finishClose, 340);
+    } else {
+      finishClose();
+    }
+  }, [clearMotion, finishClose]);
+  const show = () => {
+    const dialog = panel.current;
+    if (!dialog || (dialog.open && dialog.dataset.motionState !== 'closing')) return;
+    clearMotion();
+    if (dialog.open) {
+      dialog.dataset.motionState = 'open';
+      return;
+    }
+    dialog.dataset.motionState = 'opening';
+    dialog.showModal();
+    setOpen(true);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      dialog.dataset.motionState = 'open';
+      return;
+    }
+    // Consecutive frames commit the start style even where older Android
+    // browsers don't implement @starting-style or discrete display transitions.
+    frame.current = window.requestAnimationFrame(() => {
+      frame.current = window.requestAnimationFrame(() => {
+        frame.current = null;
+        if (dialog.open) dialog.dataset.motionState = 'open';
+      });
+    });
+  };
+
   useBodyScrollLock(open, 'public-navbar-drawer');
-  useEffect(() => {
-    panel.current?.close();
-  }, [location.key]);
+  useEffect(() => { finishClose(); }, [location.key, finishClose]);
+  useEffect(() => () => clearMotion(), [clearMotion]);
   useEffect(() => {
     window.dispatchEvent(new Event('boardly:modal-change'));
   }, [open]);
-  const close = () => panel.current?.close();
   useEffect(() => {
     if (!open) return;
     const desktop = window.matchMedia('(min-width: 1280px)');
-    desktop.addEventListener('change', close);
-    return () => desktop.removeEventListener('change', close);
-  }, [open]);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onDesktop = () => { if (desktop.matches) finishClose(); };
+    const onReducedMotion = () => {
+      if (reducedMotion.matches && panel.current?.dataset.motionState === 'closing') finishClose();
+    };
+    desktop.addEventListener('change', onDesktop);
+    reducedMotion.addEventListener('change', onReducedMotion);
+    return () => {
+      desktop.removeEventListener('change', onDesktop);
+      reducedMotion.removeEventListener('change', onReducedMotion);
+      window.dispatchEvent(new Event('boardly:modal-change'));
+    };
+  }, [open, finishClose]);
 
   return (
     <>
       <button type="button" className={triggerClass} aria-label="Open menu"
-        aria-haspopup="dialog" aria-expanded={open} aria-controls="boardly-navigation"
-        onClick={() => {
-          panel.current?.showModal();
-          setOpen(true);
-        }}>
+        aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={show}>
         <Menu size={20} />
       </button>
       {typeof document !== 'undefined' && createPortal(
-        <dialog ref={panel} id="boardly-navigation" aria-label="Site navigation"
+        <dialog ref={panel} id={panelId} className="boardly-navigation" aria-label="Site navigation"
           onClick={event => { if (event.target === event.currentTarget) close(); }}
+          onCancel={event => { event.preventDefault(); close(); }}
+          onTransitionEnd={event => {
+            if (event.target === event.currentTarget && event.propertyName === 'opacity' &&
+                event.currentTarget.dataset.motionState === 'closing') finishClose();
+          }}
           onClose={event => {
             if (event.currentTarget.open) return;
+            clearMotion();
             setOpen(false);
-            const details = event.currentTarget.querySelector('details');
-            if (details) details.open = false;
-            event.currentTarget.querySelector('nav')?.scrollTo(0, 0);
           }}>
           <div className="bm-top">
             <Link aria-label="Boardly Home" to={member ? '/dashboard' : '/'} onClick={close}>
-              <Logo size="navbar" alt="Boardly" className="h-9 w-auto text-white" style={{ color: '#fff' }} />
+              <Logo size="navbar" alt="Boardly" className="h-9 w-auto text-white" />
             </Link>
             <button type="button" aria-label="Close menu" onClick={close}><X size={20} /></button>
           </div>

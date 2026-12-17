@@ -10,7 +10,7 @@ import { convertAsciiMathToLatex } from '@/lib/math';
 import { latexToReadablePdfMath } from './pdfMath';
 import { drawUniversityPaperCover, drawUniversityPaperCoverPageNumber } from './universityPaperCover';
 import mathFontUrl from '@/assets/pdf-math-sans.ttf?url';
-import { BOARDLY_LOGO_DOTS, drawVectorDottedLogoOnPdf } from './logoDottedSvg';
+import { BODI_PDF_MARK, BODI_PDF_WATERMARK, BODI_PRINT_PALETTE } from '../constants/bodiAssets.generated';
 
 export interface PdfExportProgress {
   current: number;
@@ -110,18 +110,10 @@ function drawPaginatedText(
 
 /** Paints a single, faint Boardly mark behind a printable content page. */
 function stampPageBackgroundWatermarks(doc: JsPDFInstance): void {
-  const width = 98;
-  const scale = width / 319;
-  const height = 322 * scale;
-  const left = (doc.internal.pageSize.getWidth() - width) / 2;
-  const top = (doc.internal.pageSize.getHeight() - height) / 2;
-  doc.setDrawColor(246, 239, 241);
-  doc.setLineWidth(1.25);
-  doc.roundedRect(left, top, width, height, 76 * scale, 76 * scale, 'S');
-  doc.setFillColor(244, 244, 246);
-  for (const [x, y] of BOARDLY_LOGO_DOTS) {
-    if (x < 547) doc.circle(left + (x - 228) * scale, top + (y - 286) * scale, 13 * scale, 'F');
-  }
+  const size = 98;
+  const left = (doc.internal.pageSize.getWidth() - size) / 2;
+  const top = (doc.internal.pageSize.getHeight() - size) / 2;
+  doc.addImage(BODI_PDF_WATERMARK, 'PNG', left, top, size, size, 'bodi-watermark', 'FAST');
 }
 
 /** Serialize first; a failed render must not use a server quota slot. */
@@ -290,14 +282,14 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     const bodyTop = 26;
 
     // The cover deliberately stays ink-light. The detailed grade and answer tables follow it.
-    doc.setDrawColor(196, 25, 44);
+    doc.setDrawColor(BODI_PRINT_PALETTE.deep);
     doc.setLineWidth(0.45);
-    doc.line(15, 18, 195, 18);
-    drawVectorDottedLogoOnPdf(doc, 6, 16, 56, [25, 25, 31]);
+    doc.line(15, 13, 195, 13);
+    doc.addImage(BODI_PDF_MARK, 'PNG', 15, 16, 22, 22, 'bodi-mark', 'FAST');
     const coverLabel = (line: string, x: number, y: number) => {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
-      doc.setTextColor(165, 19, 37);
+      doc.setTextColor(BODI_PRINT_PALETTE.deep);
       doc.text(line, x, y);
     };
     const coverText = (line: string, x: number, y: number, size = 12, width = 175) => {
@@ -802,13 +794,13 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       if (page > 1) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8);
-        doc.setTextColor(165, 19, 37);
+        doc.setTextColor(BODI_PRINT_PALETTE.deep);
         doc.text('BOARDLY  /  ARENA', 15, 15);
         doc.setFont(PDF_MATH_FONT, 'normal');
         doc.setFontSize(9);
         doc.setTextColor(25, 25, 31);
         doc.text(isAdminAnswerKey ? 'Answer key' : 'Test report', 195, 15, { align: 'right' });
-        doc.setDrawColor(196, 25, 44);
+        doc.setDrawColor(BODI_PRINT_PALETTE.deep);
         doc.setLineWidth(0.45);
         doc.line(15, 18, 195, 18);
       }
@@ -1000,11 +992,11 @@ export async function exportTestToPdf(
   const label = (str: string, x: number, y: number, size = 9) => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(size);
-    doc.setTextColor(165, 19, 37);
+    doc.setTextColor(BODI_PRINT_PALETTE.deep);
     doc.text(str, x, y);
   };
   const rule = (y: number, red = false) => {
-    if (red) doc.setDrawColor(196, 25, 44);
+    if (red) doc.setDrawColor(BODI_PRINT_PALETTE.deep);
     else doc.setDrawColor(221, 221, 229);
     doc.setLineWidth(red ? 0.45 : 0.18);
     doc.line(margin, y, right, y);

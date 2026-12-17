@@ -80,7 +80,7 @@ export function AdminVerificationDialog({ client, onFinish }: {
         <div className="flex justify-end gap-3">
           <button type="button" disabled={busy} onClick={() => onFinish(false)}>Cancel</button>
           {methods.length > 0 && <button type="submit" disabled={busy || !code.trim()}
-            className="rounded-lg bg-red-700 px-3 py-2 text-white disabled:opacity-50">
+            className="sa-bt sa-ac min-h-11 px-4 py-2 disabled:opacity-50">
             {busy ? 'Please wait…' : 'Verify and continue'}
           </button>}
         </div>

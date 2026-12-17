@@ -47,7 +47,7 @@ function DashboardRightRailComponent() {
         >
           <div className="bdr-card-head">
             <span className="bdr-eyebrow">
-              <Flame size={15} className="text-[#d71921]" />
+              <Flame size={15} className="text-[var(--accent-gold-text)]" />
               <span>Study Streak</span>
             </span>
             <ArrowRight size={15} className="bdr-arrow" />

@@ -593,7 +593,7 @@ export function AdminPaymentsPage() {
                         {req.userName || req.userEmail || 'Student'}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
+                        className={`inline-flex items-center gap-1.5 text-[10px] font-heading uppercase px-2.5 py-0.5 rounded-full border font-bold ${
                           reqTier === 'max'
                             ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-500'
                             : reqTier === 'plus'
@@ -617,13 +617,13 @@ export function AdminPaymentsPage() {
                         </span>
                       </span>
                       {hasPriceMismatch && (
-                        <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] font-bold inline-flex items-center gap-1">
+                        <span className="text-[10px] font-heading uppercase px-2.5 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] font-bold inline-flex items-center gap-1">
                           <AlertCircle size={10} />
                           <span>Expected PKR {expectedPkr?.toLocaleString()}</span>
                         </span>
                       )}
                       <span
-                        className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
+                        className={`text-[10px] font-heading uppercase px-2.5 py-0.5 rounded-full border font-bold ${
                           req.status === 'approved'
                             ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
                             : req.status === 'rejected'
@@ -771,11 +771,11 @@ export function AdminPaymentsPage() {
                     <span className="font-heading font-bold text-sm text-[var(--text)]">
                       {req.userName || 'Student'}
                     </span>
-                    <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] font-bold">
+                    <span className="text-[10px] font-heading uppercase px-2.5 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] font-bold">
                       Koban Top-Up
                     </span>
                     <span
-                      className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
+                      className={`text-[10px] font-heading uppercase px-2.5 py-0.5 rounded-full border font-bold ${
                         req.status === 'approved'
                           ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
                           : req.status === 'rejected'

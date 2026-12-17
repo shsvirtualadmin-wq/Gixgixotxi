@@ -460,7 +460,7 @@ function AdminLayoutInner() {
           <div className="sa-nav-top">
             <div className="sa-nav-head">
               <Link to="/admin" onClick={() => { setMobileNavOpen(false); setNavQuery(''); }} className="sa-lg" aria-label="Boardly admin overview">
-                <Logo compact height={25} aria-hidden="true" />
+                <Logo compact height={32} aria-hidden="true" />
               </Link>
             </div>
             <div className="sa-sb">

@@ -110,7 +110,7 @@ export function FeaturesPage() {
           </div>
           <h1
             className="section-heading text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight leading-tight"
-            style={{ fontFamily: 'var(--font-dot)', fontSize: 'clamp(28px, 4.2vw, 48px)' }}
+            style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(28px, 4.2vw, 48px)' }}
           >
             Engineered for Entrance Excellence
           </h1>
@@ -135,8 +135,8 @@ export function FeaturesPage() {
                 {/* Number & Badge Row */}
                 <div className="flex items-center justify-between">
                   <span
-                    className="font-dot text-base font-bold text-[#D71921]"
-                    style={{ fontFamily: 'var(--font-dot)' }}
+                    className="font-heading text-base font-bold text-[var(--accent-text)]"
+                    style={{ fontFamily: 'var(--font-heading)' }}
                   >
                     {f.num}
                   </span>
@@ -170,7 +170,7 @@ export function FeaturesPage() {
                 {/* Inner Content (Sample LaTeX Derivation box in card 03) */}
                 {f.demoMath && (
                   <div className="glass-row rounded-[20px] p-4 text-sm space-y-1 mt-2 overflow-x-auto">
-                    <div className="text-xs text-[var(--muted)] font-mono">Sample LaTeX derivation:</div>
+                    <div className="text-xs text-[var(--muted)] font-sans">Sample LaTeX derivation:</div>
                     <div className="text-[var(--text)] text-center py-1">
                       <MathText block>{f.demoMath}</MathText>
                     </div>
@@ -184,7 +184,7 @@ export function FeaturesPage() {
                 {f.link ? (
                   <Link
                     to={f.link}
-                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--text)] hover:text-[#D71921] transition-colors group"
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors group"
                   >
                     <span>{f.linkText}</span>
                     <ArrowRight size={14} className="transition-transform group-hover:translate-x-1.5" />
@@ -206,20 +206,20 @@ export function FeaturesPage() {
         {/* CTA Card (Matching Unified Floating Glass Panel A) */}
         <div className="relative overflow-hidden">
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] pointer-events-none -z-10 blur-3xl opacity-75">
-            <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,rgba(215,25,33,0.18)_0%,rgba(215,25,33,0.04)_50%,transparent_75%)]" />
+            <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,var(--accent-soft)_0%,transparent_75%)]" />
           </div>
 
           <div className="glass-panel p-8 sm:p-12 lg:p-14 text-center space-y-6 max-w-4xl mx-auto">
             <div className="flex justify-center">
               <span className="section-chip">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shadow-[0_0_8px_rgba(215,25,33,0.85)] shrink-0" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shadow-[var(--bodi-shadow)] shrink-0" aria-hidden="true" />
                 Test Cockpit
               </span>
             </div>
 
             <h2
               className="section-heading text-2xl sm:text-3xl md:text-4xl font-extrabold text-[var(--text)]"
-              style={{ fontFamily: 'var(--font-dot)', fontSize: 'clamp(24px, 3.2vw, 36px)' }}
+              style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(24px, 3.2vw, 36px)' }}
             >
               Ready to test with authentic university patterns?
             </h2>

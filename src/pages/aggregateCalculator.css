@@ -1,11 +1,11 @@
 /* Match the 16px Boardly grid used by Study Streak, without another fixed layer. */
 .boardly-dotted-surface {
-  --boardly-page-dot: rgba(17, 17, 20, 0.14);
+  --boardly-page-dot: var(--border);
   background: radial-gradient(var(--boardly-page-dot) 1px, transparent 1.3px) 0 0 / 16px 16px var(--bg);
 }
 
 :is(.dark, [data-theme="dark"]) .boardly-dotted-surface {
-  --boardly-page-dot: rgba(255, 255, 255, 0.12);
+  --boardly-page-dot: var(--border);
 }
 
 .admission-switch {
@@ -28,11 +28,11 @@
   overflow-wrap: anywhere;
 }
 .admission-switch button[aria-pressed=true] {
-  background: #cf1521;
-  color: white;
-  box-shadow: 0 2px 6px #b9101926;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--bodi-shadow);
 }
-.admission-switch button:focus-visible { outline: 2px solid var(--text); }
+.admission-switch button:focus-visible { outline: 2px solid var(--accent-text); }
 .admission-card {
   display: flex;
   align-items: center;
@@ -42,7 +42,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
-  box-shadow: 0 3px 10px #1010150a;
+  box-shadow: var(--bodi-shadow);
 }
 .admission-card:is(:hover,:focus-visible,:active) {
   border-color: var(--accent);

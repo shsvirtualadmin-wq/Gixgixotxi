@@ -711,7 +711,7 @@ export function AmbassadorDashboardPage() {
             </div>
             <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
               <h1
-                className="ncd-font-doto tracking-tight leading-none break-words hyphens-none"
+                className="font-heading tracking-tight leading-none break-words hyphens-none"
                 style={{
                   fontSize: 'clamp(28px, 6vw, 38px)',
                   color: 'var(--cw-text)',
@@ -775,7 +775,7 @@ export function AmbassadorDashboardPage() {
               </span>
             </div>
             <p
-              className="ncd-font-doto text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
+              className="font-heading text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
               style={{ color: 'var(--cw-text)' }}
             >
               {loading ? '—' : testsCreatedCount}
@@ -795,7 +795,7 @@ export function AmbassadorDashboardPage() {
               </span>
             </div>
             <p
-              className="ncd-font-doto text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
+              className="font-heading text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
               style={{ color: 'var(--cw-text)' }}
             >
               {loading ? '—' : totalAttemptsCount}
@@ -815,7 +815,7 @@ export function AmbassadorDashboardPage() {
               </span>
             </div>
             <p
-              className="ncd-font-doto text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
+              className="font-heading text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
               style={{ color: 'var(--cw-text)' }}
             >
               {loading ? '—' : `${averageScorePct}%`}
@@ -835,7 +835,7 @@ export function AmbassadorDashboardPage() {
               </span>
             </div>
             <p
-              className="ncd-font-doto text-xl sm:text-2xl mt-2 tabular-nums leading-none"
+              className="font-heading text-xl sm:text-2xl mt-2 tabular-nums leading-none"
               style={{ color: 'var(--cw-text)' }}
             >
               {loading ? '—' : `${grantsUsedThisMonth.toLocaleString()}/${grantsMonthlyCap.toLocaleString()}`}
@@ -923,7 +923,7 @@ export function AmbassadorDashboardPage() {
         <div className="space-y-3">
           {!loading && myTests.length > 0 && (
             <div className="flex items-center justify-between gap-2 px-1">
-              <h2 className="ncd-font-doto text-lg font-bold">My Quizzes</h2>
+              <h2 className="font-heading text-lg font-bold">My Quizzes</h2>
               <span className="text-sm" style={{ color: 'var(--cw-muted)' }}>
                 {myTests.length} {myTests.length === 1 ? 'test' : 'tests'}
               </span>
@@ -1423,7 +1423,7 @@ export function AmbassadorDashboardPage() {
                     </h3>
                     {!loadingResults && !resultsError && (
                       <span
-                        className="text-xs font-mono tabular-nums"
+                        className="text-xs tabular-nums"
                         style={{ color: 'var(--cw-muted)' }}
                       >
                         {testResults.length} {testResults.length === 1 ? 'submission' : 'submissions'}
@@ -1556,7 +1556,7 @@ export function AmbassadorDashboardPage() {
 
                           <div className="text-right shrink-0 whitespace-nowrap tabular-nums pl-2">
                             <p
-                              className="ncd-font-doto text-sm sm:text-base whitespace-nowrap"
+                              className="font-heading text-sm sm:text-base whitespace-nowrap"
                               style={{ color: 'var(--cw-text)' }}
                             >
                               {r.score}/{r.totalQuestions}
@@ -1590,10 +1590,10 @@ export function AmbassadorDashboardPage() {
                     </div>
                   </div>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{filteredTestResults.length}</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Recorded / reported attempts</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="ncd-font-doto text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{filteredTestResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{filteredTestResults.length}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Recorded / reported attempts</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{filteredTestResults.length}</p></div>
                   </div>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2"><div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>SUBMISSION TREND</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Daily submissions and average accuracy from recorded timestamps.</p></div><span className="text-[10px] shrink-0" style={{ color: 'var(--cw-muted)' }}>Last {resultDateRange === 'all' ? '14' : resultDateRange} days</span></div>
@@ -1642,7 +1642,7 @@ export function AmbassadorDashboardPage() {
                       <Coins size={12} />
                       <span>Monthly Koban Grants</span>
                     </div>
-                    <h3 className="ncd-font-doto text-lg sm:text-xl break-words hyphens-none" style={{ color: 'var(--cw-text)' }}>
+                    <h3 className="font-heading text-lg sm:text-xl break-words hyphens-none" style={{ color: 'var(--cw-text)' }}>
                       {grantSummary?.monthLabel || 'Current Month'} Allowance
                     </h3>
                     <p className="text-xs mt-1 break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
@@ -1650,7 +1650,7 @@ export function AmbassadorDashboardPage() {
                     </p>
                   </div>
                   <div className="text-left md:text-right shrink-0">
-                    <div className="ncd-font-doto text-2xl tabular-nums whitespace-nowrap" style={{ color: 'var(--cw-text)' }}>
+                    <div className="font-heading text-2xl tabular-nums whitespace-nowrap" style={{ color: 'var(--cw-text)' }}>
                       {grantsUsedThisMonth.toLocaleString()} / {grantsMonthlyCap.toLocaleString()}
                     </div>
                     <div className="text-[11px] font-semibold whitespace-nowrap" style={{ color: 'var(--cw-muted)' }}>
@@ -1662,7 +1662,7 @@ export function AmbassadorDashboardPage() {
                 {/* Progress bar */}
                 <div className="w-full h-2.5 rounded-full overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#D71921] to-amber-500 transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-amber-500 transition-all"
                     style={{
                       width: `${Math.min(100, Math.round((grantsUsedThisMonth / Math.max(1, grantsMonthlyCap)) * 100))}%`,
                     }}
@@ -1672,19 +1672,19 @@ export function AmbassadorDashboardPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                   <div className="ncd-stat-tile">
                     <span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Monthly Cap</span>
-                    <p className="ncd-font-doto text-lg mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>
+                    <p className="font-heading text-lg mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>
                       {grantsMonthlyCap.toLocaleString()} Kobans
                     </p>
                   </div>
                   <div className="ncd-stat-tile">
                     <span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Earned This Month</span>
-                    <p className="ncd-font-doto text-lg mt-1 tabular-nums text-[var(--success)]">
+                    <p className="font-heading text-lg mt-1 tabular-nums text-[var(--success)]">
                       +{grantsUsedThisMonth.toLocaleString()} Kobans
                     </p>
                   </div>
                   <div className="ncd-stat-tile">
                     <span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Lifetime Grants</span>
-                    <p className="ncd-font-doto text-lg mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>
+                    <p className="font-heading text-lg mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>
                       {(grantSummary?.totalLifetime ?? 0).toLocaleString()} Kobans
                     </p>
                   </div>
@@ -1699,7 +1699,7 @@ export function AmbassadorDashboardPage() {
                   >
                     GRANT HISTORY
                   </h4>
-                  <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--cw-muted)' }}>
+                  <span className="text-xs tabular-nums" style={{ color: 'var(--cw-muted)' }}>
                     {(grantSummary?.history.length ?? 0)} {(grantSummary?.history.length ?? 0) === 1 ? 'grant' : 'grants'}
                   </span>
                 </div>
@@ -1737,7 +1737,7 @@ export function AmbassadorDashboardPage() {
                             </span>
                           </p>
                         </div>
-                        <span className="ncd-font-doto text-sm sm:text-base text-[var(--success)] shrink-0 whitespace-nowrap tabular-nums">
+                        <span className="font-heading text-sm sm:text-base text-[var(--success)] shrink-0 whitespace-nowrap tabular-nums">
                           +{g.amount.toLocaleString()}
                         </span>
                       </div>
@@ -1783,7 +1783,7 @@ export function AmbassadorDashboardPage() {
               >
                 <div>
                   <h2
-                    className="ncd-font-doto text-base sm:text-lg"
+                    className="font-heading text-base sm:text-lg"
                     style={{ color: 'var(--cw-text)' }}
                   >
                     {editingTestId ? 'Edit Examiner Test' : 'Create & Publish Test'}
@@ -2191,7 +2191,7 @@ export function AmbassadorDashboardPage() {
                   <ShieldAlert size={20} />
                 </div>
                 <div>
-                  <h3 className="ncd-font-doto text-base" style={{ color: 'var(--cw-text)' }}>
+                  <h3 className="font-heading text-base" style={{ color: 'var(--cw-text)' }}>
                     Delete Test?
                   </h3>
                   <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>

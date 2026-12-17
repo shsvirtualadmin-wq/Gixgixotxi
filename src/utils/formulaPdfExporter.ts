@@ -28,7 +28,7 @@ export interface ExportFormulaSheetPdfOptions {
 
 export { latexToReadablePdfMath } from "./pdfMath";
 import { latexToReadablePdfMath } from "./pdfMath";
-import { BOARDLY_LOGO_DOTS } from './logoDottedSvg';
+import { BODI_PDF_MARK, BODI_PDF_WATERMARK, BODI_PRINT_PALETTE } from '../constants/bodiAssets.generated';
 
 function isNormalizedRecord(
   item: NormalizedFormulaRecord | D1FormulaItemRow
@@ -63,22 +63,6 @@ function drawRoundedRectPath(
     ctx.lineTo(x, y + radius);
     ctx.quadraticCurveTo(x, y, x + radius, y);
     ctx.closePath();
-  }
-}
-
-/** Draw the shirt's boxed dotted B once, using Boardly's published geometry. */
-function drawBoardlyMark(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, faint = false): void {
-  const scale = width / 319;
-  ctx.lineWidth = 7 * scale;
-  ctx.strokeStyle = faint ? '#f6eff1' : '#c4192c';
-  drawRoundedRectPath(ctx, x, y, width, 322 * scale, 76 * scale);
-  ctx.stroke();
-  ctx.fillStyle = faint ? '#f4f4f6' : '#19191f';
-  for (const [cx, cy] of BOARDLY_LOGO_DOTS) {
-    if (cx >= 547) break;
-    ctx.beginPath();
-    ctx.arc(x + (cx - 228) * scale, y + (cy - 286) * scale, 13 * scale, 0, Math.PI * 2);
-    ctx.fill();
   }
 }
 
@@ -132,8 +116,8 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
   if (typeof document !== 'undefined' && document.fonts?.load) {
     try {
       await Promise.all([
-        document.fonts.load('700 32px "Space Grotesk"'),
-        document.fonts.load('500 40px "Space Grotesk"'),
+        document.fonts.load('700 32px "Plus Jakarta Sans"'),
+        document.fonts.load('500 40px "Plus Jakarta Sans"'),
       ]);
     } catch {
       // Fallback fonts remain usable
@@ -145,11 +129,24 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
     document.fonts.add(mathFace);
   }
 
+  const loadBrandImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Could not load the embedded Boardly mark.'));
+    image.src = src;
+  });
+  const [bodi, watermark] = await Promise.all([
+    loadBrandImage(BODI_PDF_MARK), loadBrandImage(BODI_PDF_WATERMARK),
+  ]);
+  const drawBoardlyMark = (ctx: CanvasRenderingContext2D, x: number, y: number, width: number, faint = false) => {
+    ctx.drawImage(faint ? watermark : bodi, x, y, width, width);
+  };
+
   const W = 1588;
   const H = 2246;
   const Mg = 112;
   const contentW = W - 2 * Mg;
-  const SG = '"Space Grotesk", "STIX Two Math", "Cambria Math", system-ui, sans-serif';
+  const SG = '"Plus Jakarta Sans", "STIX Two Math", "Cambria Math", system-ui, sans-serif';
   const MATH = '"Boardly PDF Math", "STIX Two Math", "Cambria Math", system-ui, sans-serif';
 
 
@@ -158,9 +155,9 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
   let g!: CanvasRenderingContext2D;
   let y = Mg;
 
-  const RED = '#c4192c';
-  const INK = '#19191f';
-  const MUTED = '#535560';
+  const RED = BODI_PRINT_PALETTE.deep;
+  const INK = BODI_PRINT_PALETTE.ink;
+  const MUTED = BODI_PRINT_PALETTE.muted;
   const pageEnd = H - Mg - 54;
   const rule = (at: number, color: string, thickness: number) => {
     g.fillStyle = color;

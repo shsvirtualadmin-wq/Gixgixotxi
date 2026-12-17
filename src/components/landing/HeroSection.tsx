@@ -98,7 +98,7 @@ export const HeroSection = React.memo(function HeroSection() {
       <div
         className="absolute inset-0 -z-10 pointer-events-none opacity-[0.12]"
         style={{
-          background: 'radial-gradient(circle at 50% 35%, #6C4DFF 0%, transparent 65%)',
+          background: 'radial-gradient(circle at 50% 35%, var(--bodi-accent) 0%, transparent 65%)',
         }}
         aria-hidden="true"
       />
@@ -110,7 +110,7 @@ export const HeroSection = React.memo(function HeroSection() {
             {/* Top chips: small, refined glass pills */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 mb-5">
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-heading font-medium section-chip">
-                <Sparkles size={13} className="text-[#6C4DFF]" />
+                <Sparkles size={13} className="text-accent-text" />
                 Board exams
               </span>
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-heading font-medium section-chip">
@@ -118,7 +118,7 @@ export const HeroSection = React.memo(function HeroSection() {
               </span>
             </div>
 
-            {/* H1 Heading in Doto Font: prominent, large, well-proportioned line spacing */}
+            {/* Approved Boardly heading with stable, readable line spacing */}
             <h1
               className="font-heading font-extrabold tracking-tight text-[var(--text)] mb-4 max-w-[620px]"
               style={{
@@ -147,7 +147,7 @@ export const HeroSection = React.memo(function HeroSection() {
             {/* Hero CTAs: Direct 1-click access to Subject MCQs & Study Material (no login wall) */}
             <div data-actions className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
               <a href="#warmup"
-                className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bg-[#6C4DFF] hover:bg-[#5032C9] text-white shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:shadow-[0_4px_14px_rgba(215,20,31,0.28)] transition-all duration-200 hover:-translate-y-1  w-full sm:w-auto group cursor-pointer"
+                className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bodi-action shadow-[var(--bodi-shadow-float)] w-full sm:w-auto group cursor-pointer"
               >
                 <span>Try 3 free MCQs</span>
                 <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
@@ -179,7 +179,7 @@ export const HeroSection = React.memo(function HeroSection() {
                 href="https://shsvirtualacademy.pro"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#6C4DFF] font-semibold hover:underline"
+                className="text-accent-text font-semibold hover:underline"
               >
                 SHS Virtual Academy
               </a>

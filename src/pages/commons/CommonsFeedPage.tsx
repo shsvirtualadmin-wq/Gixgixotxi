@@ -307,7 +307,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   );
 
   const stickyAccentColor = useMemo(() => {
-    if (subjectFilter === 'all') return '#d71921';
+    if (subjectFilter === 'all') return 'var(--bodi-accent)';
     return resolveSubjectTheme(activeSubjectName).color;
   }, [subjectFilter, activeSubjectName]);
 
@@ -1553,7 +1553,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
             <button
               type="button"
               className={`cm-ch ${subjectFilter === 'all' ? 'on' : ''}`}
-              style={{ '--cm-ac': '#d71921' } as React.CSSProperties}
+              style={{ '--cm-ac': 'var(--bodi-accent)' } as React.CSSProperties}
               onClick={() => setSubjectFilter('all')}
             >
               All

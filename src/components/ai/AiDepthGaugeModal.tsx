@@ -152,7 +152,7 @@ export const AiDepthGaugeModal: React.FC<AiDepthGaugeModalProps> = ({
           <div>
             <h3
               className="text-[18px] font-bold leading-tight"
-              style={{ fontFamily: "'Doto', var(--font-dot), sans-serif", color: 'var(--text)' }}
+              style={{ fontFamily: 'var(--font-heading)', color: 'var(--text)' }}
             >
               Think harder
             </h3>
@@ -203,7 +203,7 @@ export const AiDepthGaugeModal: React.FC<AiDepthGaugeModalProps> = ({
           <div className="mt-1 flex items-center gap-2">
             <span
               className="text-[18px] font-bold"
-              style={{ fontFamily: "'Doto', var(--font-dot), sans-serif", color: 'var(--text)' }}
+              style={{ fontFamily: 'var(--font-heading)', color: 'var(--text)' }}
             >
               {activeCfg.label}
             </span>

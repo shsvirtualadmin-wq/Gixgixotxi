@@ -14,6 +14,7 @@
  *   and `DEFAULT_PLANS_CONFIG` (`src/config/plans.ts` / `src/lib/planTier.ts`).
  */
 
+import { BODI_EMAIL_MARK_PIXELS } from '../constants/bodiAssets.generated';
 import {
   BOARDLY_PLANS,
   DEFAULT_PLANS_CONFIG,
@@ -357,6 +358,11 @@ interface CardFrameOptions {
   appUrl?: string;
 }
 
+// A tiny table derived from the approved mark works even when images are blocked.
+// The adjacent brand name remains readable regardless of how the client renders the tile.
+const BODI_EMAIL_MARK_HTML = `<table aria-hidden="true" role="presentation" width="28" height="28" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;width:28px;height:28px;font-size:0;line-height:0;mso-table-lspace:0;mso-table-rspace:0;">${BODI_EMAIL_MARK_PIXELS.map(row =>
+  `<tr>${row.map(color => `<td bgcolor="${color}" width="2" height="2" style="mso-line-height-rule:exactly;line-height:2px;font-size:0;"></td>`).join('')}</tr>`).join('')}</table>`;
+
 function renderCardFrame(opts: CardFrameOptions): string {
   const appUrl = normalizeAppUrl(opts.appUrl);
   const prefsUrl = `${appUrl}/dashboard/settings?section=notifications`;
@@ -400,14 +406,14 @@ function renderCardFrame(opts: CardFrameOptions): string {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:560px;width:100%;background-color:#ffffff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden;border-collapse:separate;">
           <!-- Header Banner -->
           <tr>
-            <td bgcolor="${opts.headerBgFallback}" style="background-color:${opts.headerBgFallback};background-image:${opts.headerGradient};padding:24px 28px 28px 28px;border-radius:16px 16px 0 0;">
+            <td bgcolor="#4931C9" style="background-color:#4931C9;background-image:linear-gradient(130deg,#4931C9,#1B1731);padding:24px 28px 28px 28px;border-radius:16px 16px 0 0;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
                 <tr>
                   <td align="left" valign="middle">
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
                       <tr>
-                        <td width="28" height="28" align="center" valign="middle" bgcolor="#ffffff" style="width:28px;height:28px;background-color:#ffffff;border-radius:7px;font-family:${FONT_STACK};font-size:15px;font-weight:800;color:${opts.pillColor};line-height:28px;">
-                          B
+                        <td width="28" height="28" align="center" valign="middle" style="width:28px;height:28px;">
+                          ${BODI_EMAIL_MARK_HTML}
                         </td>
                         <td style="padding-left:9px;font-family:${FONT_STACK};font-size:16px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">
                           Boardly

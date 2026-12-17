@@ -72,7 +72,7 @@ export const AiMentorFeedRow: React.FC<AiMentorFeedRowProps> = React.memo(
         <div className="flex items-start justify-between gap-3 mb-3.5">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#D71921]/15 border border-[#D71921]/35 text-[#D71921] shrink-0">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-accent/15 border border-accent/35 text-accent-text shrink-0">
                 <AiMentorIcon size={16} />
               </span>
               <h3
@@ -109,7 +109,7 @@ export const AiMentorFeedRow: React.FC<AiMentorFeedRowProps> = React.memo(
             return (
               <div
                 key={mentor.id}
-                className="snap-start shrink-0 w-[238px] sm:w-[258px] rounded-[22px] border border-[var(--border)] bg-[var(--surface-muted)]/60 dark:bg-white/[0.035] p-3.5 flex flex-col justify-between gap-3 transition-colors hover:border-[#D71921]/45"
+                className="snap-start shrink-0 w-[238px] sm:w-[258px] rounded-[22px] border border-[var(--border)] bg-[var(--surface-muted)]/60 dark:bg-white/[0.035] p-3.5 flex flex-col justify-between gap-3 transition-colors hover:border-accent/45"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -119,7 +119,7 @@ export const AiMentorFeedRow: React.FC<AiMentorFeedRowProps> = React.memo(
                         <span className="text-[14px] font-bold text-primary truncate">
                           {mentor.name}
                         </span>
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D71921]/12 text-[#D71921] border border-[#D71921]/25 shrink-0 truncate max-w-[105px]">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-accent/12 text-accent-text border border-accent/25 shrink-0 truncate max-w-[105px]">
                           {mentor.role}
                         </span>
                       </div>
@@ -138,7 +138,7 @@ export const AiMentorFeedRow: React.FC<AiMentorFeedRowProps> = React.memo(
                 <button
                   type="button"
                   onClick={() => handleTryMentor(mentor.slug, samplePrompt)}
-                  className="w-full h-9 px-3 rounded-full bg-[#D71921] hover:bg-[#b9151c] active:scale-[0.98] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                  className="w-full h-9 px-3 bodi-action active:scale-[0.98] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs"
                 >
                   <span>Try it</span>
                   <ArrowUpRight size={14} strokeWidth={2.4} />

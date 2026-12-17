@@ -1455,7 +1455,7 @@ export const AdminFormulasPage: React.FC = () => {
                             <span
                               className={`w-9 h-9 rounded-xl flex items-center justify-center font-display text-xs font-black shrink-0 ${
                                 isSelected
-                                  ? 'bg-[var(--accent)] text-white'
+                                  ? 'bg-[var(--sa-pr1,#6c4dff)] text-white'
                                   : 'bg-black/10 dark:bg-white/10 text-[var(--text)]'
                               }`}
                             >
@@ -2036,7 +2036,7 @@ export const AdminFormulasPage: React.FC = () => {
                   onClick={() => setBulkStep(stepNum)}
                   className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-extrabold transition ${
                     bulkStep === stepNum
-                      ? 'bg-[var(--accent)] text-white'
+                      ? 'bg-[var(--sa-pr1,#6c4dff)] text-white'
                       : 'bg-black/5 dark:bg-white/5 text-[var(--text-muted)]'
                   }`}
                 >
@@ -2057,7 +2057,7 @@ export const AdminFormulasPage: React.FC = () => {
                       <span className="aqb-pill aqb-pill--admin">Permanent Binding</span>
                     </div>
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-[var(--accent)] text-white flex items-center justify-center font-display text-xs font-black">
+                      <div className="w-8 h-8 rounded-xl bg-[var(--sa-pr1,#6c4dff)] text-white flex items-center justify-center font-display text-xs font-black">
                         {bulkModalCategory?.name.slice(0, 2).toUpperCase()}
                       </div>
                       <div className="text-base font-extrabold text-[var(--text)]">
@@ -2979,7 +2979,7 @@ export const AdminFormulasPage: React.FC = () => {
 
               {/* Live KaTeX Preview Box */}
               <div className="rounded-2xl border border-[var(--border)] bg-black/[0.03] dark:bg-white/[0.03] p-4">
-                <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
+                <div className="text-[10px] font-heading font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
                   Live KaTeX Preview
                 </div>
                 {fLatexInput.trim() ? (

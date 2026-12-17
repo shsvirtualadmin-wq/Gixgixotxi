@@ -133,7 +133,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                   <Logo size={28} className="text-[var(--text)] hover:opacity-80 transition-opacity" />
                 </a>
               </div>
-              <div className="w-12 h-12 rounded-full bg-[rgba(215,25,33,0.1)] border border-[#D71921] text-[#D71921] flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-full bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] flex items-center justify-center mx-auto">
                 <AlertCircle size={22} />
               </div>
               <h2 className="text-lg font-bold text-[var(--text)] font-heading">
@@ -146,7 +146,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                 <button
                   type="button"
                   onClick={() => performCacheBustingReload(true)}
-                  className="px-5 py-2.5 rounded-full bg-[#D71921] hover:bg-[#b0141a] text-white text-xs font-heading font-semibold transition-colors cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-heading font-semibold transition-colors cursor-pointer"
                 >
                   Reload
                 </button>
@@ -198,10 +198,10 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                   {this.props.fallbackTitle || 'Something went wrong'}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[rgba(239,68,68,0.15)] text-[var(--red)] font-semibold">
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[rgba(239,68,68,0.15)] text-[var(--red)] font-semibold">
                     Component: {componentName}
                   </span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--card-2)] text-[var(--muted)] border border-[var(--border)]">
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--card-2)] text-[var(--muted)] border border-[var(--border)]">
                     File: {fileName}
                   </span>
                 </div>

@@ -243,7 +243,7 @@ export function ResultsListPage() {
       <div className="flex flex-wrap gap-2" role="group"  aria-label={t('test.resultsTitle')}>
         {Object.entries({all: t('common.all'), practice: t('nav.practice'), grand: t('nav.grandLine'), review: 'Review missed'}).map(([key,label]) => (
           <button type="button" key={key} aria-pressed={key === view}
-            className="rounded-full border border-current px-3 py-2 text-sm font-semibold aria-pressed:bg-[#D71921] aria-pressed:text-white motion-safe:active:scale-95 transition-transform motion-reduce:transition-none"
+            className="rounded-full border border-current px-3 py-2 text-sm font-semibold aria-pressed:bg-[var(--accent)] aria-pressed:text-white motion-safe:active:scale-95 transition-transform motion-reduce:transition-none"
             onClick={() => setParams(prev => {
               const next = new URLSearchParams(prev);
               if (key === 'all') next.delete('view');
@@ -282,7 +282,7 @@ export function ResultsListPage() {
             style={{
               fontSize: 'clamp(20px, 5vw, 32px)',
               fontWeight: 800,
-              color: avgAccuracy >= 70 ? 'var(--success)' : avgAccuracy >= 40 ? 'var(--warning)' : '#D71921',
+              color: avgAccuracy >= 70 ? 'var(--success)' : avgAccuracy >= 40 ? 'var(--warning)' : 'var(--danger)',
             }}
           >
             {formatNumber(avgAccuracy)}%
@@ -294,7 +294,7 @@ export function ResultsListPage() {
             <Clock size={16} />
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('test.correct')}</span>
           </div>
-          <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 'clamp(20px, 5vw, 32px)', fontWeight: 800, color: '#D71921' }}>
+          <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 'clamp(20px, 5vw, 32px)', fontWeight: 800, color: 'var(--danger)' }}>
             {formatNumber(totalQuestionsSolved)}
           </span>
         </GlassCard>
@@ -303,7 +303,7 @@ export function ResultsListPage() {
       {/* Attempts List */}
       {practice.length + grand.length === 0 && !canLoad ? waiting || failed ? null : (
         <EmptyState
-          icon={<BookOpen size={40} className="text-[#D71921]" />}
+          icon={<BookOpen size={40} className="text-[var(--accent-text)]" />}
           title={review ? "No missed questions" : t('test.noResultsYet')}
           description={review ? "Incorrect and skipped practice questions appear here." : t('dashboard.noRecentAttempts')}
           actionLabel={t('dashboard.startPractice')}
@@ -314,7 +314,7 @@ export function ResultsListPage() {
           {grand.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Trophy size={16} className="text-[#D71921]" />
+                <Trophy size={16} className="text-[var(--accent-text)]" />
                 <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
                   {t('nav.grandLine')} (<span className="ltr-nums">{formatNumber(grand.length)}</span>)
                 </h2>
@@ -340,7 +340,7 @@ export function ResultsListPage() {
                       flexWrap: 'wrap',
                       gap: 16,
                       cursor: 'pointer',
-                      borderInlineStart: `4px solid ${pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : '#D71921'}`,
+                      borderInlineStart: `4px solid ${pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : 'var(--danger)'}`,
                     }}
                     onClick={() => navigate(`/grand-line/test/${glAtt.testId}/run?mode=result`)}
                     hover
@@ -380,7 +380,7 @@ export function ResultsListPage() {
                           style={{
                             fontSize: 22,
                             fontWeight: 800,
-                            color: pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : '#D71921',
+                            color: pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : 'var(--danger)',
                           }}
                         >
                           {formatNumber(pct)}%
@@ -488,7 +488,7 @@ export function ResultsListPage() {
                       flexWrap: 'wrap',
                       gap: 16,
                       cursor: 'pointer',
-                      borderInlineStart: `4px solid ${pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : '#D71921'}`,
+                      borderInlineStart: `4px solid ${pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : 'var(--danger)'}`,
                     }}
                     onClick={() => navigate(resultUrl(att.id))}
                     hover
@@ -534,7 +534,7 @@ export function ResultsListPage() {
                           style={{
                             fontSize: 22,
                             fontWeight: 800,
-                            color: pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : '#D71921',
+                            color: pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : 'var(--danger)',
                           }}
                         >
                           {formatNumber(pct)}%

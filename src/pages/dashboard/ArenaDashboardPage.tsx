@@ -170,7 +170,7 @@ export function ArenaDashboardPage() {
                 National Entrance Leaderboard
               </h2>
             </div>
-            <span className="text-xs text-[var(--text-muted)] font-doto">Top Aspirants</span>
+            <span className="text-xs text-[var(--text-muted)] font-heading">Top Aspirants</span>
           </div>
 
           {loadingLeaderboard ? (
@@ -216,7 +216,7 @@ export function ArenaDashboardPage() {
                     title={isCurrentUser ? 'View your profile' : `View ${item.displayName}'s profile`}
                   >
                     <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                      <span className="font-doto font-bold text-base sm:text-lg text-[var(--text-muted)] w-7 shrink-0 text-left">
+                      <span className="font-heading font-bold text-base sm:text-lg text-[var(--text-muted)] w-7 shrink-0 text-left">
                         {rankNum}
                       </span>
 
@@ -255,10 +255,10 @@ export function ArenaDashboardPage() {
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div className="font-doto font-bold text-sm sm:text-base text-[var(--text)]">
+                      <div className="font-heading font-bold text-sm sm:text-base text-[var(--text)]">
                         {item.score} pts
                       </div>
-                      <div className="font-doto text-[10px] text-[var(--text-muted)]">
+                      <div className="font-heading text-[10px] text-[var(--text-muted)]">
                         {item.streak ? `${item.streak}d streak` : 'active'}
                       </div>
                     </div>

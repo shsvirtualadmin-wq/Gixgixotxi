@@ -107,7 +107,7 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
           <AiMentorIcon className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
           <span
             className="text-[16px] font-bold truncate"
-            style={{ fontFamily: "'Doto', var(--font-dot), sans-serif", color: 'var(--text)' }}
+            style={{ fontFamily: 'var(--font-heading)', color: 'var(--text)' }}
           >
             AI Mentors
           </span>

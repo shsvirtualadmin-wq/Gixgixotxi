@@ -113,7 +113,7 @@ const SUBJECT_DEFS: SubjectCardDef[] = [
   {
     slug: 'physics',
     name: 'Physics',
-    icon: <Atom size={20} className="text-[#D71921]" />,
+    icon: <Atom size={20} className="text-[var(--accent-text)]" />,
     description:
       'Mechanics, Waves, Thermodynamics, Electromagnetism, Modern Physics & Nuclear Physics for Class 11–12, ECAT, NET & MDCAT.',
     boards: 'FBISE · Punjab · Sindh · KPK · MDCAT · NET · ECAT',
@@ -127,7 +127,7 @@ const SUBJECT_DEFS: SubjectCardDef[] = [
   {
     slug: 'chemistry',
     name: 'Chemistry',
-    icon: <FlaskConical size={20} className="text-[#D71921]" />,
+    icon: <FlaskConical size={20} className="text-[var(--accent-text)]" />,
     description:
       'Stoichiometry, Atomic Structure, Chemical Bonding, Thermochemistry, Electrochemistry, Organic & Inorganic Chemistry MCQs.',
     boards: 'FBISE · Punjab · Sindh · KPK · MDCAT · ECAT',
@@ -141,7 +141,7 @@ const SUBJECT_DEFS: SubjectCardDef[] = [
   {
     slug: 'biology',
     name: 'Biology',
-    icon: <Dna size={20} className="text-[#D71921]" />,
+    icon: <Dna size={20} className="text-[var(--accent-text)]" />,
     description:
       'Cell Biology, Biological Molecules, Enzymes, Bioenergetics, Human Physiology, Genetics, Evolution & Biotechnology for PMDC MDCAT.',
     boards: 'PMDC MDCAT · NUMS · AKU · FBISE · Punjab · Sindh · KPK',
@@ -155,7 +155,7 @@ const SUBJECT_DEFS: SubjectCardDef[] = [
   {
     slug: 'mathematics',
     name: 'Mathematics',
-    icon: <Calculator size={20} className="text-[#D71921]" />,
+    icon: <Calculator size={20} className="text-[var(--accent-text)]" />,
     description:
       'Algebra, Trigonometry, Vectors, Matrices, Conic Sections, Differential & Integral Calculus for NUST NET, FAST, GIKI & ECAT.',
     boards: 'NUST NET · FAST · GIKI · UET ECAT · FBISE · Punjab',
@@ -169,7 +169,7 @@ const SUBJECT_DEFS: SubjectCardDef[] = [
   {
     slug: 'computer-science',
     name: 'Computer Science',
-    icon: <Cpu size={20} className="text-[#D71921]" />,
+    icon: <Cpu size={20} className="text-[var(--accent-text)]" />,
     description:
       'Programming Fundamentals, C/C++, Data Structures, Databases, Operating Systems & Computer Networks for ICS and Computing Entry Tests.',
     boards: 'ICS Part I & II · NUST NET CS · FAST · ITU',
@@ -183,7 +183,7 @@ const SUBJECT_DEFS: SubjectCardDef[] = [
   {
     slug: 'english',
     name: 'English',
-    icon: <Languages size={20} className="text-[#D71921]" />,
+    icon: <Languages size={20} className="text-[var(--accent-text)]" />,
     description:
       'Vocabulary, Synonyms & Antonyms, Sentence Completion, Error Spotting, Grammar Rules & Reading Comprehension for all admission tests.',
     boards: 'MDCAT · NUST NET · FAST · GIKI · NTS NAT · HSSC',
@@ -238,7 +238,7 @@ export const McqsHubPage: React.FC = () => {
             <BookOpen size={13} />
               <span>Free chapter practice</span>
           </div>
-          <h1 className="font-dot text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text)] mb-4">
+          <h1 className="font-heading text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text)] mb-4">
             {isSubjectsRoute
               ? 'Explore All Subjects & Chapters'
                 : 'Practice MCQs'}
@@ -253,7 +253,7 @@ export const McqsHubPage: React.FC = () => {
             {['All', 'Subjects', 'Entrance exams'].map(label => (
               <button key={label} type="button" aria-pressed={category === label}
                 onClick={() => setCategory(label)}
-                className="min-h-11 rounded-full border border-[var(--border)] px-3 text-sm font-semibold aria-pressed:bg-[#bc1420] aria-pressed:text-white">
+                className="min-h-11 rounded-full border border-[var(--border)] px-3 text-sm font-semibold aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--text-on-accent)]">
                 {label}
               </button>
             ))}
@@ -272,7 +272,7 @@ export const McqsHubPage: React.FC = () => {
           <div className="flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
               <GraduationCap size={20} className="text-[var(--accent-text)]" />
-              <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
+              <h2 className="font-heading text-xl sm:text-2xl font-bold text-[var(--text)]">
                 University Entrance Test Tracks
               </h2>
             </div>
@@ -289,7 +289,7 @@ export const McqsHubPage: React.FC = () => {
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <Link
                       to={`/mcqs/${uni.slug}`}
-                      className="font-dot text-lg font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors"
+                      className="font-heading text-lg font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors"
                     >
                       {uni.name}
                     </Link>
@@ -336,7 +336,7 @@ export const McqsHubPage: React.FC = () => {
                       {subj.icon}
                     </div>
                     <div>
-                      <h2 className="font-dot text-2xl font-bold text-[var(--text)]">
+                      <h2 className="font-heading text-2xl font-bold text-[var(--text)]">
                         <Link
                           to={`${baseSubjectPrefix}/${subj.slug}`}
                           className="hover:text-[var(--accent-text)] transition-colors"
@@ -344,7 +344,7 @@ export const McqsHubPage: React.FC = () => {
                           {subj.name} MCQs
                         </Link>
                       </h2>
-                      <p className="text-[11px] font-mono text-[var(--muted)]">{subj.boards}</p>
+                      <p className="text-[11px] font-sans text-[var(--muted)]">{subj.boards}</p>
                     </div>
                   </div>
                   <span className="glass-pill px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">

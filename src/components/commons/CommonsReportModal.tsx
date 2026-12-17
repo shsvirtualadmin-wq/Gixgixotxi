@@ -63,7 +63,7 @@ export function CommonsReportModal({
         <div className="flex items-center justify-between pb-2 border-b border-[var(--glass-border)]">
           <div className="flex items-center gap-2">
             <Flag size={16} className="text-[var(--accent)]" />
-            <h3 className="text-sm font-bold text-[var(--text)] font-dot uppercase">{t('commons.reportTitle')}</h3>
+            <h3 className="text-sm font-bold text-[var(--text)] font-heading uppercase">{t('commons.reportTitle')}</h3>
           </div>
           <button
             onClick={onClose}
@@ -120,7 +120,7 @@ export function CommonsReportModal({
                       value={opt.id}
                       checked={reason === opt.id}
                       onChange={() => setReason(opt.id as any)}
-                      className="accent-[#D71921] focus:ring-0"
+                      className="accent-accent focus:ring-0"
                     />
                     <span>{opt.label}</span>
                   </label>

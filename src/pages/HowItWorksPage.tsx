@@ -45,7 +45,7 @@ export const HowItWorksPage: React.FC = () => {
             <Compass size={13} />
             <span>Step-by-Step Workflow</span>
           </div>
-          <h1 className="font-dot text-3xl sm:text-5xl font-bold text-[var(--text)] mb-4">
+          <h1 className="font-heading text-3xl sm:text-5xl font-bold text-[var(--text)] mb-4">
             How Boardly Works
           </h1>
           <p className="text-base sm:text-lg text-[var(--text-secondary)] max-w-3xl leading-relaxed">
@@ -58,12 +58,12 @@ export const HowItWorksPage: React.FC = () => {
             <div key={step.num} className="glass-card p-7 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-4">
-                  <span className="font-dot text-3xl font-bold text-[var(--accent-text)]">{step.num}</span>
+                  <span className="font-heading text-3xl font-bold text-[var(--accent-text)]">{step.num}</span>
                   <span className="glass-pill px-3 py-1 text-[11px] text-[var(--muted)]">
                     Step {i + 1} of 3
                   </span>
                 </div>
-                <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-3">{step.title}</h2>
+                <h2 className="font-heading text-xl font-bold text-[var(--text)] mb-3">{step.title}</h2>
                 <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-6">{step.desc}</p>
               </div>
               <Link
@@ -79,7 +79,7 @@ export const HowItWorksPage: React.FC = () => {
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-12">
           <Link to="/material" className="glass-card-interactive p-6 block">
             <BookOpen size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Study Material Library</h3>
+            <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-1.5">Study Material Library</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Browse PDFs, formula sheets, and solved past papers organized by subject and class.
             </p>
@@ -87,7 +87,7 @@ export const HowItWorksPage: React.FC = () => {
 
           <Link to="/formulas" className="glass-card-interactive p-6 block">
             <Users size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Formula Vault</h3>
+            <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-1.5">Formula Vault</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Browse chapter-wise Physics, Chemistry, and Maths formulas rendered cleanly in KaTeX.
             </p>
@@ -95,7 +95,7 @@ export const HowItWorksPage: React.FC = () => {
 
           <Link to="/grand-line" className="glass-card-interactive p-6 block">
             <Trophy size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Boardly Arena Public Tests</h3>
+            <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-1.5">Boardly Arena Public Tests</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Compete in public mock exams created by Nakama Captains and view real-time standings.
             </p>
@@ -104,7 +104,7 @@ export const HowItWorksPage: React.FC = () => {
 
         <section className="glass-panel p-8 text-center">
           <CheckCircle2 size={24} className="text-[var(--accent-text)] mx-auto mb-3" />
-          <h2 className="font-dot text-2xl font-bold text-[var(--text)] mb-2">
+          <h2 className="font-heading text-2xl font-bold text-[var(--text)] mb-2">
             Ready to Start Practicing?
           </h2>
           <p className="text-sm text-[var(--muted)] max-w-xl mx-auto mb-6">

@@ -1,3 +1,4 @@
+import '@/components/auth/authBrand.css';
 import type { ReactNode } from 'react';
 import { Logo } from '@/components/ui/Logo';
 
@@ -12,7 +13,7 @@ export function OnboardingShell({ step, children }: OnboardingShellProps) {
   const pct = ((step - 1) / (STEPS.length - 1)) * 100;
 
   return (
-    <div className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 bg-[var(--bg)] text-[var(--text-primary)]">
+    <div className="min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6 bg-[var(--bg)] text-[var(--text-primary)]">
       {/* Centered container with max-w-lg card */}
       <div className="w-full max-w-lg mx-auto my-auto flex flex-col items-center">
         {/* Logo */}
@@ -55,7 +56,7 @@ export function OnboardingShell({ step, children }: OnboardingShellProps) {
         </div>
 
         {/* Card: w-full max-w-lg mx-auto p-6 sm:p-8, readable typography */}
-        <div className="w-full rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-6 sm:p-8 shadow-[var(--shadow-lg)]">
+        <div className="boardly-auth-card p-4 min-[360px]:p-6 sm:p-8">
           {children}
         </div>
       </div>

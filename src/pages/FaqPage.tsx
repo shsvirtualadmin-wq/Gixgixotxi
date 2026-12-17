@@ -90,7 +90,7 @@ export const FaqPage: React.FC = () => {
             <HelpCircle size={13} />
             <span>Student Help Center</span>
           </div>
-          <h1 className="font-dot text-3xl sm:text-4xl font-bold text-[var(--text)] mb-3">
+          <h1 className="font-heading text-3xl sm:text-4xl font-bold text-[var(--text)] mb-3">
             Frequently Asked Questions
           </h1>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
@@ -141,7 +141,7 @@ export const FaqPage: React.FC = () => {
 
         <div className="glass-panel p-7 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
-            <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-1">
+            <h2 className="font-heading text-xl font-bold text-[var(--text)] mb-1">
               Still have a question?
             </h2>
             <p className="text-xs sm:text-sm text-[var(--muted)]">

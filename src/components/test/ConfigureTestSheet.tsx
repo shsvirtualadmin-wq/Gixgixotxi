@@ -226,11 +226,11 @@ export function ConfigureTestSheet({
         <section
           aria-label={t('dashboard.setupTest')}
           onClick={(e) => e.stopPropagation()}
-          className="w-full sm:max-w-[520px] max-h-full sm:max-h-[min(85dvh,820px)] bg-white dark:bg-[#141418] rounded-t-[30px] sm:rounded-[28px] shadow-[0_-10px_30px_rgba(0,0,0,0.15)] sm:shadow-[0_24px_60px_rgba(0,0,0,0.24)] dark:shadow-[0_-12px_36px_rgba(0,0,0,0.6)] sm:border sm:border-black/[0.08] dark:sm:border-white/[0.09] flex flex-col overflow-hidden boardly-motion-panel"
+          className="w-full min-w-0 sm:max-w-[520px] max-h-full sm:max-h-[min(85dvh,820px)] bg-[var(--surface)] rounded-t-[30px] sm:rounded-[28px] shadow-[var(--shadow-panel)] sm:border sm:border-[var(--border)] flex flex-col overflow-hidden boardly-motion-panel"
         >
           {/* Mobile drag handle */}
           <div className="sm:hidden shrink-0 pt-2.5 pb-1.5 flex justify-center" aria-hidden="true">
-            <div className="w-[44px] h-[5px] rounded-full bg-[#d4d4d9] dark:bg-[#3a3a44]" />
+            <div className="w-[44px] h-[5px] rounded-full bg-[var(--border-strong)]" />
           </div>
 
           {/* Scrollable sheet body */}
@@ -254,10 +254,10 @@ export function ConfigureTestSheet({
                 style={{
                   background: logoImgLoaded
                     ? 'var(--surface)'
-                    : 'linear-gradient(145deg, #e8222d, #b50f19)',
+                    : 'linear-gradient(145deg, var(--accent), var(--accent-hover))',
                   boxShadow: logoImgLoaded
-                    ? '0 4px 12px rgba(17, 19, 24, 0.08)'
-                    : '0 6px 14px rgba(217, 20, 31, 0.30)',
+                    ? 'var(--shadow-row)'
+                    : 'var(--glass-glow)',
                   border: logoImgLoaded ? '1px solid var(--border)' : 'none',
                 }}
               >
@@ -294,14 +294,14 @@ export function ConfigureTestSheet({
               </div>
 
               <div className="flex-1 min-w-0 text-start">
-                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--accent)]">
+                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--accent-text)]">
                   {t('dashboard.setupTest')}
                 </div>
-                <h2 className="text-[24px] sm:text-[26px] font-extrabold text-[#111318] dark:text-[#f5f5f7] leading-[1.15] tracking-tight truncate mt-0.5">
+                <h2 className="text-[24px] sm:text-[26px] font-extrabold text-[var(--text-primary)] leading-[1.15] tracking-tight truncate mt-0.5">
                   {university.name}
                 </h2>
                 {fullName && (
-                  <p className="text-[13px] text-[#6b6b73] dark:text-[#9c9ca6] leading-snug mt-0.5 line-clamp-2">
+                  <p className="text-[13px] text-[var(--text-muted)] leading-snug mt-0.5 line-clamp-2">
                     {fullName}
                   </p>
                 )}
@@ -310,37 +310,37 @@ export function ConfigureTestSheet({
 
             {/* 3. Stats tiles (live Questions, Marks, Minutes) */}
             <div className="grid grid-cols-3 gap-2.5 mt-4">
-              <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
-                <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
+              <div className="rounded-[18px] bg-[var(--surface-raised)] border border-[var(--border)] py-3 px-1.5 text-center">
+                <div className="text-[26px] sm:text-[28px] font-bold text-[var(--text-primary)] leading-[1.1] tabular-nums ltr-nums">
                   {loadingTopics ? '—' : formatNumber(stats.sessionQuestions)}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#62626b] dark:text-[#9c9ca6] mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] mt-1">
                   Questions
                 </div>
               </div>
 
-              <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
-                <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
+              <div className="rounded-[18px] bg-[var(--surface-raised)] border border-[var(--border)] py-3 px-1.5 text-center">
+                <div className="text-[26px] sm:text-[28px] font-bold text-[var(--text-primary)] leading-[1.1] tabular-nums ltr-nums">
                   {loadingTopics ? '—' : formattedMarks}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#62626b] dark:text-[#9c9ca6] mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] mt-1">
                   Marks
                 </div>
               </div>
 
-              <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
-                <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
+              <div className="rounded-[18px] bg-[var(--surface-raised)] border border-[var(--border)] py-3 px-1.5 text-center">
+                <div className="text-[26px] sm:text-[28px] font-bold text-[var(--text-primary)] leading-[1.1] tabular-nums ltr-nums">
                   {selectedMinutes !== null ? formatNumber(selectedMinutes) : '—'}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#62626b] dark:text-[#9c9ca6] mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] mt-1">
                   Minutes
                 </div>
               </div>
             </div>
 
             {/* 4. Marking line */}
-            <div className="flex items-center flex-wrap gap-2 mt-3 text-[13px] text-[#333338] dark:text-[#d4d4dc] text-start">
-              <span className="inline-flex items-center rounded-full bg-[#fde8ea] dark:bg-[rgba(215,25,33,0.20)] text-[var(--accent)] dark:text-[#ff6b72] font-bold px-2.5 py-1 text-[12.5px] leading-none tabular-nums ltr-nums shrink-0">
+            <div className="flex items-center flex-wrap gap-2 mt-3 text-[13px] text-[var(--text-secondary)] text-start">
+              <span className="inline-flex items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold px-2.5 py-1 text-[12.5px] leading-none tabular-nums ltr-nums shrink-0">
                 {marking.pillText}
               </span>
               <span className="leading-snug">{marking.sentence}</span>
@@ -349,7 +349,7 @@ export function ConfigureTestSheet({
             {/* 5. Sections block (rendered only when real university section config exists) */}
             {sectionsModel && (
               <div className="mt-[18px] text-start">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)] mb-2">
                   Pattern reference
                 </h3>
 
@@ -377,7 +377,7 @@ export function ConfigureTestSheet({
                   {sectionsModel.rows.map((sec) => (
                     <div
                       key={sec.key}
-                      className="flex items-center gap-2.5 py-[9px] border-b border-[#f0f0f2] dark:border-[#24242b] last:border-b-0"
+                      className="flex items-center gap-2.5 py-[9px] border-b border-[var(--divider)] last:border-b-0"
                     >
                       <span
                         className="w-[10px] h-[10px] rounded-full shrink-0"
@@ -387,21 +387,21 @@ export function ConfigureTestSheet({
                       <span
                         className={`text-[14.5px] sm:text-[15px] font-semibold truncate ${
                           sec.isMcq
-                            ? 'text-[#111318] dark:text-[#f5f5f7]'
-                            : 'text-[#6b6b73] dark:text-[#9c9ca6]'
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)]'
                         }`}
                       >
                         {sec.name}
                       </span>
-                      <span className="text-[12px] text-[#62626b] dark:text-[#9c9ca6] whitespace-nowrap shrink-0">
+                      <span className="text-[12px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
                         {sec.note}
                       </span>
                       <span className="flex-1 min-w-2" />
                       <span
                         className={`text-[15px] font-bold tabular-nums ltr-nums shrink-0 ${
                           sec.isMcq
-                            ? 'text-[#111318] dark:text-[#f5f5f7]'
-                            : 'text-[#62626b] dark:text-[#71717a]'
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)]'
                         }`}
                       >
                         {sec.isMcq || sec.count > 0 ? formatNumber(sec.count) : '—'}
@@ -411,7 +411,7 @@ export function ConfigureTestSheet({
                 </div>
 
                 {sectionsModel.hasNonMcq && (
-                  <p className="text-[12px] text-[#6b6b73] dark:text-[#9c9ca6] mt-2">
+                  <p className="text-[12px] text-[var(--text-muted)] mt-2">
                     Practice covers the MCQ sections only.
                   </p>
                 )}
@@ -420,7 +420,7 @@ export function ConfigureTestSheet({
 
             {/* 6. Subjects (single horizontally scrollable row on mobile with right-edge bleed, wrapped on desktop) */}
             <div className="mt-[18px] text-start">
-              <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+              <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)] mb-2">
                 {t('dashboard.subjects')}
               </h3>
 
@@ -444,8 +444,8 @@ export function ConfigureTestSheet({
                     }}
                     className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                       selectedSubject === 'all'
-                        ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
-                        : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                        ? 'bg-[var(--accent-soft)] border-[1.5px] border-[var(--accent)] text-[var(--accent-text)]'
+                        : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                     }`}
                   >
                     {t('dashboard.allSubjects')} ({formatNumber(stats.totalBankCount)})
@@ -464,8 +464,8 @@ export function ConfigureTestSheet({
                         }}
                         className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                           isSelected
-                            ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
-                            : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                            ? 'bg-[var(--accent-soft)] border-[1.5px] border-[var(--accent)] text-[var(--accent-text)]'
+                            : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                         }`}
                       >
                         {s.subject} ({formatNumber(s.total)})
@@ -479,7 +479,7 @@ export function ConfigureTestSheet({
             {/* Topics row (shown when a single subject is selected) */}
             {selectedSubject !== 'all' && activeSubjectEntry && (
               <div className="mt-4 text-start">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)] mb-2">
                   {t('dashboard.topics')}
                 </h3>
 
@@ -490,8 +490,8 @@ export function ConfigureTestSheet({
                     onClick={() => onSelectTopic('all')}
                     className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                       selectedTopic === 'all'
-                        ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
-                        : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                        ? 'bg-[var(--accent-soft)] border-[1.5px] border-[var(--accent)] text-[var(--accent-text)]'
+                        : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                     }`}
                   >
                     {t('dashboard.allTopics')} ({formatNumber(activeSubjectEntry.total)})
@@ -507,8 +507,8 @@ export function ConfigureTestSheet({
                         onClick={() => onSelectTopic(topicItem.topic)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                           isSelected
-                            ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
-                            : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                            ? 'bg-[var(--accent-soft)] border-[1.5px] border-[var(--accent)] text-[var(--accent-text)]'
+                            : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                         }`}
                       >
                         {topicItem.topic} ({formatNumber(topicItem.count)})
@@ -521,14 +521,14 @@ export function ConfigureTestSheet({
 
             {/* 7. Time selector */}
             <div className="mt-[18px] text-start">
-              <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+              <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)] mb-2">
                 Time
               </h3>
 
               <div
                 role="radiogroup"
                 aria-label="Test duration"
-                className="grid grid-cols-4 gap-1 bg-[#f1f1f3] dark:bg-[#1e1e24] rounded-[15px] p-[5px]"
+                className="grid grid-cols-4 gap-1 bg-[var(--surface-muted)] rounded-[15px] p-[5px]"
               >
                 {(
                   [
@@ -542,10 +542,10 @@ export function ConfigureTestSheet({
                   return (
                     <label
                       key={opt.key}
-                      className={`relative flex items-center justify-center min-h-[44px] px-1 rounded-[12px] text-[13px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--accent)] ${
+                      className={`relative flex items-center justify-center min-h-[44px] min-w-0 break-words text-center px-1 rounded-[12px] text-xs sm:text-[14px] font-semibold transition-colors cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--accent)] ${
                         isActive
-                          ? 'bg-[var(--accent)] text-white shadow-[0_3px_8px_rgba(201,20,29,0.35)]'
-                          : 'text-[#55555d] dark:text-[#a1a1aa] hover:text-[#111318] dark:hover:text-white'
+                          ? 'bg-[var(--accent)] text-white shadow-[var(--glass-glow)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       <input
@@ -564,10 +564,10 @@ export function ConfigureTestSheet({
 
               {timeOption === 'custom' && (
                 <div className="mt-2.5 space-y-1.5">
-                  <div className="flex items-center gap-2.5 rounded-[14px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#dcdce0] dark:border-[#34343e] px-3.5 py-1.5 focus-within:border-[var(--accent)] transition-colors">
+                  <div className="flex items-center gap-2.5 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)] px-3.5 py-1.5 focus-within:border-[var(--accent)] transition-colors">
                     <label
                       htmlFor="configure-test-custom-minutes"
-                      className="text-[13px] font-medium text-[#55555d] dark:text-[#a1a1aa] whitespace-nowrap"
+                      className="text-[13px] font-medium text-[var(--text-secondary)] whitespace-nowrap"
                     >
                       Minutes
                     </label>
@@ -583,9 +583,9 @@ export function ConfigureTestSheet({
                       placeholder={String(timePresets.official)}
                       aria-invalid={!customValidation.valid}
                       aria-describedby={!customValidation.valid ? "configure-test-custom-error" : undefined}
-                      className="flex-1 min-w-0 min-h-[38px] bg-transparent text-[15px] font-bold text-[#111318] dark:text-[#f5f5f7] tabular-nums ltr-nums focus:outline-none"
+                      className="flex-1 min-w-0 min-h-[38px] bg-transparent text-[15px] font-bold text-[var(--text-primary)] tabular-nums ltr-nums focus:outline-none"
                     />
-                    <span className="text-[12px] text-[#62626b] dark:text-[#9c9ca6] whitespace-nowrap">
+                    <span className="text-[12px] text-[var(--text-muted)] whitespace-nowrap">
                       {MIN_CUSTOM_MINUTES}–{MAX_CUSTOM_MINUTES} min
                     </span>
                   </div>
@@ -593,7 +593,7 @@ export function ConfigureTestSheet({
                     <p
                       role="alert"
                       id="configure-test-custom-error"
-                      className="text-[12px] font-medium text-[var(--accent)] dark:text-[#ff6b72] px-1"
+                      className="text-[12px] font-medium text-[var(--accent-text)] px-1"
                     >
                       {customValidation.error}
                     </p>
@@ -606,11 +606,11 @@ export function ConfigureTestSheet({
             {testError && (
               <div
                 role="alert"
-                className="mt-4 rounded-[16px] bg-[#fde8ea] dark:bg-[rgba(215,25,33,0.16)] border border-[#f3a7ad] dark:border-[rgba(255,107,114,0.35)] p-3.5 text-xs text-[var(--accent)] dark:text-[#ff858b] flex flex-wrap items-center justify-between gap-2 text-start"
+                className="mt-4 rounded-[16px] bg-[var(--danger-bg)] border border-[var(--danger-border)] p-3.5 text-xs text-[var(--danger)] flex flex-wrap items-center justify-between gap-2 text-start"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <AlertCircle size={15} className="shrink-0" />
-                  <span>{testError}</span>
+                  <span className="min-w-0 break-words">{testError}</span>
                 </div>
                 <button
                   type="button"
@@ -626,7 +626,7 @@ export function ConfigureTestSheet({
 
           {/* 8. Fixed bottom Start area */}
           <div
-            className="shrink-0 px-5 sm:px-7 pt-3 bg-white dark:bg-[#141418] border-t border-black/[0.06] dark:border-white/[0.08]"
+            className="shrink-0 px-5 sm:px-7 pt-3 bg-[var(--surface)] border-t border-[var(--border)]"
             style={{
               paddingBottom: 'max(16px, env(safe-area-inset-bottom, 16px))',
             }}
@@ -637,8 +637,8 @@ export function ConfigureTestSheet({
               onClick={handleStartClick}
               className="w-full min-h-[54px] px-5 py-3.5 rounded-full text-white font-bold text-[16px] sm:text-[17px] flex items-center justify-center gap-1.5 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--accent)]"
               style={{
-                background: 'linear-gradient(180deg, #e8222d, #c4111b)',
-                boxShadow: canStart ? '0 10px 20px rgba(217, 20, 31, 0.32)' : 'none',
+                background: 'var(--accent)',
+                boxShadow: canStart ? 'var(--glass-glow)' : 'none',
               }}
             >
               <span>{t('dashboard.startTest')}</span>
@@ -654,7 +654,7 @@ export function ConfigureTestSheet({
             <button
               type="button"
               onClick={onClose}
-              className="w-full min-h-[44px] mt-1 rounded-full text-[14px] font-semibold text-[#6b6b73] dark:text-[#9c9ca6] hover:text-[#111318] dark:hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="w-full min-h-[44px] mt-1 rounded-full text-[14px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
               {t('common.cancel')}
             </button>

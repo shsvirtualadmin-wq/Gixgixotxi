@@ -42,25 +42,21 @@ const PAID_TIERS: Array<{
   tier: PaidPlanTier;
   borderColor: string;
   checkColor: string;
-  buttonGradient: string;
 }> = [
   {
     tier: 'pro',
     borderColor: 'var(--seal-pro-border)',
     checkColor: 'var(--seal-pro-text)',
-    buttonGradient: 'linear-gradient(135deg, #0d9488, #0f766e)',
   },
   {
     tier: 'plus',
     borderColor: 'var(--seal-plus-border)',
     checkColor: 'var(--seal-plus-text)',
-    buttonGradient: 'linear-gradient(135deg, #db2777, #9333ea)',
   },
   {
     tier: 'max',
     borderColor: 'var(--seal-max-border)',
     checkColor: 'var(--seal-max-text)',
-    buttonGradient: 'linear-gradient(135deg, #2563eb, #4f46e5 55%, #7c3aed)',
   },
 ];
 
@@ -180,8 +176,8 @@ export function PricingPage() {
         {/* Header */}
         <div className="section-header max-w-3xl mx-auto text-center space-y-4">
           <h1
-            className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight font-dot"
-            style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+            className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight font-heading"
+            style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
           >
             Choose your plan
           </h1>
@@ -208,7 +204,7 @@ export function PricingPage() {
               className="min-h-[40px] rounded-full px-4 sm:px-5 text-[13px] sm:text-[14px] font-semibold boardly-motion-control boardly-motion-press cursor-pointer whitespace-nowrap"
               style={
                 billingCycle === 'monthly'
-                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }
                   : { backgroundColor: 'transparent', color: 'var(--muted)' }
               }
             >
@@ -223,7 +219,7 @@ export function PricingPage() {
               className="min-h-[40px] rounded-full px-3 sm:px-5 text-[13px] sm:text-[14px] font-semibold boardly-motion-control boardly-motion-press cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               style={
                 billingCycle === 'annual'
-                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }
                   : { backgroundColor: 'transparent', color: 'var(--muted)' }
               }
             >
@@ -231,8 +227,8 @@ export function PricingPage() {
               <span
                 className="rounded-full px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
                 style={{
-                  backgroundColor: '#10b981',
-                  color: '#ffffff',
+                  backgroundColor: 'var(--tag-success-bg)',
+                  color: 'var(--tag-success-text)',
                 }}
               >
                 {annualSavingsBadge}
@@ -262,7 +258,7 @@ export function PricingPage() {
               {activeTier === 'free' && (
                 <span
                   className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold shadow-sm"
-                  style={{ backgroundColor: 'var(--text)', color: 'var(--card)' }}
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }}
                 >
                   Current plan
                 </span>
@@ -270,7 +266,7 @@ export function PricingPage() {
               <div className="flex-1 flex flex-col">
                 <div className="h-[96px] flex items-center justify-center mb-1.5">
                   <span
-                    className="text-xs font-mono uppercase tracking-widest"
+                    className="text-xs font-sans uppercase tracking-widest"
                     style={{ color: 'var(--muted)' }}
                   >
                     Starter
@@ -313,7 +309,7 @@ export function PricingPage() {
                     >
                       <Check
                         className="mt-0.5 h-[18px] w-[18px] shrink-0"
-                        style={{ color: '#8ea0bf' }}
+                        style={{ color: 'var(--text-secondary)' }}
                         strokeWidth={2.8}
                       />
                       <span>{loadingPlans && /AI credits/i.test(feat) ? 'Checking AI credits…' : feat}</span>
@@ -326,7 +322,7 @@ export function PricingPage() {
                     >
                       <X
                         className="mt-0.5 h-[18px] w-[18px] shrink-0"
-                        style={{ color: '#6b7a96' }}
+                        style={{ color: 'var(--text-muted)' }}
                         strokeWidth={2.8}
                       />
                       <span>{ex}</span>
@@ -342,7 +338,7 @@ export function PricingPage() {
             </div>
 
             {/* Pro, Plus, Max Cards */}
-            {PAID_TIERS.map(({ tier, borderColor, checkColor, buttonGradient }) => {
+            {PAID_TIERS.map(({ tier, borderColor, checkColor }) => {
               const spec = BOARDLY_PLANS[tier];
               const monthly = catalog[`${tier}_monthly` as const];
               const annual = catalog[`${tier}_annual` as const];
@@ -372,7 +368,7 @@ export function PricingPage() {
                   {pillText && (
                     <span
                       className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white"
-                      style={{ background: isCurrent ? buttonGradient : '#be185d' }}
+                      style={{ background: isCurrent ? 'var(--accent)' : `var(--seal-${tier}-bg)`, color: isCurrent ? 'var(--text-on-accent)' : checkColor }}
                     >
                       {pillText}
                     </span>
@@ -404,7 +400,7 @@ export function PricingPage() {
                     </div>
 
                     <div className="mb-5 space-y-1.5">
-                      {hasTrialAction && <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={{ background: buttonGradient }} checkOnly={showRetry} checking={showPending} />}
+                      {hasTrialAction && <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={{ background: 'var(--accent)' }} checkOnly={showRetry} checking={showPending} />}
                       {isCurrent ? (
                         <Link to={hashTarget} className="flex min-h-[48px] items-center justify-center rounded-[14px] border border-[var(--border)] px-3 text-sm font-semibold">
                           Current plan · Manage
@@ -422,7 +418,7 @@ export function PricingPage() {
                           className={hasTrialAction
                             ? 'min-h-[44px] w-full rounded-[14px] text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]'
                             : 'min-h-[48px] w-full rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95'}
-                          style={hasTrialAction ? undefined : { background: buttonGradient }}
+                          style={hasTrialAction ? undefined : { background: 'var(--accent)' }}
                         >
                           {hasTrialAction ? `Buy ${spec.shortName} instead` : activeTier && activeTier !== 'free' ? `Upgrade to ${spec.shortName}` : spec.ctaLabel}
                         </button>
@@ -461,7 +457,7 @@ export function PricingPage() {
         {/* Feature Comparison Table — 4 columns */}
         <div className="space-y-6 max-w-5xl mx-auto">
           <div className="section-header text-center">
-            <h2 className="font-dot text-2xl sm:text-3xl font-bold text-[var(--text)]">
+            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--text)]">
               Compare every limit
             </h2>
           </div>
@@ -532,7 +528,7 @@ export function PricingPage() {
         {/* Local Payment Methods */}
         <div className="space-y-8 max-w-5xl mx-auto">
           <div className="section-header text-center space-y-2">
-            <h2 className="font-dot text-2xl sm:text-3xl font-bold text-[var(--text)]">
+            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--text)]">
               How Payment &amp; Activation Works
             </h2>
             <p className="text-sm text-[var(--muted)] max-w-2xl mx-auto">
@@ -566,7 +562,7 @@ export function PricingPage() {
             }}
           >
             <div className="flex items-center gap-3">
-              <div className="icon-tile w-10 h-10 rounded-full text-[var(--red)] flex items-center justify-center shrink-0">
+              <div className="icon-tile w-10 h-10 rounded-full text-[var(--accent-text)] flex items-center justify-center shrink-0">
                 <Shield size={20} />
               </div>
               <div>
@@ -581,7 +577,7 @@ export function PricingPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
-                <span className="font-bold text-[var(--red)]">1. Transfer Plan Amount</span>
+                <span className="font-bold text-[var(--accent-text)]">1. Transfer Plan Amount</span>
                 <p className="text-[var(--muted)]">
                   Send PKR {catalog.pro_monthly.price_pkr.toLocaleString()} (Plus), PKR{' '}
                   {catalog.plus_monthly.price_pkr.toLocaleString()} (Pro), or PKR{' '}
@@ -595,14 +591,14 @@ export function PricingPage() {
               </div>
 
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
-                <span className="font-bold text-[var(--red)]">2. Submit Transaction Proof</span>
+                <span className="font-bold text-[var(--accent-text)]">2. Submit Transaction Proof</span>
                 <p className="text-[var(--muted)]">
                   Enter your Transaction ID (TID) on the Plans &amp; Billing page. {REFUND_POLICY_TEXT}
                 </p>
               </div>
 
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
-                <span className="font-bold text-[var(--red)]">
+                <span className="font-bold text-[var(--accent-text)]">
                   3. Manual Verification (Within 24 Hours)
                 </span>
                 <p className="text-[var(--muted)]">
@@ -621,7 +617,7 @@ export function PricingPage() {
             border: '1px solid var(--border)',
           }}
         >
-          <h2 className="text-2xl sm:text-3xl font-bold text-[var(--text)] font-dot">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[var(--text)] font-heading">
             Have a question about plans or billing?
           </h2>
           <p className="text-sm text-[var(--muted)] max-w-lg mx-auto">

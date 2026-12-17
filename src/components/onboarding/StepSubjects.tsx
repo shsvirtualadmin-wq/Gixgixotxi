@@ -29,13 +29,13 @@ export function StepSubjects({ subjects, onSubjectsChange, onNext, onBack }: Ste
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div>
-        <h2 className="font-display" style={{ fontSize: 26, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.02em', marginBottom: 6 }}>
+        <h2 className="font-heading" style={{ fontSize: 26, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.02em', marginBottom: 6 }}>
           Which <span className="text-gradient">subjects</span> will you practice?
         </h2>
         <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>Select all that apply. You can change this later.</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
         {ALL_SUBJECTS.map((s) => {
           const selected = subjects.includes(s.id);
           return (
@@ -58,7 +58,7 @@ export function StepSubjects({ subjects, onSubjectsChange, onNext, onBack }: Ste
             >
               {/* Color dot */}
               <div style={{ width: 10, height: 10, borderRadius: '50%', background: selected ? s.color : 'var(--border)', flexShrink: 0, transition: 'background 200ms' }} />
-              <p style={{ fontSize: 13, fontWeight: 600, color: selected ? s.color : 'var(--text-muted)' }}>{s.label}</p>
+              <p style={{ fontSize: 13, fontWeight: 600, color: selected ? 'var(--text-primary)' : 'var(--text-muted)' }}>{s.label}</p>
             </button>
           );
         })}

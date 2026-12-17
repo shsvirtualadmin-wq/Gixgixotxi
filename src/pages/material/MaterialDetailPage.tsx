@@ -157,8 +157,8 @@ export const MaterialDetailPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6 flex items-center justify-center">
         <div className="glass-panel p-8 max-w-md w-full text-center">
-          <AlertTriangle size={28} className="text-[#D71921] mx-auto mb-3" />
-          <h1 className="font-dot text-xl font-bold text-[var(--text)] mb-2">Could not load study material</h1>
+          <AlertTriangle size={28} className="text-danger mx-auto mb-3" />
+          <h1 className="font-heading text-xl font-bold text-[var(--text)] mb-2">Could not load study material</h1>
           <p className="text-xs text-[var(--text-secondary)] mb-6">
             Please check your connection and try again.
           </p>
@@ -286,7 +286,7 @@ export const MaterialDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => requireAuth('report this study material', () => setReportOpen(true))}
-                className="glass-pill px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[#D71921] inline-flex items-center gap-1.5 cursor-pointer"
+                className="glass-pill px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent-text)] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Flag size={13} />
                 <span>Report</span>
@@ -294,7 +294,7 @@ export const MaterialDetailPage: React.FC = () => {
             </div>
           </div>
 
-          <h1 className="boardly-post-title font-dot text-2xl sm:text-3xl font-bold text-[var(--text)] mb-3 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
+          <h1 className="boardly-post-title font-heading text-2xl sm:text-3xl font-bold text-[var(--text)] mb-3 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
             <MathText text={stripMarkdown(material.title) || material.title} />
           </h1>
 
@@ -339,7 +339,7 @@ export const MaterialDetailPage: React.FC = () => {
           {hasContent && notesText && (
             <div className="rounded-2xl bg-[var(--surface-2)] p-4 sm:p-5 mb-6 min-w-0 max-w-full overflow-x-hidden">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
-                <Eye size={14} className="text-[#D71921]" />
+                <Eye size={14} className="text-[var(--accent-text)]" />
                 <span>Public Overview &amp; Notes Preview</span>
               </div>
               <div className="boardly-post-content text-sm text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
@@ -376,7 +376,7 @@ export const MaterialDetailPage: React.FC = () => {
                   className="glass-row flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl min-w-0"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-xl bg-[#D71921]/15 border border-[#D71921]/30 flex items-center justify-center text-[#D71921] shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
                       <FileText size={20} />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -493,9 +493,9 @@ export const MaterialDetailPage: React.FC = () => {
         {/* Related Practice Link */}
         <div className="glass-panel p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 mb-8 w-full max-w-full min-w-0 box-border overflow-x-hidden">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <BookOpen size={20} className="text-[#D71921] shrink-0" />
+            <BookOpen size={20} className="text-[var(--accent-text)] shrink-0" />
             <div className="min-w-0 flex-1">
-              <h2 className="font-dot text-lg font-bold text-[var(--text)]">
+              <h2 className="font-heading text-lg font-bold text-[var(--text)]">
                 Practice {practiceTarget.label} MCQs
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
@@ -515,12 +515,12 @@ export const MaterialDetailPage: React.FC = () => {
         {relatedMaterials.length > 0 && (
           <section className="glass-panel p-5 sm:p-8 w-full max-w-full min-w-0 box-border overflow-x-hidden">
             <div className="flex items-center justify-between gap-2 mb-4">
-              <h2 className="font-dot text-xl font-bold text-[var(--text)]">
+              <h2 className="font-heading text-xl font-bold text-[var(--text)]">
                 More Study Materials in Library
               </h2>
               <Link
                 to={basePrefix}
-                className="text-xs text-[#D71921] hover:underline font-semibold shrink-0"
+                className="text-xs text-[var(--accent-text)] hover:underline font-semibold shrink-0"
               >
                 Browse All →
               </Link>
@@ -532,7 +532,7 @@ export const MaterialDetailPage: React.FC = () => {
                   to={routes.studyMaterialItem(rm.id, rm.title, basePrefix)}
                   className="boardly-post-card glass-card-interactive p-4 block min-w-0 max-w-full box-border overflow-x-hidden"
                 >
-                  <span className="text-[11px] text-[#D71921] font-semibold uppercase">
+                  <span className="text-[11px] text-[var(--accent-text)] font-semibold uppercase">
                     {rm.subject || 'Study Material'}
                   </span>
                   <h3 className="boardly-post-title text-sm font-bold text-[var(--text)] mt-1 line-clamp-2 [overflow-wrap:anywhere] [word-break:break-word]">{rm.title}</h3>

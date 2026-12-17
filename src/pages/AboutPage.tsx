@@ -43,7 +43,7 @@ export const AboutPage: React.FC = () => {
             <span>Our Mission & Story</span>
           </div>
 
-          <h1 className="font-dot text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text)] mb-4">
+          <h1 className="font-heading text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text)] mb-4">
             Built for Student Excellence Across Pakistan.
           </h1>
 
@@ -66,7 +66,7 @@ export const AboutPage: React.FC = () => {
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
           <div className="glass-card p-7">
             <div className="section-chip mb-3">Founder</div>
-            <h2 className="font-dot text-2xl font-bold text-[var(--text)] mb-2">Muhammad Hashir</h2>
+            <h2 className="font-heading text-2xl font-bold text-[var(--text)] mb-2">Muhammad Hashir</h2>
             <p className="text-xs text-[var(--accent-text)] font-semibold uppercase tracking-wider mb-4">
               Founder &amp; Lead Architect, Boardly
             </p>
@@ -77,7 +77,7 @@ export const AboutPage: React.FC = () => {
 
           <div className="glass-card p-7">
             <div className="section-chip mb-3">Academic Institution</div>
-            <h2 className="font-dot text-2xl font-bold text-[var(--text)] mb-2">SHS Virtual Academy</h2>
+            <h2 className="font-heading text-2xl font-bold text-[var(--text)] mb-2">SHS Virtual Academy</h2>
             <p className="text-xs text-[var(--accent-text)] font-semibold uppercase tracking-wider mb-4">
               Curriculum &amp; Quality Stewardship
             </p>
@@ -91,7 +91,7 @@ export const AboutPage: React.FC = () => {
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-10">
           <div className="glass-card p-6">
             <BookOpen size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Authentic Exam Patterns</h3>
+            <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-2">Authentic Exam Patterns</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Timed practice sessions with university-accurate marking schemes, chapter-by-chapter syllabus tracking, and clear mathematical derivations rendered cleanly across mobile and desktop screens.
             </p>
@@ -99,7 +99,7 @@ export const AboutPage: React.FC = () => {
 
           <div className="glass-card p-6">
             <Users size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Open Student Commons</h3>
+            <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-2">Open Student Commons</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Open peer sharing of handwritten notes, solved past papers, formula sheets, and academic doubt resolution—freely readable by every student without paywalls or login walls for browsing.
             </p>
@@ -107,7 +107,7 @@ export const AboutPage: React.FC = () => {
 
           <div className="glass-card p-6">
             <Award size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Boardly Examiners &amp; Boardly Arena</h3>
+            <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-2">Boardly Examiners &amp; Boardly Arena</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Verified student educators and subject specialists publish public mock exams on Boardly Arena with live standings to keep peers sharp, disciplined, and accountable before test day.
             </p>
@@ -116,7 +116,7 @@ export const AboutPage: React.FC = () => {
 
         {/* How Boardly Works & Academic Standards */}
         <section className="glass-panel p-7 sm:p-9 mb-10 space-y-5">
-          <h2 className="font-dot text-2xl font-bold text-[var(--text)]">
+          <h2 className="font-heading text-2xl font-bold text-[var(--text)]">
             How Boardly Supports Pakistani Exam Candidates
           </h2>
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
@@ -126,7 +126,7 @@ export const AboutPage: React.FC = () => {
             Every public subject directory and chapter index is organized directly around official Class 11 and Class 12 curricula in Physics, Chemistry, Biology, Mathematics, Computer Science, and English. Community contributions in Boardly Commons and the Study Material Library are moderated against our Community Guidelines so students can verify definitions, download concise revision sheets, and report errors directly to our review desk.
           </p>
           <div className="pt-3 border-t border-[var(--border)]">
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">
+            <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-2">
               Editorial Independence &amp; Transparency
             </h3>
             <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
@@ -145,7 +145,7 @@ export const AboutPage: React.FC = () => {
         {/* Bottom CTA */}
         <section className="glass-panel p-8 text-center">
           <Shield size={24} className="text-[var(--accent-text)] mx-auto mb-3" />
-          <h2 className="font-dot text-2xl font-bold text-[var(--text)] mb-2">
+          <h2 className="font-heading text-2xl font-bold text-[var(--text)] mb-2">
             Have Questions or Want to Partner with Us?
           </h2>
           <p className="text-sm text-[var(--muted)] max-w-xl mx-auto mb-6">

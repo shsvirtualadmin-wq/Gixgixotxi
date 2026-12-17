@@ -421,7 +421,7 @@ export const AdminSearchFilterBar = memo(function AdminSearchFilterBar({
           <Filter size={15} />
           <span>{filterLabel}</span>
           {activeFilterCount > 0 && (
-            <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[var(--sa-a1)] text-white text-[10px] font-bold leading-none ag-tabular">
+            <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[var(--sa-pr1,#6c4dff)] text-white text-[10px] font-bold leading-none ag-tabular">
               {activeFilterCount}
             </span>
           )}

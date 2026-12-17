@@ -251,13 +251,13 @@ export const MaterialLibraryPage: React.FC = () => {
                   <div className="space-y-3">
                     {/* Top Row: Type Icon Tile + Title + Subject Chip */}
                     <div className="flex items-start gap-3.5">
-                      <div className="w-12 h-12 rounded-2xl bg-[#D71921]/15 border border-[#D71921]/35 flex items-center justify-center text-[#D71921] dark:text-[#ff6b72] shrink-0">
+                      <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
                         <TypeIcon className="w-6 h-6" />
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#D71921]/15 border border-[#D71921]/35 text-[#D71921] dark:text-[#ff8b90]">
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)]">
                             {item.subject || 'General'}
                           </span>
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">
@@ -267,7 +267,7 @@ export const MaterialLibraryPage: React.FC = () => {
 
                         <Link
                           to={`/material/${buildEntitySlug(item.id, item.title)}`}
-                          className="block text-[16px] font-bold text-[var(--text)] hover:text-[#D71921] dark:hover:text-[#ff6b72] transition-colors line-clamp-2 leading-snug"
+                          className="block text-[16px] font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors line-clamp-2 leading-snug"
                         >
                           {stripMarkdown(item.title) || item.title}
                         </Link>
@@ -300,7 +300,7 @@ export const MaterialLibraryPage: React.FC = () => {
                       to={`/material/${buildEntitySlug(item.id, item.title)}`}
                       className="bg-[var(--surface)] border border-[var(--border)] press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 text-[var(--text)] shrink-0"
                     >
-                      <Eye className="w-3.5 h-3.5 text-[#D71921]" />
+                      <Eye className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                       <span>{firstFile ? 'Open files' : 'Open note'}</span>
                     </Link>
                   </div>
@@ -428,7 +428,7 @@ export const MaterialLibraryPage: React.FC = () => {
               to="/material"
               className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                 !activeSilo
-                  ? 'bg-[#D71921]/15 border-[#D71921]/45 text-[#D71921] dark:text-white'
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-red-border)] text-[var(--accent-text)]'
                   : 'bg-[var(--surface)] hover:bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
               }`}
             >
@@ -437,7 +437,7 @@ export const MaterialLibraryPage: React.FC = () => {
             {activeSilo && (
               <>
                 <span className="text-[var(--text-muted)] text-xs">/</span>
-                <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#D71921]/15 border border-[#D71921]/45 text-[#D71921] dark:text-white">
+                <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)]">
                   {activeSilo.name}
                 </span>
               </>
@@ -467,12 +467,12 @@ export const MaterialLibraryPage: React.FC = () => {
           />
           <div className="relative z-10 space-y-3">
             {/* Small Doto label "STUDY RESOURCE INDEX" (not a red button) */}
-            <div className="font-doto-title text-[11px] tracking-[0.18em] text-[var(--text-secondary)] uppercase">
+            <div className="font-heading text-[11px] tracking-[0.18em] text-[var(--text-secondary)] uppercase">
               STUDY RESOURCE INDEX
             </div>
 
             {/* Doto title "Study Material Library" (28px) */}
-            <h1 className="font-doto-title text-[26px] sm:text-[28px] leading-tight text-[var(--text)]">
+            <h1 className="font-heading text-[26px] sm:text-[28px] leading-tight text-[var(--text)]">
               {activeSilo
                 ? `${activeSilo.name} Study Material`
                 : 'Study Material Library'}
@@ -558,7 +558,7 @@ export const MaterialLibraryPage: React.FC = () => {
 
           {/* Resource-Type Filter as an iOS-style Menu Chip */}
           <div className="bg-[var(--surface)] border border-[var(--border)] min-h-[48px] px-4 flex items-center gap-2 shrink-0">
-            <Filter className="w-4 h-4 text-[#D71921] shrink-0 pointer-events-none" />
+            <Filter className="w-4 h-4 text-[var(--accent-text)] shrink-0 pointer-events-none" />
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
@@ -600,7 +600,7 @@ export const MaterialLibraryPage: React.FC = () => {
           </div>
         ) : fetchError ? (
           <div className="boardly-glass-card rounded-[28px] p-8 text-center space-y-3">
-            <AlertCircle className="w-10 h-10 text-[#D71921] mx-auto" />
+            <AlertCircle className="w-10 h-10 text-danger mx-auto" />
             <h2 className="text-base font-bold text-[var(--text)]">
               Could not load study material
             </h2>
@@ -666,7 +666,7 @@ export const MaterialLibraryPage: React.FC = () => {
               <nav aria-label="Material pages" className="md:col-span-2 flex items-center justify-center gap-3 flex-wrap py-3 text-sm">
                 <button type="button" disabled={!page} onClick={()=>goToPage(page-1)} className="rounded-full border px-4 min-h-11 disabled:opacity-40">Previous</button>
                 <span aria-live="polite">{page+1} / {pageCount}</span>
-                <button type="button" disabled={page+1>=pageCount} onClick={()=>goToPage(page+1)} className="rounded-full bg-[#D71921] text-white px-5 min-h-11 disabled:opacity-40">Next</button>
+                <button type="button" disabled={page+1>=pageCount} onClick={()=>goToPage(page+1)} className="rounded-full bg-[var(--accent)] text-[var(--text-on-accent)] px-5 min-h-11 disabled:opacity-40">Next</button>
               </nav>
             )}
             {filteredMaterials.length > 0 && filteredMaterials.length < materialFirstAfter && (

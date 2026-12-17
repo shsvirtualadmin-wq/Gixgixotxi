@@ -171,12 +171,12 @@ export function ContactPage() {
         {/* Header */}
         <div className="section-header max-w-3xl mx-auto text-center space-y-4">
           <div className="section-chip section-chip-red">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
             <span>Student Helpdesk</span>
           </div>
           <h1
-            className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight font-dot"
-            style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+            className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight font-heading"
+            style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
           >
             Contact Boardly Support
           </h1>
@@ -190,7 +190,7 @@ export function ContactPage() {
           <div className="lg:col-span-5 space-y-4">
             {/* Phone & WhatsApp Card */}
             <div className="glass-card p-6 space-y-3 rounded-[24px]">
-              <div className="w-10 h-10 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--red)] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center">
                 <MessageCircle size={20} />
               </div>
               <div>
@@ -206,7 +206,7 @@ export function ContactPage() {
               </div>
 
               <div className="pt-2 space-y-2">
-                <div className="text-base font-bold text-[var(--text)] font-dot">
+                <div className="text-base font-bold text-[var(--text)] font-heading">
                   0305 8969050
                 </div>
 
@@ -221,7 +221,7 @@ export function ContactPage() {
                   </a>
                   <a
                     href="tel:+923058969050"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full glass-pill text-[var(--text)] hover:border-[var(--red)] transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full glass-pill text-[var(--text)] hover:border-[var(--accent-text)] transition-colors"
                   >
                     <Phone size={12} />
                     <span>Call Direct</span>
@@ -250,7 +250,7 @@ export function ContactPage() {
               <div className="pt-2">
                 <a
                   href="mailto:support@boardly.cfd"
-                  className="text-sm font-semibold text-[var(--red)] hover:underline break-all"
+                  className="text-sm font-semibold text-[var(--accent-text)] hover:underline break-all"
                 >
                   support@boardly.cfd
                 </a>
@@ -281,8 +281,8 @@ export function ContactPage() {
             <div className="glass-panel p-6 sm:p-8 space-y-6 rounded-[32px]">
               <div>
                 <h2
-                  className="text-xl font-bold text-[var(--text)] font-dot"
-                  style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+                  className="text-xl font-bold text-[var(--text)] font-heading"
+                  style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
                 >
                   Send an Inquiry
                 </h2>
@@ -311,7 +311,7 @@ export function ContactPage() {
               {ticketSavedOnly && (
                 <div className="p-5 rounded-2xl glass-row space-y-2">
                   <div className="flex items-center gap-2 text-[var(--text)] font-semibold text-sm">
-                    <CheckCircle2 size={18} className="text-[var(--red)]" />
+                    <CheckCircle2 size={18} className="text-success" />
                     <span>Inquiry Logged on Helpdesk</span>
                   </div>
                   <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
@@ -360,7 +360,7 @@ export function ContactPage() {
                       htmlFor="contact-name"
                       className="text-xs font-semibold text-[var(--text)] block mb-1.5"
                     >
-                      Your Full Name <span className="text-[var(--red)]">*</span>
+                      Your Full Name <span className="text-danger">*</span>
                     </label>
                     <input
                       id="contact-name"
@@ -374,7 +374,7 @@ export function ContactPage() {
                       style={{ height: '52px' }}
                     />
                     {fieldErrors.name && (
-                      <p className="text-xs text-[var(--red)] mt-1">{fieldErrors.name}</p>
+                      <p className="text-xs text-danger mt-1">{fieldErrors.name}</p>
                     )}
                   </div>
 
@@ -385,7 +385,7 @@ export function ContactPage() {
                         htmlFor="contact-email"
                         className="text-xs font-semibold text-[var(--text)] block mb-1.5"
                       >
-                        Email Address <span className="text-[var(--red)]">*</span>
+                        Email Address <span className="text-danger">*</span>
                       </label>
                       <input
                         id="contact-email"
@@ -399,7 +399,7 @@ export function ContactPage() {
                         style={{ height: '52px' }}
                       />
                       {fieldErrors.email && (
-                        <p className="text-xs text-[var(--red)] mt-1">{fieldErrors.email}</p>
+                        <p className="text-xs text-danger mt-1">{fieldErrors.email}</p>
                       )}
                     </div>
 
@@ -428,7 +428,7 @@ export function ContactPage() {
                       htmlFor="contact-message"
                       className="text-xs font-semibold text-[var(--text)] block mb-1.5"
                     >
-                      Message / Question <span className="text-[var(--red)]">*</span>
+                      Message / Question <span className="text-danger">*</span>
                     </label>
                     <textarea
                       id="contact-message"
@@ -443,7 +443,7 @@ export function ContactPage() {
                     />
                     <div className="flex justify-between items-center text-[11px] text-[var(--muted)] mt-1">
                       {fieldErrors.message ? (
-                        <span className="text-[var(--red)]">{fieldErrors.message}</span>
+                        <span className="text-danger">{fieldErrors.message}</span>
                       ) : (
                         <span>Minimum 10 characters</span>
                       )}
@@ -482,12 +482,12 @@ export function ContactPage() {
         {/* Helpful Support Topics Guide (300+ original words for students & transparency) */}
         <section className="max-w-5xl mx-auto glass-panel p-6 sm:p-8 rounded-[28px] space-y-6">
           <div className="space-y-2">
-            <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
+            <h2 className="font-heading text-xl sm:text-2xl font-bold text-[var(--text)]">
               How Our Student Helpdesk Can Assist You
             </h2>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
               Every message sent through this form or emailed directly to{' '}
-              <a href="mailto:support@boardly.cfd" className="text-[var(--red)] font-semibold hover:underline">
+              <a href="mailto:support@boardly.cfd" className="text-[var(--accent-text)] font-semibold hover:underline">
                 support@boardly.cfd
               </a>{' '}
               is reviewed by the Boardly Technologies &amp; SHS Virtual Academy support team in Pakistan. Including your registered email address, relevant subject or chapter name, or transaction reference helps us resolve your request on the very first reply.

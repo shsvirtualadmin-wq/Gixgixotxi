@@ -91,7 +91,7 @@ const TIER_VISUAL: Record<
   pro: {
     borderColor: 'var(--seal-pro-border)',
     checkColor: 'var(--seal-pro-text)',
-    btnStyle: { background: 'linear-gradient(135deg, #0d9488, #0f766e)', color: '#ffffff' },
+    btnStyle: { background: 'var(--accent)', color: 'var(--text-on-accent)' },
     accentText: 'var(--seal-pro-text)',
     chipBg: 'var(--seal-pro-bg)',
     chipBorder: 'var(--seal-pro-border)',
@@ -99,7 +99,7 @@ const TIER_VISUAL: Record<
   plus: {
     borderColor: 'var(--seal-plus-border)',
     checkColor: 'var(--seal-plus-text)',
-    btnStyle: { background: 'linear-gradient(135deg, #db2777, #9333ea)', color: '#ffffff' },
+    btnStyle: { background: 'var(--accent)', color: 'var(--text-on-accent)' },
     accentText: 'var(--seal-plus-text)',
     chipBg: 'var(--seal-plus-bg)',
     chipBorder: 'var(--seal-plus-border)',
@@ -108,8 +108,8 @@ const TIER_VISUAL: Record<
     borderColor: 'var(--seal-max-border)',
     checkColor: 'var(--seal-max-text)',
     btnStyle: {
-      background: 'linear-gradient(135deg, #2563eb, #4f46e5 55%, #7c3aed)',
-      color: '#ffffff',
+      background: 'var(--accent)',
+      color: 'var(--text-on-accent)',
     },
     accentText: 'var(--seal-max-text)',
     chipBg: 'var(--seal-max-bg)',
@@ -587,12 +587,12 @@ export function PlansBillingPage() {
                 className="mt-4 flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-[13px] font-semibold"
                 style={{
                   backgroundColor: 'var(--bg)',
-                  border: '1px solid rgba(111, 107, 255, 0.35)',
+                  border: '1px solid var(--seal-max-border)',
                   color: 'var(--text)',
                 }}
               >
                 <span className="inline-flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[#8b85ff] shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 text-[var(--seal-max-text)] shrink-0" />
                   <span>
                     {planStatus.isSuperAdmin
                       ? `${BOARDLY_PLANS.max.name} (Admin)`
@@ -862,7 +862,7 @@ export function PlansBillingPage() {
               className="min-h-[42px] rounded-full px-3 sm:px-4 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
               style={
                 billingCycle === 'monthly'
-                  ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }
                   : { backgroundColor: 'transparent', color: 'var(--text-muted)' }
               }
             >
@@ -876,14 +876,14 @@ export function PlansBillingPage() {
               className="min-h-[42px] rounded-full px-2.5 sm:px-4 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               style={
                 billingCycle === 'annual'
-                  ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }
                   : { backgroundColor: 'transparent', color: 'var(--text-muted)' }
               }
             >
               <span>Yearly</span>
               <span
                 className="rounded-full px-2 py-0.5 text-[10px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
-                style={{ backgroundColor: '#10b981', color: '#ffffff' }}
+                style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success)' }}
               >
                 {discountPercent === DEFAULT_ANNUAL_DISCOUNT_PERCENT
                   ? t('plans.saveTwoMonths')
@@ -980,7 +980,7 @@ export function PlansBillingPage() {
                   >
                     <X
                       className="mt-0.5 h-[18px] w-[18px] shrink-0"
-                      style={{ color: '#6b7a96' }}
+                      style={{ color: 'var(--text-muted)' }}
                       strokeWidth={2.8}
                     />
                     <span>{ex}</span>
@@ -1031,7 +1031,7 @@ export function PlansBillingPage() {
                         background:
                           isCurrentOrSuperAdminMax && visual.btnStyle?.background
                             ? String(visual.btnStyle.background)
-                            : '#be185d',
+                            : 'var(--accent-hover)',
                       }}
                     >
                       {topPillText}
@@ -1195,11 +1195,11 @@ export function PlansBillingPage() {
                 <div
                   className="rounded-2xl px-3 py-2"
                   style={{
-                    backgroundColor: 'rgba(52, 232, 176, 0.08)',
-                    border: '1px solid rgba(52, 232, 176, 0.35)',
+                    backgroundColor: 'var(--seal-pro-bg)',
+                    border: '1px solid var(--seal-pro-border)',
                   }}
                 >
-                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#0a8f8a' }}>
+                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: 'var(--seal-pro-text)' }}>
                     <PlanSeal tier="pro" size={12} />
                     <span>Plus</span>
                   </div>
@@ -1211,11 +1211,11 @@ export function PlansBillingPage() {
                 <div
                   className="rounded-2xl px-3 py-2"
                   style={{
-                    backgroundColor: 'rgba(255, 107, 176, 0.08)',
-                    border: '1px solid rgba(255, 107, 176, 0.38)',
+                    backgroundColor: 'var(--seal-plus-bg)',
+                    border: '1px solid var(--seal-plus-border)',
                   }}
                 >
-                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#d63384' }}>
+                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: 'var(--seal-plus-text)' }}>
                     <PlanSeal tier="plus" size={12} />
                     <span>Pro</span>
                   </div>
@@ -1227,11 +1227,11 @@ export function PlansBillingPage() {
                 <div
                   className="rounded-2xl px-3 py-2"
                   style={{
-                    backgroundColor: 'rgba(111, 107, 255, 0.1)',
-                    border: '1px solid rgba(111, 107, 255, 0.42)',
+                    backgroundColor: 'var(--seal-max-bg)',
+                    border: '1px solid var(--seal-max-border)',
                   }}
                 >
-                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#6f6bff' }}>
+                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: 'var(--seal-max-text)' }}>
                     <PlanSeal tier="max" size={12} />
                     <span>Max</span>
                   </div>

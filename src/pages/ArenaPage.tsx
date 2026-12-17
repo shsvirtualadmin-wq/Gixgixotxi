@@ -19,7 +19,7 @@ export function ArenaPage() {
         </div>
         <h1
           className="font-dot text-2xl sm:text-4xl font-extrabold text-[var(--text)] tracking-tight"
-          style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+          style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
         >
           Boardly Arena: Mock Exams &amp; Live Battles
         </h1>

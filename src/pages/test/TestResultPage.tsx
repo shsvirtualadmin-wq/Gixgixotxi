@@ -166,22 +166,14 @@ export function TestResultPage() {
         {/* Score includes the test marking scheme. Accuracy uses answered questions only. */}
         <div className="flex items-baseline justify-center gap-3 flex-wrap max-w-full ltr-nums">
           <span
-            className="font-dot tabular-nums text-5xl sm:text-7xl font-extrabold leading-none"
+            className="font-[family-name:var(--font-stats)] tabular-nums text-5xl sm:text-7xl font-extrabold leading-none"
             style={{
-              background:
-                percentage >= 70
-                  ? 'linear-gradient(135deg, #34D399, #10B981)'
-                  : percentage >= 40
-                  ? 'linear-gradient(135deg, #FBBF24, #FB923C)'
-                  : 'linear-gradient(135deg, #F87171, #EF4444)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
+              color: percentage >= 70 ? 'var(--success)' : percentage >= 40 ? 'var(--warning)' : 'var(--danger)',
             }}
           >
             {formatNumber(percentage)}%
           </span>
-          <span className="font-dot text-xl sm:text-2xl font-bold text-[var(--text-muted)]">
+          <span className="font-heading text-xl sm:text-2xl font-bold text-[var(--text-muted)]">
             ({formatNumber(score)} / {formatNumber(attempt.maxMarks || total)})
           </span>
         </div>
@@ -252,22 +244,22 @@ export function TestResultPage() {
         {/* Key Metrics Row: 2-column grid on mobile, 4-column on desktop */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full max-w-xl mt-2 min-w-0">
           <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
-            <p className="font-dot text-xl sm:text-2xl font-extrabold text-[var(--success)] ltr-nums">{formatNumber(correctCount)}</p>
+            <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--success)] ltr-nums">{formatNumber(correctCount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.correct')}</p>
           </div>
 
           <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
-            <p className="font-dot text-xl sm:text-2xl font-extrabold text-[var(--danger)] ltr-nums">{formatNumber(wrongCount)}</p>
+            <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--danger)] ltr-nums">{formatNumber(wrongCount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.incorrect')}</p>
           </div>
 
           <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
-            <p className="font-dot text-xl sm:text-2xl font-extrabold text-[var(--text-muted)] ltr-nums">{formatNumber(unansweredCount)}</p>
+            <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--text-muted)] ltr-nums">{formatNumber(unansweredCount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.skipped')}</p>
           </div>
 
           <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
-            <p className="font-dot text-xl sm:text-2xl font-extrabold text-[var(--text)] ltr-nums">
+            <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--text)] ltr-nums">
               {formatTime(attempt.timeTakenSeconds)}
             </p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.timeTaken')}</p>
@@ -372,7 +364,7 @@ export function TestResultPage() {
       <div id="answer-review" className="min-w-0 max-w-full scroll-mt-24">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 min-w-0 max-w-full">
           <div className="text-start">
-            <h3 className="font-dot text-lg sm:text-xl font-bold text-[var(--text)]">
+            <h3 className="font-heading text-lg sm:text-xl font-bold text-[var(--text)]">
               {t('test.reviewAnswers')}
             </h3>
             <p className="text-xs sm:text-sm text-[var(--text-muted)]">
@@ -398,7 +390,7 @@ export function TestResultPage() {
                   onClick={() => setFilter(tab.id)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#6C4DFF] text-white font-semibold shadow-sm'
+                      ? 'bg-[var(--accent)] text-white font-semibold shadow-sm'
                       : 'glass-pill text-[var(--text-muted)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -532,7 +524,7 @@ export function TestResultPage() {
                           {/* Letter Badge on EVERY option + Check/X marker */}
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span
-                              className={`text-[11px] font-dot font-bold px-1.5 py-0.5 rounded border border-[var(--glass-border)] ${
+                              className={`text-[11px] font-heading font-bold px-1.5 py-0.5 rounded border border-[var(--glass-border)] ${
                                 isOptionCorrect
                                   ? 'bg-[var(--success)] text-white'
                                   : isUserChoice

@@ -161,6 +161,7 @@ await test('all 22 banks resolve their own crests; unavailable crests do not bre
   await mkdir(dir, { recursive: true });
   const realFetch = globalThis.fetch;
   const requests = [];
+  const imageCount = pdf => (pdf.toString('latin1').match(/\/Subtype \/Image\b/g) || []).length;
   let missing = false;
   globalThis.fetch = async (resource, options) => {
     if (!resource.startsWith('/pdf-bank-logos/')) return realFetch(resource, options);
@@ -177,7 +178,9 @@ await test('all 22 banks resolve their own crests; unavailable crests do not bre
       await exportTestToPdf({ ...opts, title, university, questions: opts.questions.slice(0, 2) });
       assert.equal(requests.at(-1), `/pdf-bank-logos/${slug}.png`);
       const pdf = await readFile(`${title}_Boardly.pdf`);
-      assert.match(pdf.toString('latin1'), /\/Subtype \/Image\b/);
+      // The first two images are the embedded Boardly lockup and print watermark.
+      // A successful fetch adds a separate university crest.
+      assert.ok(imageCount(pdf) > 2, slug);
       const paper = await extractText(new Uint8Array(pdf));
       assert.ok(paper.text[0].includes(university), slug);
       assert.match(paper.text[0], /2\s+MCQs/);
@@ -189,7 +192,7 @@ await test('all 22 banks resolve their own crests; unavailable crests do not bre
     await exportTestToPdf({ ...opts, title: 'Offline', university: 'uni_nust_net', questions: opts.questions.slice(0, 2) });
     assert.equal(requests.at(-1), '/pdf-bank-logos/nust-net.png');
     const offline = await readFile('Offline_Boardly.pdf');
-    assert.doesNotMatch(offline.toString('latin1'), /\/Subtype \/Image\b/);
+    assert.equal(imageCount(offline), 2, 'only the embedded brand mark and watermark remain offline');
     const paper = await extractText(new Uint8Array(offline));
     assert.match(paper.text[0], /NUST \(NET\)/);
   } finally {

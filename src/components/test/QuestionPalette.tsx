@@ -42,7 +42,7 @@ export const QuestionPalette = memo(function QuestionPalette({
       <section>
         <header className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3.5">
           <div>
-            <h3 id={headingId} className="font-dot text-base font-bold">{t('test.paletteTitle')}</h3>
+            <h3 id={headingId} className="font-heading text-base font-bold">{t('test.paletteTitle')}</h3>
             <p className="text-xs text-[var(--text-muted)]">
               {t('test.questionOf', { current: formatNumber(currentIndex + 1), total: formatNumber(totalQuestions) })}
             </p>
@@ -76,7 +76,7 @@ export const QuestionPalette = memo(function QuestionPalette({
                 aria-label={label}
                 aria-current={isCurrent ? 'step' : undefined}
                 onClick={() => { onSelectIndex(i); onClose(); }}
-                className={`relative grid min-h-11 min-w-0 place-items-center rounded-xl border font-dot text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] motion-safe:transition-transform motion-safe:active:scale-95 ${
+                className={`relative grid min-h-11 min-w-0 place-items-center rounded-xl border font-heading text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] motion-safe:transition-transform motion-safe:active:scale-95 ${
                   isCurrent ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                     : isAnswered ? 'border-[var(--accent)] bg-[var(--accent)]/10'
                     : 'border-[var(--border)] bg-[var(--surface-2)]'

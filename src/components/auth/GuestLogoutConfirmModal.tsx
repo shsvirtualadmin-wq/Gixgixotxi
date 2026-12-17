@@ -51,7 +51,7 @@ export const GuestLogoutConfirmModal: React.FC<GuestLogoutConfirmModalProps> = (
               Log out of guest account?
             </h2>
             {username && (
-              <p className="text-xs font-mono text-[var(--text-muted)]">@{username}</p>
+              <p className="text-xs break-all text-[var(--text-muted)]">@{username}</p>
             )}
           </div>
         </div>
@@ -69,7 +69,7 @@ export const GuestLogoutConfirmModal: React.FC<GuestLogoutConfirmModalProps> = (
             data-testid="guest-logout-create-account-btn"
             disabled={loading}
             onClick={onCreateAccount}
-            className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 text-center transition-colors cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--text-on-accent)] font-semibold text-sm flex items-center justify-center gap-2 text-center transition-colors cursor-pointer disabled:opacity-50"
           >
             <UserPlus className="w-4 h-4 shrink-0" />
             <span>Connect email / Create account</span>

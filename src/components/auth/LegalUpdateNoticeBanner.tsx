@@ -99,7 +99,7 @@ export const LegalUpdateNoticeBanner: React.FC = () => {
           type="button"
           onClick={handleAccept}
           disabled={submitting}
-          className="px-3 py-1 rounded-full bg-[#D71921] text-white font-semibold text-[11px] cursor-pointer hover:opacity-90 transition-opacity shrink-0"
+          className="px-3 py-1 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--text-on-accent)] font-semibold text-[11px] cursor-pointer hover:opacity-90 transition-opacity shrink-0"
         >
           OK
         </button>

@@ -25,12 +25,12 @@ export function GrandLineAboutPage() {
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto space-y-5">
           <div className="section-chip section-chip-red">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
             <span>Feature &bull; Open Challenges</span>
           </div>
           <h1
-            className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight leading-tight font-dot"
-            style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+            className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight leading-tight font-heading"
+            style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
           >
             Welcome to {GRAND_LINE_NAME}
           </h1>
@@ -52,12 +52,12 @@ export function GrandLineAboutPage() {
         {/* 4 Architectural Pillars */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
           <div className="glass-card p-6 space-y-3 rounded-[24px]">
-            <div className="w-10 h-10 rounded-2xl bg-red-500/10 border border-red-500/20 text-[#D71921] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-accent-soft border border-accent/20 text-accent-text flex items-center justify-center">
               <Compass size={20} />
             </div>
             <h3
-              className="text-lg font-bold text-[var(--text)] font-dot"
-              style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+              className="text-lg font-bold text-[var(--text)] font-heading"
+              style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
             >
               1. What is {GRAND_LINE_NAME}?
             </h3>
@@ -71,8 +71,8 @@ export function GrandLineAboutPage() {
               <Zap size={20} />
             </div>
             <h3
-              className="text-lg font-bold text-[var(--text)] font-dot"
-              style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+              className="text-lg font-bold text-[var(--text)] font-heading"
+              style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
             >
               2. How It Works
             </h3>
@@ -86,8 +86,8 @@ export function GrandLineAboutPage() {
               <Trophy size={20} />
             </div>
             <h3
-              className="text-lg font-bold text-[var(--text)] font-dot"
-              style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+              className="text-lg font-bold text-[var(--text)] font-heading"
+              style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
             >
               3. The Leaderboard Mechanics
             </h3>
@@ -101,8 +101,8 @@ export function GrandLineAboutPage() {
               <Award size={20} />
             </div>
             <h3
-              className="text-lg font-bold text-[var(--text)] font-dot"
-              style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+              className="text-lg font-bold text-[var(--text)] font-heading"
+              style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
             >
               4. How Captains Publish
             </h3>
@@ -115,8 +115,8 @@ export function GrandLineAboutPage() {
         {/* Bottom CTA */}
         <div className="text-center pt-8 border-t border-[var(--border)] max-w-xl mx-auto space-y-4">
           <h2
-            className="text-2xl font-bold text-[var(--text)] font-dot"
-            style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
+            className="text-2xl font-bold text-[var(--text)] font-heading"
+            style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
           >
             Ready to test your mettle?
           </h2>

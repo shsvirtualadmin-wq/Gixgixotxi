@@ -102,7 +102,7 @@ export function StepSummary({ data, onBack, onComplete }: StepSummaryProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div>
-        <h2 className="font-display" style={{ fontSize: 26, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.02em', marginBottom: 6 }}>
+        <h2 className="font-heading" style={{ fontSize: 26, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.02em', marginBottom: 6 }}>
           <span className="text-gradient">Almost there!</span> Review your setup
         </h2>
         <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>You can update your subjects anytime in Settings.</p>

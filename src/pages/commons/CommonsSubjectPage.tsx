@@ -123,7 +123,7 @@ export const CommonsSubjectPage: React.FC = () => {
           <LineLoader context="dashboard" variant="section" />
         ) : loadError ? (
           <div className="glass-panel p-10 text-center">
-            <AlertTriangle size={28} className="text-[#D71921] mx-auto mb-3" />
+            <AlertTriangle size={28} className="text-danger mx-auto mb-3" />
             <h2 className="font-dot text-xl font-bold text-primary mb-2">
               Could not load {subjectTitle} posts
             </h2>

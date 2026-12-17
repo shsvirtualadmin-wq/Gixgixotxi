@@ -311,7 +311,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
                 <Link
                   to="/terms"
                   onClick={onClose}
-                  className="underline text-[var(--text)] hover:text-[#D71921]"
+                  className="underline text-[var(--text)] hover:text-[var(--accent-text)]"
                 >
                   {t('settings.termsOfService')}
                 </Link>{' '}
@@ -319,7 +319,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
                 <Link
                   to="/privacy"
                   onClick={onClose}
-                  className="underline text-[var(--text)] hover:text-[#D71921]"
+                  className="underline text-[var(--text)] hover:text-[var(--accent-text)]"
                 >
                   {t('settings.privacyPolicy')}
                 </Link>
@@ -329,7 +329,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
               <button
                 type="submit"
                 disabled={loading || googleLoading}
-                className="btn-red relative overflow-hidden w-full cursor-pointer disabled:opacity-70"
+                className="btn-primary relative overflow-hidden w-full cursor-pointer disabled:opacity-70"
                 style={{ height: '48px' }}
               >
                 <span>{loading ? t('auth.upgradingAccount') : t('auth.createAccount')}</span>

@@ -12,11 +12,9 @@ const reveal = [
   "main .grid > :is(article,section)",
   card,
   hero + " :is(h1,p,[data-actions],[data-preview])",
-  ".boardly-mobile-menu-panel-slot a",
-  '[role="menuitem"]',
 ].join(",");
 const skip =
-  '[data-boardly-motion-static], [contenteditable], [role="timer"], time, [aria-live], .katex, pre, [data-motion-skip]';
+  '[data-boardly-motion-static], [data-motion-edge], [role="dialog"], dialog, [contenteditable], [role="timer"], time, [aria-live], .katex, pre, [data-motion-skip]';
 // One predictable entrance direction prevents adjacent elements from
 // colliding visually as they reveal during scroll.
 const effects = ["translateY(14px)"];
@@ -88,7 +86,7 @@ function installTouchMotion() {
       pending.delete(el);
       observer.unobserve(el);
       if (!el.isConnected || el.hasAttribute('data-boardly-route-enter') || el.closest(
-        '[data-boardly-motion-static], [data-motion-skip], [aria-live], [role="timer"], time, .katex, pre'
+        '[data-boardly-motion-static], [data-motion-skip], [data-motion-edge], [aria-live], [role="timer"], [role="dialog"], dialog, time, .katex, pre'
       )) continue;
       seen.add(el);
       el.animate(
@@ -107,7 +105,7 @@ function installTouchMotion() {
 
   function visit(el: HTMLElement) {
     if (!el.matches(selector) || seen.has(el) || pending.has(el)) return;
-    if (el.closest('header,nav,footer,[role="navigation"],[data-boardly-motion-static], [data-motion-skip]')) return;
+    if (el.closest('header,nav,footer,[role="navigation"],[role="dialog"],dialog,[data-boardly-motion-static], [data-motion-skip]')) return;
     // Animate the outer card surface once, not every nested card-like region.
     if (el.parentElement?.closest(selector)) return;
     pending.add(el);
@@ -222,8 +220,7 @@ function installMotion() {
       if (
         !el.isConnected ||
         el.closest(skip) ||
-        (el.style.transform &&
-          !el.closest(".boardly-mobile-menu-panel-slot")) ||
+        el.style.transform ||
         (el.style.opacity === "0" &&
           !el.closest(".boardly-mobile-menu-panel-slot")) ||
         el.contains(document.activeElement)

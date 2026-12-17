@@ -258,7 +258,7 @@ export const McqChapterPage: React.FC = () => {
             </div>
           </div>
 
-          <h1 className="font-dot text-3xl sm:text-4xl font-bold text-[var(--text)] mb-3">
+          <h1 className="font-heading text-3xl sm:text-4xl font-bold text-[var(--text)] mb-3">
             {matchedChapterTitle} — {uniMeta ? `${uniMeta.name} ` : ''}
             {subjectName} MCQs
           </h1>
@@ -312,11 +312,11 @@ export const McqChapterPage: React.FC = () => {
                 <span>{sampleQuestions.filter(q => q.correctIndex >= 0 && selectedAnswers[q.id] === q.correctIndex).length} correct</span>
               </p>
               <progress aria-label="Sample practice progress" max={sampleQuestions.length}
-                value={Object.keys(selectedAnswers).length} className="mt-2 w-full accent-[#bc1420]" />
+                value={Object.keys(selectedAnswers).length} className="mt-2 w-full accent-[var(--accent)]" />
             </div>
           )}
           <div className="flex flex-wrap gap-2 items-center justify-between">
-            <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
+            <h2 className="font-heading text-xl sm:text-2xl font-bold text-[var(--text)]">
               {chapterQuestions ? 'Chapter Sample Questions' : `General ${subjectName} Sample Questions`}
             </h2>
             <div className="flex items-center gap-3 flex-wrap">
@@ -358,7 +358,7 @@ export const McqChapterPage: React.FC = () => {
               <React.Fragment key={mcq.id}>
                 <div className="glass-card p-6 sm:p-7">
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="font-dot text-sm font-bold text-[var(--accent-text)]">
+                  <span className="font-heading text-sm font-bold text-[var(--accent-text)]">
                     Question {String(qIdx + 1).padStart(2, '0')}
                   </span>
                   <span className="glass-pill px-2.5 py-0.5 text-[11px] text-[var(--muted)]">
@@ -401,7 +401,7 @@ export const McqChapterPage: React.FC = () => {
                         className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left text-xs sm:text-sm boardly-motion-control cursor-pointer ${optionStyle}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-6 h-6 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center font-mono text-xs shrink-0">
+                          <span className="w-6 h-6 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center font-sans text-xs shrink-0">
                             {String.fromCharCode(65 + optIdx)}
                           </span>
                           <div className="min-w-0">
@@ -440,7 +440,7 @@ export const McqChapterPage: React.FC = () => {
                     </div>
                     {mcq.explanation.trim().length > 0 && (
                       <div className="p-4 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-                        <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent-text)] block mb-1.5">
+                        <span className="text-[11px] font-sans uppercase tracking-wider text-[var(--accent-text)] block mb-1.5">
                           Explanation
                         </span>
                         <MathText text={mcq.explanation} block />
@@ -485,7 +485,7 @@ export const McqChapterPage: React.FC = () => {
 
         {/* Sign in to Practice & Save Progress Banner */}
         <section className="glass-panel p-8 text-center mb-8">
-          <h2 className="font-dot text-2xl font-bold text-[var(--text)] mb-2">
+          <h2 className="font-heading text-2xl font-bold text-[var(--text)] mb-2">
             Ready to Master All {matchedChapterTitle} Questions?
           </h2>
           <p className="text-xs sm:text-sm text-[var(--muted)] max-w-xl mx-auto mb-6">
@@ -515,7 +515,7 @@ export const McqChapterPage: React.FC = () => {
         {relatedChapters.length > 0 && (
           <section className="glass-panel p-6 sm:p-8">
             <div className="flex items-center justify-between gap-2 mb-4">
-              <h2 className="font-dot text-xl font-bold text-[var(--text)]">
+              <h2 className="font-heading text-xl font-bold text-[var(--text)]">
                 More Chapters in {uniMeta ? `${uniMeta.name} ` : ''}
                 {subjectName}
               </h2>

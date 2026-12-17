@@ -47,7 +47,7 @@ export const FaqSection = React.memo(function FaqSection() {
           <div className="flex justify-center mb-4">
             <span className="section-chip inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold font-heading tracking-wide">
               <span
-                className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
+                className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
                 aria-hidden="true"
               />
               Got Questions?
@@ -56,9 +56,9 @@ export const FaqSection = React.memo(function FaqSection() {
 
           {/* Heading in pixel font */}
           <h2
-            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3.5"
+            className="font-heading font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3.5"
             style={{
-              fontFamily: 'var(--font-dot)',
+              fontFamily: 'var(--font-heading)',
               letterSpacing: '0.01em',
               fontWeight: 800,
               fontSize: 'clamp(26px, 3.6vw, 38px)',
@@ -96,7 +96,7 @@ export const FaqSection = React.memo(function FaqSection() {
                   aria-expanded={isOpen}
                   aria-controls={answerId}
                   onClick={() => toggle(idx)}
-                  className="w-full text-left flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer rounded-[24px] sm:rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D71921] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+                  className="w-full text-left flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer rounded-[24px] sm:rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
                 >
                   <span
                     className="text-[15px] sm:text-[16px] font-semibold text-[var(--text)] leading-snug tracking-[-0.015em]"

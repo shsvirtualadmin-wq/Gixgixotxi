@@ -127,7 +127,7 @@ export function StatusBanner({
               {t('plans.currentPlan')}
             </span>
             <span
-              className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase px-2.5 py-0.5 rounded-md font-bold border"
+              className="inline-flex items-center gap-1.5 text-[11px] font-heading uppercase px-2.5 py-0.5 rounded-md font-bold border"
               style={
                 isMaxActive
                   ? {

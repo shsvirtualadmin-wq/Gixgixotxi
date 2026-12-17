@@ -21,19 +21,19 @@ html:not(.ui-glass) .lg-glass-uni-section {
 }
 
 /* ==========================================================================
-   A1 & A3 — TOKENS, SURFACES & SINGLE RED ACCENT (#6C4DFF)
+   A1 & A3 — TOKENS, SURFACES & APPROVED VIOLET ACCENT
    ========================================================================== */
 html.ui-glass {
   /* Core backgrounds (synced with canonical dark tokens) */
-  --bg: #09090d;
-  --bg-2: #1c1c26;
-  --surface: #13131a;
-  --surface-raised: #1c1c26;
+  --bg: var(--bodi-midnight);
+  --bg-2: var(--bodi-midnight-raised);
+  --surface: var(--bodi-midnight-surface);
+  --surface-raised: var(--bodi-midnight-raised);
   --card: var(--surface);
   --card-2: var(--surface-raised);
 
-  --glass: #13131a;
-  --glass-2: #1c1c26;
+  --glass: var(--bodi-midnight-surface);
+  --glass-2: var(--bodi-midnight-raised);
   --glass-hi: #242432;
   --edge: rgba(255, 255, 255, 0.14);
   --edge-top: rgba(255, 255, 255, 0.22);
@@ -48,13 +48,13 @@ html.ui-glass {
   --text-muted: var(--mute);
   --dim: #9fa4b3;
 
-  /* Single red accent */
-  --red: #6C4DFF;
-  --accent: #6C4DFF;
+  /* Compatibility aliases for the violet brand accent. */
+  --red: var(--bodi-accent);
+  --accent: var(--bodi-accent);
   --accent-glow: rgba(108, 77, 255, 0.28);
   --green: #4ade80;
   --amber: #fbbf24;
-  --cyan: #6C4DFF;
+  --cyan: var(--bodi-accent);
 
   /* Radii & blur */
   --r-xl: 28px;
@@ -84,21 +84,21 @@ html.ui-glass {
 /* Adaptive Light Theme Tokens: crisp white cards on clean neutral canvas */
 html.ui-glass[data-theme="light"],
 html.ui-glass.light {
-  --bg: #f5f6f8;
-  --bg-2: #f0f2f6;
+  --bg: var(--bodi-paper);
+  --bg-2: var(--bodi-violet-faint);
   --surface: #ffffff;
-  --surface-raised: #f0f2f6;
+  --surface-raised: var(--bodi-violet-faint);
   --card: var(--surface);
   --card-2: var(--surface-raised);
   --glass: #ffffff;
-  --glass-2: #f0f2f6;
+  --glass-2: var(--bodi-violet-faint);
   --glass-hi: #ffffff;
   --edge: rgba(17, 19, 24, 0.12);
   --edge-top: rgba(255, 255, 255, 1);
   --border: var(--edge);
   --border-hi: var(--edge-top);
-  --text: #111318;
-  --text-primary: #111318;
+  --text: var(--bodi-ink);
+  --text-primary: var(--bodi-ink);
   --mute: #4b505d;
   --muted: var(--mute);
   --text-muted: var(--mute);

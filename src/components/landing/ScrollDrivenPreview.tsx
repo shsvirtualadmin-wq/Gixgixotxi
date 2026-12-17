@@ -197,9 +197,9 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
 
           {/* Heading */}
           <h2
-            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3 sm:mb-4"
+            className="font-heading font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3 sm:mb-4"
             style={{
-              fontFamily: 'var(--font-dot)',
+              fontFamily: 'var(--font-heading)',
               letterSpacing: '0.01em',
               fontWeight: 800,
               fontSize: 'clamp(26px, 3.6vw, 38px)',
@@ -235,7 +235,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                     <span
                       className={`boardly-motion-control w-10 h-10 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0 border ${
                         isSelected
-                          ? 'bg-[#D71921] text-white border-[#D71921]'
+                          ? 'bg-[var(--accent)] text-[var(--text-on-accent)] border-[var(--accent)]'
                           : 'icon-tile text-[var(--text)]'
                       }`}
                     >
@@ -280,16 +280,16 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card">
                     <div className="flex items-center justify-between text-xs text-[var(--text-muted)] mb-1.5 font-medium">
                       <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[#D71921]" />
+                        <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
                         Active Track
                       </span>
-                      <span className="text-[#D71921] font-semibold">Mathematics &amp; Science</span>
+                      <span className="text-[var(--accent-text)] font-semibold">Mathematics &amp; Science</span>
                     </div>
-                    <div className="text-base sm:text-lg font-bold text-[var(--text)] font-dot tracking-tight">
+                    <div className="text-base sm:text-lg font-bold text-[var(--text)] font-heading tracking-tight">
                       Daily Goal: 25 MCQs
                     </div>
                     <div className="mt-2.5 w-full bg-[var(--border-strong)] rounded-full h-1.5 overflow-hidden">
-                      <div className="motion-preview-progress bg-[#d7141f] h-full rounded-full w-[72%]" />
+                      <div className="motion-preview-progress bg-[var(--accent)] h-full rounded-full w-[72%]" />
                     </div>
                   </div>
 
@@ -297,9 +297,9 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex items-center justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 text-xs mb-2.5 text-[var(--text)] font-semibold">
-                        <span className="w-2 h-2 rounded-full bg-[#D71921]" />
+                        <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
                         <span>7-Day Streak</span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-bold">
+                        <span className="text-[10px] font-sans px-2 py-0.5 rounded-full bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-bold">
                           Active
                         </span>
                       </div>
@@ -309,7 +309,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                             <span
                               className={`w-3 h-3 rounded-full ${
                                 idx < 5
-                                  ? 'bg-[#D71921]'
+                                  ? 'bg-[var(--accent)]'
                                   : 'bg-[var(--border-strong)]'
                               }`}
                             />
@@ -323,8 +323,8 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
 
                     {/* Daily Ring Display Widget (non-button) */}
                     <div className="flex flex-col items-center justify-center shrink-0 pl-3 border-l border-white/10">
-                      <div className="w-14 h-14 rounded-full border-[3px] border-[#D71921] border-t-[var(--border-strong)] flex flex-col items-center justify-center">
-                        <span className="font-dot text-sm font-bold text-[var(--text)] leading-none">
+                      <div className="w-14 h-14 rounded-full border-[3px] border-[var(--accent)] border-t-[var(--border-strong)] flex flex-col items-center justify-center">
+                        <span className="font-heading text-sm font-bold text-[var(--text)] leading-none">
                           18
                         </span>
                         <span className="text-[10px] text-[var(--text-muted)] leading-none mt-0.5">
@@ -343,7 +343,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       <span className="text-[11px] text-[var(--text-muted)] font-semibold uppercase tracking-wider">
                         Weak Chapters (&lt; 50%)
                       </span>
-                      <span className="text-[10px] text-[#D71921] font-mono font-medium">
+                      <span className="text-[10px] text-[var(--accent-text)] font-sans font-medium">
                         Smart AI Diagnostics
                       </span>
                     </div>
@@ -353,11 +353,11 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                         <div className="text-xs sm:text-[13px] text-[var(--text)] font-semibold truncate">
                           Integration by Parts
                         </div>
-                        <div className="font-dot text-[#D71921] text-[11px] font-medium">
+                        <div className="font-heading text-[var(--accent-text)] text-[11px] font-medium">
                           Calculus &amp; Math
                         </div>
                       </div>
-                      <span className="px-2.5 py-1.5 text-[11px] font-heading font-semibold rounded-full bg-[#D71921] text-white shrink-0">
+                      <span className="px-2.5 py-1.5 text-[11px] font-heading font-semibold rounded-full bg-[var(--accent)] text-[var(--text-on-accent)] shrink-0">
                         Drill preview
                       </span>
                     </div>
@@ -367,11 +367,11 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                         <div className="text-xs sm:text-[13px] text-[var(--text)] font-semibold truncate">
                           Electromagnetism
                         </div>
-                        <div className="font-dot text-[#D71921] text-[11px] font-medium">
+                        <div className="font-heading text-[var(--accent-text)] text-[11px] font-medium">
                           Physics Track
                         </div>
                       </div>
-                      <span className="px-2.5 py-1.5 text-[11px] font-heading font-semibold rounded-full bg-[#D71921] text-white shrink-0">
+                      <span className="px-2.5 py-1.5 text-[11px] font-heading font-semibold rounded-full bg-[var(--accent)] text-[var(--text-on-accent)] shrink-0">
                         Drill preview
                       </span>
                     </div>
@@ -386,17 +386,17 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       <span className="text-[11px] text-[var(--text-muted)] uppercase font-semibold block mb-1">
                         Weekly Squad Goal
                       </span>
-                      <div className="text-base sm:text-lg font-bold text-[var(--text)] font-dot">
+                      <div className="text-base sm:text-lg font-bold text-[var(--text)] font-heading">
                         500{' '}
                         <span className="text-xs font-normal text-[var(--text-muted)] font-sans">
                           Completed MCQs
                         </span>
                       </div>
                       <div className="mt-2 w-36 bg-[var(--border-strong)] rounded-full h-1.5 overflow-hidden">
-                        <div className="bg-[#D71921] h-full rounded-full w-[84%]" />
+                        <div className="bg-[var(--accent)] h-full rounded-full w-[84%]" />
                       </div>
                     </div>
-                    <div className="w-12 h-12 rounded-full border-2 border-[#D71921] flex flex-col items-center justify-center font-dot text-xs font-bold text-[var(--text)] shrink-0">
+                    <div className="w-12 h-12 rounded-full border-2 border-[var(--accent)] flex flex-col items-center justify-center font-heading text-xs font-bold text-[var(--text)] shrink-0">
                       PKT
                     </div>
                   </div>
@@ -408,17 +408,17 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                     </span>
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">Shared Streaks</span>
-                      <span className="font-dot text-[#D71921] font-semibold">Daily Active</span>
+                      <span className="font-heading text-[var(--accent-text)] font-semibold">Daily Active</span>
                     </div>
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">Mistake Diagnostics</span>
-                      <span className="font-dot text-[var(--text-muted)]">Aggregated</span>
+                      <span className="font-heading text-[var(--text-muted)]">Aggregated</span>
                     </div>
                   </div>
 
                   {/* Widget 3: Transparent Plan Quotas */}
                   <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card-highlight flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#D71921] text-white flex items-center justify-center shrink-0 shadow-md">
+                    <div className="w-9 h-9 rounded-full bg-[var(--accent)] text-[var(--text-on-accent)] flex items-center justify-center shrink-0 shadow-md">
                       <Zap size={18} />
                     </div>
                     <div className="min-w-0">
@@ -442,13 +442,13 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                         Verified
                       </span>
                     </div>
-                    <div className="text-base sm:text-lg font-bold text-[var(--text)] font-dot">
+                    <div className="text-base sm:text-lg font-bold text-[var(--text)] font-heading">
                       20%{' '}
                       <span className="text-xs font-normal text-[var(--text-muted)] font-sans">
                         Direct Commission
                       </span>
                     </div>
-                    <div className="text-xs text-[var(--text-muted)] mt-1.5 font-dot">
+                    <div className="text-xs text-[var(--text-muted)] mt-1.5 font-heading">
                       PKR 40 per Plus Subscription
                     </div>
                   </div>
@@ -460,7 +460,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                     </span>
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">Verified Examiner Seal</span>
-                      <span className="text-xs text-[#D71921] font-semibold">Unlocked</span>
+                      <span className="text-xs text-[var(--accent-text)] font-semibold">Unlocked</span>
                     </div>
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">JazzCash / Opay</span>
@@ -490,11 +490,11 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
               <PreviewPanel screen={3} visible={activeScreen === 3}>
                   {/* Widget 1: Grand Line Arena */}
                   <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card-highlight">
-                    <div className="text-xs text-[#D71921] font-semibold mb-1 flex items-center gap-1.5">
+                    <div className="text-xs text-[var(--accent-text)] font-semibold mb-1 flex items-center gap-1.5">
                       <Target size={14} />
                       Boardly Arena
                     </div>
-                    <div className="text-base sm:text-lg font-bold text-[var(--text)] font-dot">
+                    <div className="text-base sm:text-lg font-bold text-[var(--text)] font-heading">
                       Public Tests by Captains
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)] mt-1">
@@ -506,21 +506,21 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5">
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">Live Test Timer</span>
-                      <span className="font-dot text-[#D71921] font-semibold">Synchronized</span>
+                      <span className="font-heading text-[var(--accent-text)] font-semibold">Synchronized</span>
                     </div>
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">Nationwide Percentile</span>
-                      <span className="font-dot text-[var(--text-muted)]">Instant</span>
+                      <span className="font-heading text-[var(--text-muted)]">Instant</span>
                     </div>
                   </div>
 
                   {/* Widget 3: Live Queue Banner */}
-                  <div className="relative overflow-hidden isolate w-full p-4 rounded-[28px] bg-[#D71921] shadow-[0_4px_14px_rgba(215,20,31,0.28)] flex items-center justify-between text-white px-5">
+                  <div className="relative overflow-hidden isolate w-full p-4 rounded-[28px] bg-[var(--accent)] shadow-[var(--bodi-shadow)] flex items-center justify-between text-white px-5">
                     <div className="min-w-0">
                       <div className="text-xs sm:text-[13px] font-bold">Queue Active</div>
                       <div className="text-[11px] text-white/85">Sunday 8:00 PM PKT</div>
                     </div>
-                    <span className="px-2.5 py-1 text-[10px] font-mono font-bold rounded-full bg-[var(--accent-red-soft)] border border-[var(--accent-red-border)] text-white shrink-0">
+                    <span className="px-2.5 py-1 text-[10px] font-sans font-bold rounded-full bg-[var(--accent-red-soft)] border border-[var(--accent-red-border)] text-white shrink-0">
                       LIVE
                     </span>
                   </div>

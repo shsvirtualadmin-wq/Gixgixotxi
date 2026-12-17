@@ -3273,7 +3273,7 @@ export const AdminQuestionsPage: React.FC = () => {
                   onClick={() => setBulkStep(stepNum)}
                   className={`min-h-[38px] rounded-xl text-xs font-extrabold transition ${
                     bulkStep === stepNum
-                      ? 'bg-[var(--accent)] text-white shadow-sm'
+                      ? 'bg-[var(--sa-pr1,#6c4dff)] text-white shadow-sm'
                       : 'bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)]'
                   }`}
                 >

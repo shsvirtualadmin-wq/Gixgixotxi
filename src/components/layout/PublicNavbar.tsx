@@ -93,8 +93,7 @@ export function Navbar() {
         </Link>
         <Link
           to="/signup"
-          className="h-9 px-4.5 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold bg-white text-[#351e94] hover:bg-white/90 transition-colors whitespace-nowrap"
-          style={{ color: '#351e94' }}
+          className="h-9 px-4.5 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold bg-white text-[var(--bodi-violet-deep)] hover:bg-white/90 transition-colors whitespace-nowrap"
         >
           Get Started
         </Link>

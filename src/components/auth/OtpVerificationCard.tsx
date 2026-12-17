@@ -1,3 +1,4 @@
+import './authBrand.css';
 import {
   useState,
   useEffect,
@@ -382,10 +383,9 @@ export function OtpVerificationCard({
 
   return (
     <div
-      className="w-full rounded-[28px] border border-[var(--border)] p-6 sm:p-8 flex flex-col items-center text-center gap-5"
-      style={{ backgroundColor: 'var(--card)' }}
+      className="boardly-auth-card p-4 min-[360px]:p-6 sm:p-8 flex flex-col items-center text-center gap-5"
     >
-      <div className="w-14 h-14 rounded-full bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[#D71921]">
+      <div className="w-14 h-14 rounded-full bg-[var(--accent-soft)] border border-[var(--border)] flex items-center justify-center text-[var(--accent-text)]">
         {isTwoFactor ? (
           activeMethod === 'backup' ? (
             <KeyRound size={26} />
@@ -445,7 +445,7 @@ export function OtpVerificationCard({
             onClick={() => void handleSwitchMethod('totp')}
             className={`py-2 px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               activeMethod === 'totp'
-                ? 'bg-[#D71921] text-white'
+                ? 'boardly-auth-method-active'
                 : 'text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
@@ -456,7 +456,7 @@ export function OtpVerificationCard({
             onClick={() => void handleSwitchMethod('email')}
             className={`py-2 px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               activeMethod === 'email'
-                ? 'bg-[#D71921] text-white'
+                ? 'boardly-auth-method-active'
                 : 'text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
@@ -487,41 +487,43 @@ export function OtpVerificationCard({
 
       <form onSubmit={handleSubmit} className="w-full flex flex-col gap-4">
         {activeMethod === 'backup' ? (
-          <input
-            type="text"
-            value={backupCodeInput}
-            onChange={(e) => {
-              setErrorMsg('');
-              setBackupCodeInput(e.target.value.toUpperCase());
-            }}
-            placeholder="ABCD-1234"
-            maxLength={12}
-            disabled={verifying}
-            autoFocus
-            className="w-full h-14 px-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] text-center text-lg font-mono font-bold tracking-widest text-[var(--text)] focus:outline-none transition-colors"
-          />
+          <div className="boardly-auth-field">
+            <input
+              type="text"
+              value={backupCodeInput}
+              onChange={(e) => {
+                setErrorMsg('');
+                setBackupCodeInput(e.target.value.toUpperCase());
+              }}
+              placeholder="ABCD-1234"
+              maxLength={12}
+              disabled={verifying}
+              autoFocus
+              className="auth-form-input h-14 px-4 text-center text-lg font-mono font-bold tracking-widest"
+            />
+          </div>
         ) : (
-          <div className="grid grid-cols-6 gap-2 sm:gap-2.5 w-full">
+          <div className="boardly-auth-code-grid grid w-full">
             {digits.map((digit, idx) => (
-              <input
-                key={idx}
-                ref={(el) => {
-                  inputRefs.current[idx] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                maxLength={idx === 0 ? 6 : 1}
-                value={digit}
-                onChange={(e) => handleDigitChange(idx, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(idx, e)}
-                onPaste={handlePaste}
-                disabled={verifying}
-                aria-label={`Digit ${idx + 1} of 6`}
-                className="w-full h-13 sm:h-14 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] text-center text-lg sm:text-xl font-bold text-[var(--text)] focus:outline-none transition-colors"
-                style={{ fontFamily: 'var(--font-dot, var(--font-heading))' }}
-              />
+              <div className="boardly-auth-field min-w-0" key={idx}>
+                <input
+                  ref={(el) => {
+                    inputRefs.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                  maxLength={idx === 0 ? 6 : 1}
+                  value={digit}
+                  onChange={(e) => handleDigitChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleKeyDown(idx, e)}
+                  onPaste={handlePaste}
+                  disabled={verifying}
+                  aria-label={`Digit ${idx + 1} of 6`}
+                  className="auth-form-input boardly-auth-code h-13 sm:h-14 text-center text-lg sm:text-xl font-bold"
+                />
+              </div>
             ))}
           </div>
         )}
@@ -532,7 +534,7 @@ export function OtpVerificationCard({
               type="checkbox"
               checked={rememberDevice}
               onChange={(e) => setRememberDevice(e.target.checked)}
-              className="w-4 h-4 rounded border-[var(--border)] accent-[#D71921] cursor-pointer"
+              className="w-4 h-4 rounded border-[var(--border)] accent-[var(--accent)] cursor-pointer"
             />
             <span>Remember this device for 30 days</span>
           </label>
@@ -541,7 +543,7 @@ export function OtpVerificationCard({
         <button
           type="submit"
           disabled={!isComplete || verifying}
-          className="btn-red relative overflow-hidden w-full cursor-pointer disabled:opacity-50"
+          className="btn-primary relative overflow-hidden w-full cursor-pointer disabled:opacity-50"
           style={{ height: '52px' }}
         >
           <span>{verifying ? 'Verifying...' : 'Verify'}</span>
@@ -624,13 +626,13 @@ export function OtpVerificationCard({
                     value={recoveryCode}
                     onChange={(e) => setRecoveryCode(e.target.value.replace(/\D/g, ''))}
                     placeholder="6-digit email code"
-                    className="flex-1 h-10 px-3 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm font-mono text-[var(--text)]"
+                    className="auth-form-input flex-1 h-10 px-3 text-sm font-mono"
                   />
                   <button
                     type="button"
                     disabled={recoveryLoading || recoveryCode.length !== 6}
                     onClick={handleConfirm24hRecovery}
-                    className="px-3.5 h-10 rounded-xl bg-[#D71921] text-white font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                    className="px-3.5 h-10 rounded-xl boardly-auth-method-active font-semibold text-xs disabled:opacity-50 cursor-pointer"
                   >
                     {recoveryLoading ? 'Confirming...' : 'Start 24h Recovery'}
                   </button>

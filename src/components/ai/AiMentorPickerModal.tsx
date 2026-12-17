@@ -67,7 +67,7 @@ export const AiMentorPickerModal: React.FC<AiMentorPickerModalProps> = ({
           <div>
             <h3
               className="text-[18px] font-bold leading-tight"
-              style={{ fontFamily: "'Doto', var(--font-dot), sans-serif", color: 'var(--text)' }}
+              style={{ fontFamily: 'var(--font-heading)', color: 'var(--text)' }}
             >
               Choose Mentor
             </h3>

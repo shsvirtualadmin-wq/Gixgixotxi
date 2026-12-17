@@ -4,7 +4,7 @@
   container-type: inline-size;
   text-align: center;
   margin: 10px auto 0;
-  --hp-red: #d71921;
+  --hp-accent: var(--bodi-accent);
 }
 /* A straight-on product view. Keep the frame still as the screens change. */
 [data-motion-hero] [data-preview]:has(> .hp-tour),
@@ -131,7 +131,7 @@
 }
 .hp-brand svg:first-child {
   margin-right: auto;
-  --boardly-logo-outline: var(--hp-red);
+  --boardly-logo-outline: var(--hp-accent);
 }
 .hp-brand span {
   display: grid;
@@ -140,7 +140,7 @@
   width: 7cqi;
   height: 7cqi;
   color: #fff;
-  background: var(--hp-red);
+  background: var(--hp-accent);
   font-weight: 700;
 }
 .hp-page {
@@ -180,7 +180,7 @@
   font-style: normal;
 }
 .hp-page :is(em, small) svg {
-  color: var(--hp-red);
+  color: var(--hp-accent);
 }
 .hp-page strong {
   display: block;
@@ -192,7 +192,7 @@
   width: fit-content;
   padding: 2.8cqi 4cqi;
   border-radius: 4cqi;
-  background: var(--hp-red);
+  background: var(--hp-accent);
   color: white;
   font-weight: 700;
   font-size: 4.1cqi;
@@ -247,7 +247,7 @@
   margin-top: 2cqi;
 }
 .hp-bars i {
-  background: var(--hp-red);
+  background: var(--hp-accent);
   width: 2cqi;
   height: 3cqi;
   border-radius: 2cqi;
@@ -273,7 +273,7 @@
   cursor: pointer;
 }
 .hp-dock button[aria-pressed='true'] {
-  color: var(--hp-red);
+  color: var(--hp-accent);
   font-weight: 700;
 }
 .hp-controls {
@@ -305,7 +305,7 @@
   font-size: 12px;
 }
 .hp-tour :focus-visible {
-  outline: 2px solid var(--hp-red);
+  outline: 2px solid var(--bodi-focus-outline);
   outline-offset: 1px;
 }
 .hp-option {
@@ -329,12 +329,12 @@
   width: 30cqi;
   height: 30cqi;
   fill: #ffcf83;
-  color: var(--hp-red);
+  color: var(--hp-accent);
 }
 .hp-fire strong,
 .hp-result strong {
   font-size: 10cqi;
-  color: var(--hp-red);
+  color: var(--hp-accent);
 }
 .hp-days {
   justify-content: space-between;
@@ -344,7 +344,7 @@
 .hp-days svg {
   display: block;
   margin-top: 2cqi;
-  color: var(--hp-red);
+  color: var(--hp-accent);
 }
 @media (prefers-reduced-motion: no-preference) {
   html[data-bm-enabled] .hp-page {

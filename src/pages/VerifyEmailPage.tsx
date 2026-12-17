@@ -102,8 +102,7 @@ export function VerifyEmailPage() {
     return (
       <AuthLayout>
         <div
-          className="w-full rounded-[28px] border border-[var(--border)] p-7 sm:p-8 flex flex-col items-center text-center gap-5"
-          style={{ backgroundColor: 'var(--card)' }}
+          className="boardly-auth-card p-4 min-[360px]:p-6 sm:p-8 flex flex-col items-center text-center gap-5"
         >
           <div className="w-14 h-14 rounded-full bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center justify-center text-[var(--success)]">
             <CheckCircle2 size={28} />
@@ -121,7 +120,7 @@ export function VerifyEmailPage() {
           </div>
           <Link
             to={loginDestination}
-            className="btn-red w-full flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-primary w-full flex items-center justify-center gap-2 cursor-pointer"
             style={{ height: '52px' }}
           >
             <span>Continue to Sign In</span>
@@ -136,8 +135,7 @@ export function VerifyEmailPage() {
     return (
       <AuthLayout>
         <div
-          className="w-full rounded-[28px] border border-[var(--border)] p-7 sm:p-8 flex flex-col items-center text-center gap-5"
-          style={{ backgroundColor: 'var(--card)' }}
+          className="boardly-auth-card p-4 min-[360px]:p-6 sm:p-8 flex flex-col items-center text-center gap-5"
         >
           {linkError && (
             <div className="w-full p-3.5 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] flex items-center gap-2.5 text-xs text-[var(--danger)] text-left">
@@ -158,7 +156,7 @@ export function VerifyEmailPage() {
           </div>
           <Link
             to={loginDestination}
-            className="btn-red w-full flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-primary w-full flex items-center justify-center gap-2 cursor-pointer"
             style={{ height: '52px' }}
           >
             <span>Go to Sign In</span>

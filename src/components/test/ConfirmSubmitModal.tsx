@@ -53,7 +53,7 @@ export function ConfirmSubmitModal({
             {hasUnanswered ? <AlertTriangle size={20} aria-hidden="true" /> : <CheckCircle size={20} aria-hidden="true" />}
           </span>
           <div>
-            <h3 id={titleId} className="font-dot text-lg font-bold">{t('test.confirmSubmitTitle')}</h3>
+            <h3 id={titleId} className="font-heading text-lg font-bold">{t('test.confirmSubmitTitle')}</h3>
             <p id={descriptionId} className="mt-1 text-sm text-[var(--text-muted)]">
               {t('test.confirmSubmitDesc', { answered: formatNumber(answeredCount), total: formatNumber(totalQuestions) })}
               {hasUnanswered && ` ${t('test.unansweredWarning', { count: formatNumber(unansweredCount) })}`}
@@ -69,7 +69,7 @@ export function ConfirmSubmitModal({
           ] as const).map(({ count, key }) => (
             <div key={key}>
               <dt>{t(key)}</dt>
-              <dd className="font-dot text-lg font-bold tabular-nums text-[var(--text)]">{formatNumber(count)}</dd>
+              <dd className="font-heading text-lg font-bold tabular-nums text-[var(--text)]">{formatNumber(count)}</dd>
             </div>
           ))}
         </dl>

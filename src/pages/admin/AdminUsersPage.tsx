@@ -151,7 +151,7 @@ function AdminCheckbox({ checked, indeterminate = false, ariaLabel, onChange }: 
       }}
       className={`press-scale inline-flex items-center justify-center w-[17px] h-[17px] rounded-[5px] border transition-all cursor-pointer shrink-0 ${
         checked || indeterminate
-          ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-[0_2px_8px_rgba(232,53,59,0.4)]'
+          ? 'bg-[var(--sa-pr1,#6c4dff)] border-[var(--accent)] text-white shadow-[var(--sa-accent-shadow)]'
           : 'bg-[var(--input-bg)] border-[var(--border-strong)] hover:border-[var(--text-muted)] text-transparent'
       }`}
     >
@@ -511,7 +511,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
               </p>
               <UserBadges user={u as any} size={14} />
               {isGuestUser && (
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] shrink-0">
+                <span className="font-heading text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] shrink-0">
                   Guest
                 </span>
               )}
@@ -558,7 +558,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
       {/* Middle row: Joined Date + Track + Streak/Solved */}
       <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-[var(--border)]/70">
         <div className="min-w-0">
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-[var(--text-faint)] mb-0.5">
+          <span className="block font-heading text-[10px] uppercase tracking-wider text-[var(--text-faint)] mb-0.5">
             Joined
           </span>
           <JoinedTimestampDisplay
@@ -570,7 +570,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
         </div>
 
         <div className="min-w-0 flex flex-col items-end text-right">
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-[var(--text-faint)] mb-0.5">
+          <span className="block font-heading text-[10px] uppercase tracking-wider text-[var(--text-faint)] mb-0.5">
             Track &amp; Progress
           </span>
           <span
@@ -744,7 +744,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
               </span>
               <UserBadges user={u as any} size={14} />
               {isGuestUser && (
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] shrink-0">
+                <span className="font-heading text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] shrink-0">
                   Guest
                 </span>
               )}
@@ -1926,10 +1926,10 @@ export function AdminUsersPage() {
           <Lock size={28} />
         </div>
         <div className="space-y-2">
-          <div className="text-[11px] font-mono uppercase tracking-widest text-[var(--warning)] font-semibold">
+          <div className="text-[11px] font-heading uppercase tracking-widest text-[var(--warning)] font-semibold">
             LOCKED SECTION &bull; users.view
           </div>
-          <h1 className="font-dot text-2xl sm:text-3xl font-extrabold text-[var(--text)]">
+          <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[var(--text)]">
             User Directory is Locked
           </h1>
           <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
@@ -1944,7 +1944,7 @@ export function AdminUsersPage() {
           type="button"
           data-testid="request-users-view-btn"
           onClick={() => setRequestUsersViewOpen(true)}
-          className="press-scale min-h-[44px] px-6 py-2.5 rounded-xl bg-[#D71921] hover:bg-[#b8141b] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-[#D71921]/25 transition-all cursor-pointer"
+          className="press-scale min-h-[44px] px-6 py-2.5 rounded-xl bg-[var(--sa-pr1,#6c4dff)] hover:bg-[var(--accent-hover)] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-[var(--accent)]/25 transition-all cursor-pointer"
         >
           <Lock size={15} />
           <span>Request Access to Users</span>
@@ -2002,7 +2002,7 @@ export function AdminUsersPage() {
                   role="menu"
                   className="absolute right-0 mt-1.5 w-64 rounded-2xl bg-[var(--sa-card)] border border-[var(--sa-bd)] shadow-2xl p-1.5 z-50"
                 >
-                  <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-[0.1em] text-[var(--sa-mu)]">
+                  <div className="px-2.5 py-1.5 text-[10px] font-heading uppercase tracking-[0.1em] text-[var(--sa-mu)]">
                     Directory Maintenance
                   </div>
 
@@ -2116,7 +2116,7 @@ export function AdminUsersPage() {
       {backfillProfilesMessage && (
         <div className="p-3 rounded-[16px] bg-[rgba(215,25,33,0.08)] border border-[var(--red)]/40 text-[13px] font-heading text-[var(--text)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Shield size={15} className="text-[#D71921] shrink-0" />
+            <Shield size={15} className="text-[var(--accent-text)] shrink-0" />
             <span>{backfillProfilesMessage}</span>
           </div>
           <button
@@ -2150,7 +2150,7 @@ export function AdminUsersPage() {
           onClick={() => setAdminTab('users')}
           className={`press-scale flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             adminTab === 'users'
-              ? 'bg-[var(--accent)] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
+              ? 'bg-[var(--sa-pr1,#6c4dff)] text-white shadow-[var(--sa-accent-shadow)]'
               : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
           }`}
         >
@@ -2173,7 +2173,7 @@ export function AdminUsersPage() {
           onClick={() => setAdminTab('nameRequests')}
           className={`press-scale flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             adminTab === 'nameRequests'
-              ? 'bg-[var(--accent)] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
+              ? 'bg-[var(--sa-pr1,#6c4dff)] text-white shadow-[var(--sa-accent-shadow)]'
               : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
           }`}
         >
@@ -2187,7 +2187,7 @@ export function AdminUsersPage() {
         </button>
         {(authIsSuperAdmin || tokenClaims?.superAdmin === true) && (
           <button type="button" aria-pressed={adminTab === 'trialReview'} onClick={() => setAdminTab('trialReview')}
-            className={`press-scale flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 ${adminTab === 'trialReview' ? 'bg-[var(--accent)] text-white' : 'text-[var(--muted)] hover:bg-[var(--surface-hover)]'}`}>
+            className={`press-scale flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 ${adminTab === 'trialReview' ? 'bg-[var(--sa-pr1,#6c4dff)] text-white' : 'text-[var(--muted)] hover:bg-[var(--surface-hover)]'}`}>
             <Shield size={14} aria-hidden="true" /> Trial review
           </button>
         )}
@@ -2211,7 +2211,7 @@ export function AdminUsersPage() {
             <div className="flex items-center gap-2">
               <div
                 data-users-search-wrap
-                className="flex-1 flex items-center gap-2 px-3.5 min-h-[44px] rounded-xl bg-[var(--card)] border border-[var(--border)] focus-within:border-[#D71921]/70 transition-colors min-w-0"
+                className="flex-1 flex items-center gap-2 px-3.5 min-h-[44px] rounded-xl bg-[var(--card)] border border-[var(--border)] focus-within:border-[var(--accent)]/70 transition-colors min-w-0"
               >
                 <Search size={15} className="text-[var(--muted)] shrink-0" />
                 <input
@@ -2242,7 +2242,7 @@ export function AdminUsersPage() {
                     type="button"
                     onClick={() => void handleServerSearch()}
                     disabled={searchingServer}
-                    className="press-scale text-[11px] font-mono font-semibold px-2.5 py-1.5 rounded-lg bg-[#D71921]/15 text-[#D71921] border border-[#D71921]/35 hover:bg-[#D71921]/25 whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
+                    className="press-scale text-[11px] font-mono font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--accent)]/15 text-[var(--accent-text)] border border-[var(--accent)]/35 hover:bg-[var(--accent)]/25 whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
                   >
                     {searchingServer ? 'Searching…' : 'Search all'}
                   </button>
@@ -2258,7 +2258,7 @@ export function AdminUsersPage() {
                 onClick={() => setMobileFiltersOpen(true)}
                 className={`press-scale inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border text-[12px] font-heading font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeFilterCount > 0 || sortBy !== 'newest'
-                    ? 'border-[#D71921]/65 bg-[#D71921]/10 text-[var(--text)]'
+                    ? 'border-[var(--accent)]/65 bg-[var(--accent)]/10 text-[var(--text)]'
                     : 'border-[var(--border)] bg-[var(--card)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
                 }`}
               >
@@ -2266,7 +2266,7 @@ export function AdminUsersPage() {
                   size={14}
                   className={
                     activeFilterCount > 0 || sortBy !== 'newest'
-                      ? 'text-[#D71921]'
+                      ? 'text-[var(--accent-text)]'
                       : 'text-[var(--muted)]'
                   }
                 />
@@ -2274,7 +2274,7 @@ export function AdminUsersPage() {
                 {activeFilterCount > 0 && (
                   <span
                     data-testid="users-active-filter-count"
-                    className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#D71921] text-white font-mono text-[10px] font-bold tabular-nums"
+                    className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-[var(--sa-pr1,#6c4dff)] text-white font-mono text-[10px] font-bold tabular-nums"
                   >
                     {activeFilterCount}
                   </span>
@@ -2387,7 +2387,7 @@ export function AdminUsersPage() {
                 data-users-sort-wrap
                 className="relative inline-flex items-center gap-1.5 h-9 pl-2.5 pr-7 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--text)]/25 transition-colors"
               >
-                <ArrowUpDown size={12} className="text-[#D71921] shrink-0" />
+                <ArrowUpDown size={12} className="text-[var(--accent-text)] shrink-0" />
                 <select
                   id="admin-users-sort"
                   aria-label="Sort users"
@@ -2421,11 +2421,11 @@ export function AdminUsersPage() {
                     key={chip.key}
                     type="button"
                     onClick={chip.onClear}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-[#D71921]/12 border border-[#D71921]/35 text-[12px] font-heading font-semibold text-[var(--text)] hover:bg-[#D71921]/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-[var(--accent)]/12 border border-[var(--accent)]/35 text-[12px] font-heading font-semibold text-[var(--text)] hover:bg-[var(--accent)]/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     title={`Remove ${chip.value} filter`}
                   >
                     <span>{chip.key === '2fa' ? `2FA: ${chip.value}` : chip.value}</span>
-                    <X size={12} className="text-[#D71921] shrink-0" />
+                    <X size={12} className="text-[var(--accent-text)] shrink-0" />
                   </button>
                 ))}
                 {sortBy !== 'newest' && (
@@ -2445,7 +2445,7 @@ export function AdminUsersPage() {
                   type="button"
                   data-testid="users-reset-filters-btn"
                   onClick={handleResetFilters}
-                  className="inline-flex items-center min-h-[36px] px-2.5 text-[12px] font-heading font-semibold text-[#D71921] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center min-h-[36px] px-2.5 text-[12px] font-heading font-semibold text-[var(--accent-text)] hover:underline cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Clear all
                 </button>
@@ -2462,7 +2462,7 @@ export function AdminUsersPage() {
               {resultSummaryText}
             </span>
             {loading && !isInitialLoading && (
-              <span className="text-[11px] font-mono text-[#D71921] animate-pulse">
+              <span className="text-[11px] font-mono text-[var(--accent-text)] animate-pulse">
                 Updating…
               </span>
             )}
@@ -2477,7 +2477,7 @@ export function AdminUsersPage() {
               className="border-[var(--sa-a1)]/40 flex items-center justify-between flex-wrap gap-3"
             >
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[var(--sa-a1)] text-white font-mono text-[11px] font-bold">
+                <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[var(--sa-pr1,#6c4dff)] text-white font-mono text-[11px] font-bold">
                   {selectedUids.size}
                 </span>
                 <span className="text-xs font-heading font-semibold text-[var(--text)]">
@@ -2580,7 +2580,7 @@ export function AdminUsersPage() {
                     <button
                       type="button"
                       onClick={handleResetFilters}
-                      className="press-scale h-9 px-4 rounded-full bg-[#D71921] text-white text-[12px] font-heading font-semibold cursor-pointer"
+                      className="press-scale h-9 px-4 rounded-full bg-[var(--sa-pr1,#6c4dff)] text-white text-[12px] font-heading font-semibold cursor-pointer"
                     >
                       Reset filters
                     </button>
@@ -2622,7 +2622,7 @@ export function AdminUsersPage() {
             >
               <table className="w-full min-w-[1000px] text-left border-collapse">
                 <thead className="sticky top-0 z-10 bg-[var(--card-2)] border-b border-[var(--border)]">
-                  <tr className="text-[10.5px] font-mono uppercase tracking-wider text-[var(--muted)]">
+                  <tr className="text-[10.5px] font-heading uppercase tracking-wider text-[var(--muted)]">
                     <th className="w-[40px] pl-3.5 pr-1.5 py-3 text-center font-medium">
                       {isSuperAdmin && selectablePageUids.length > 0 ? (
                         <AdminCheckbox
@@ -2734,7 +2734,7 @@ export function AdminUsersPage() {
                               <button
                                 type="button"
                                 onClick={handleResetFilters}
-                                className="press-scale h-9 px-4 rounded-full bg-[#D71921] text-white text-[12px] font-heading font-semibold cursor-pointer"
+                                className="press-scale h-9 px-4 rounded-full bg-[var(--sa-pr1,#6c4dff)] text-white text-[12px] font-heading font-semibold cursor-pointer"
                               >
                                 Reset filters
                               </button>
@@ -2780,7 +2780,7 @@ export function AdminUsersPage() {
                   {resultSummaryText} &middot; {PAGE_SIZE} per page
                 </span>
                 {loadingMore && (
-                  <span className="text-[11px] text-[#D71921] font-semibold">
+                  <span className="text-[11px] text-[var(--accent-text)] font-semibold">
                     {loadingPageTarget ? `Loading page ${loadingPageTarget}...` : 'Loading...'}
                   </span>
                 )}
@@ -2830,7 +2830,7 @@ export function AdminUsersPage() {
                                 } !min-h-[40px] !min-w-[40px] !py-1.5 !px-2.5 !text-[12px] font-mono`
                               : `press-scale relative overflow-hidden inline-flex items-center justify-center min-w-[40px] min-h-[40px] px-2.5 rounded-[12px] border text-[12px] font-mono font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                                   entry === safePage
-                                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                    ? 'border-[var(--accent)] bg-[var(--sa-pr1,#6c4dff)] text-white'
                                     : 'border-[var(--border)] bg-[var(--card)] text-[var(--text)] hover:border-[var(--border-strong)]'
                                 }`
                           }
@@ -2917,7 +2917,7 @@ export function AdminUsersPage() {
               <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
                 {/* 1. Role */}
                 <section className="space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                  <div className="text-[11px] font-heading uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
                     Role
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -2935,7 +2935,7 @@ export function AdminUsersPage() {
                           onClick={() => setRoleFilter(opt.value)}
                           className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              ? 'bg-[var(--sa-pr1,#6c4dff)] border-[var(--accent)] text-white'
                               : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
                           }`}
                         >
@@ -2948,7 +2948,7 @@ export function AdminUsersPage() {
 
                 {/* 2. Account */}
                 <section className="space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                  <div className="text-[11px] font-heading uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
                     Account
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -2967,7 +2967,7 @@ export function AdminUsersPage() {
                           }
                           className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              ? 'bg-[var(--sa-pr1,#6c4dff)] border-[var(--accent)] text-white'
                               : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
                           }`}
                         >
@@ -2980,7 +2980,7 @@ export function AdminUsersPage() {
 
                 {/* 3. Plan */}
                 <section className="space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                  <div className="text-[11px] font-heading uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
                     Plan
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -2999,7 +2999,7 @@ export function AdminUsersPage() {
                           onClick={() => setPlanFilter(opt.value)}
                           className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              ? 'bg-[var(--sa-pr1,#6c4dff)] border-[var(--accent)] text-white'
                               : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
                           }`}
                         >
@@ -3012,7 +3012,7 @@ export function AdminUsersPage() {
 
                 {/* 4. Status */}
                 <section className="space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                  <div className="text-[11px] font-heading uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
                     Status
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -3029,7 +3029,7 @@ export function AdminUsersPage() {
                           onClick={() => setStatusFilter(opt.value)}
                           className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              ? 'bg-[var(--sa-pr1,#6c4dff)] border-[var(--accent)] text-white'
                               : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
                           }`}
                         >
@@ -3042,7 +3042,7 @@ export function AdminUsersPage() {
 
                 {/* 5. 2FA */}
                 <section className="space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                  <div className="text-[11px] font-heading uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
                     2FA
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -3064,7 +3064,7 @@ export function AdminUsersPage() {
                           onClick={() => setTwoFactorFilter(opt.value)}
                           className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              ? 'bg-[var(--sa-pr1,#6c4dff)] border-[var(--accent)] text-white'
                               : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
                           }`}
                         >
@@ -3077,7 +3077,7 @@ export function AdminUsersPage() {
 
                 {/* 6. Sort */}
                 <section className="space-y-2 pb-1">
-                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                  <div className="text-[11px] font-heading uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
                     Sort
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -3090,7 +3090,7 @@ export function AdminUsersPage() {
                           onClick={() => handleSortChange(opt.value)}
                           className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              ? 'bg-[var(--sa-pr1,#6c4dff)] border-[var(--accent)] text-white'
                               : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
                           }`}
                         >
@@ -3117,7 +3117,7 @@ export function AdminUsersPage() {
                   type="button"
                   data-testid="users-sheet-show-results-btn"
                   onClick={() => setMobileFiltersOpen(false)}
-                  className="press-scale flex-1 min-h-[44px] px-4 rounded-xl bg-[#D71921] hover:bg-[#b8141b] text-white text-[13px] font-heading font-bold shadow-lg shadow-[#D71921]/25 cursor-pointer transition-colors"
+                  className="press-scale flex-1 min-h-[44px] px-4 rounded-xl bg-[var(--sa-pr1,#6c4dff)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-heading font-bold shadow-lg shadow-[var(--accent)]/25 cursor-pointer transition-colors"
                 >
                   Show results ({filteredUsers.length.toLocaleString()})
                 </button>

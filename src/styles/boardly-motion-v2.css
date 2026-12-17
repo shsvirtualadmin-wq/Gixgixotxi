@@ -6,6 +6,7 @@
   --b-motion-ui: 320ms;
   --b-motion-enter: var(--boardly-motion-panel);
   --b-motion-stagger: 24ms;
+  --b-motion-offset: 9px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -29,15 +30,23 @@
     }
   }
 
-  /* Panels and overlays enter with opacity + small movement; no giant travel. */
-  :where([role="dialog"], [role="menu"], [data-admin-sheet],
-    .avatar-dropdown-panel, .more-sheet-panel, .ag-popover-panel,
-    .boardly-motion-panel) {
+  /* Animate painted content, not full-screen dialog or sheet wrappers.
+     Moving those wrappers changes fixed positioning and creates a second
+     stacking context around the scrim, causing a flash on Android. */
+  :where([role="menu"]:not([data-motion-skip]), .avatar-dropdown-panel,
+    .more-sheet-panel, .motion-surface) {
     animation: b-motion-panel-in var(--b-motion-enter) var(--b-motion-spring) backwards;
   }
+  :where(.boardly-motion-panel[data-motion-edge], .motion-surface[data-motion-edge]) {
+    --b-motion-from-x: 0px;
+    --b-motion-from-y: var(--b-motion-offset);
+  }
+  :where([data-motion-edge="top"]) { --b-motion-from-y: calc(-1 * var(--b-motion-offset)); }
+  :where([data-motion-edge="left"]) { --b-motion-from-x: calc(-1 * var(--b-motion-offset)); --b-motion-from-y: 0px; }
+  :where([data-motion-edge="right"]) { --b-motion-from-x: var(--b-motion-offset); --b-motion-from-y: 0px; }
   @keyframes b-motion-panel-in {
-    from { opacity: 0; translate: 0 6px; }
-    to { opacity: 1; translate: 0 0; }
+    from { opacity: .75; translate: var(--b-motion-from-x, 0px) var(--b-motion-from-y, var(--b-motion-offset)); }
+    to { opacity: 1; translate: none; }
   }
   :where(.modal-backdrop, .aqb-sheet-backdrop, [data-backdrop]) {
     animation: b-motion-backdrop-in var(--b-motion-enter) var(--b-motion-ease) both;
