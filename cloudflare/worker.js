@@ -1713,9 +1713,8 @@ export default {
             if (!(qRows || []).length) return errorResponse(request, env, 'This test has no questions.', 'EMPTY_TEST', 400);
             session = await arenaStart(db, testRow, user.uid, Date.now());
             if (!session) throw new Error('Arena session not saved');
-            if (Date.now() > Number(session.deadlineAt) + 10000) return jsonResponse(request, env, {
-              error: 'Your attempt has expired.', code:'ATTEMPT_EXPIRED', serverTimeMs:Date.now()
-            }, 403);
+            // Keep the attempt readable after its deadline so the client can finalize
+            // already-recorded answers after a dropped unload/network submission.
           }
           const questions = (qRows || []).map((q) => {
             let options = [];
