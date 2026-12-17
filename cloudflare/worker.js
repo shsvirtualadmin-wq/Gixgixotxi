@@ -5,7 +5,7 @@
 
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
-import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress } from './arenaSession.js';
+import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
 
 const PUBLIC_PREVIEW = true;
 const GOOGLE_JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -1834,7 +1834,10 @@ export default {
             return errorResponse(request, env, 'Only the test owner or an admin can delete this test.', 'FORBIDDEN', 403);
           }
           await ensureArenaSessionTable(db);
+          await ensureArenaQuestionProgressTables(db);
           await db.batch([
+            db.prepare('DELETE FROM arena_question_answers WHERE test_id = ?1').bind(testId),
+            db.prepare('DELETE FROM arena_question_progress WHERE test_id = ?1').bind(testId),
             db.prepare('DELETE FROM arena_attempt_sessions WHERE test_id = ?1').bind(testId),
             db.prepare('DELETE FROM captain_tests WHERE id = ?1').bind(testId)
           ]);
