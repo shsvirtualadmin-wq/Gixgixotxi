@@ -384,7 +384,7 @@ export function GrandLineTestRunnerPage() {
     }
   }, [notLiveInfo, nowMs]);
 
-  const handleFinish = useCallback(async () => {
+  const handleFinish = useCallback(async (keepalive = false) => {
     if (!test || submitted || submitting || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
@@ -403,6 +403,7 @@ export function GrandLineTestRunnerPage() {
         timeTakenSeconds: elapsedSec,
         userName: studentName,
         userAvatar: studentAvatar,
+        keepalive,
       });
 
       setScoreResult({
@@ -553,9 +554,9 @@ export function GrandLineTestRunnerPage() {
   useEffect(() => {
     if (!test || isResultMode || submitted || alreadyAttemptedInfo || loading || deadlineRef.current === null) return;
     const submitWhenHidden = () => {
-      if (document.visibilityState === 'hidden') void finishRef.current();
+      if (document.visibilityState === 'hidden') void finishRef.current(true);
     };
-    const submitOnPageHide = () => { void finishRef.current(); };
+    const submitOnPageHide = () => { void finishRef.current(true); };
     document.addEventListener('visibilitychange', submitWhenHidden);
     window.addEventListener('pagehide', submitOnPageHide);
     return () => {
