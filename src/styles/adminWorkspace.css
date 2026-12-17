@@ -305,3 +305,104 @@
     gap: 8px;
   }
 }
+
+
+/* Admin navigation refresh: generous tap targets and balanced category cards. */
+@media (max-width: 860px) {
+  [data-admin-shell="true"] .sa-nav.open {
+    width: 100%;
+    max-width: 100%;
+    padding: 12px;
+    border-radius: 22px;
+    background: var(--sa-cd);
+    border: 1px solid var(--bw-edge) !important;
+    box-shadow: 0 14px 34px rgb(15 23 42 / .12);
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-nav-top {
+    width: 100%;
+    gap: 12px;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-nav-links {
+    display: grid;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 10px;
+    max-height: min(68dvh, 620px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px 0 2px;
+    box-sizing: border-box;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-search,
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-empty,
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-footer {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid var(--bw-edge);
+    border-radius: 16px;
+    background: var(--sa-sf);
+    gap: 4px;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-g {
+    padding: 3px 5px 7px;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .09em;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-ni {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    flex: none;
+    box-sizing: border-box;
+    padding: 0 11px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.25;
+    gap: 9px;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .sa-ni .truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 4px;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-footer .sa-ni {
+    flex: 1 1 150px;
+  }
+}
+
+@media (max-width: 380px) {
+  [data-admin-shell="true"] .sa-nav.open .sa-nav-links {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  [data-admin-shell="true"] .sa-nav.open .bw-nav-group {
+    padding: 10px;
+  }
+}
