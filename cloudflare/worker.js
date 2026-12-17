@@ -2008,6 +2008,9 @@ export default {
         let progress = await arenaEnsureQuestionProgress(db, testRow, user.uid, session, questions.length, now);
 
         if (method === 'POST') {
+          const existingAttempt = await db.prepare('SELECT 1 AS found FROM test_attempts WHERE test_id=?1 AND user_uid=?2 LIMIT 1')
+            .bind(testId, user.uid).first();
+          if (existingAttempt) return errorResponse(request, env, 'This attempt has already been submitted.', 'ALREADY_ATTEMPTED', 409);
           const submissionWindow = arenaSubmission(testRow, session, now);
           if (!submissionWindow.ok) return errorResponse(request, env, 'This question can no longer accept answers.', submissionWindow.code, 403);
           const body = await request.json().catch(() => ({}));
