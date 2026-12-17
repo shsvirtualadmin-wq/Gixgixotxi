@@ -3379,7 +3379,9 @@ export async function previewResetUsers(): Promise<UserResetPreview> {
       role: data.role,
     };
 
-    if (currentUid && d.id === currentUid) {
+    const role = String(data.role || '').toLowerCase().replace(/[ _-]/g, '');
+    if ((currentUid && d.id === currentUid) || role === 'superadmin' ||
+        data.isSuperAdmin === true || (data as any).superAdmin === true) {
       superadminsKept.push(item);
     } else {
       usersToDelete.push(item);
@@ -3394,8 +3396,8 @@ export async function previewResetUsers(): Promise<UserResetPreview> {
 }
 
 export async function executeResetAllUsers(
-  adminEmail: string,
-  onProgress?: (done: number, total: number) => void
+  _adminEmail: string,
+  _onProgress?: (done: number, total: number) => void
 ): Promise<{ deletedUsersCount: number; deletedRecordsCount: number; keptSuperadmins: string[] }> {
   const currentUser = auth?.currentUser;
   if (!currentUser) {
@@ -3406,133 +3408,9 @@ export async function executeResetAllUsers(
     throw new Error('Unauthorized: Only a verified superAdmin (custom claim) can perform a user reset.');
   }
 
-  const preview = await previewResetUsers();
-  const targetUsers = preview.usersToDelete;
-  const total = targetUsers.length;
-
-  if (total === 0) {
-    return {
-      deletedUsersCount: 0,
-      deletedRecordsCount: 0,
-      keptSuperadmins: preview.superadminsKept.map((s) => s.email),
-    };
-  }
-
-  let totalDeletedRecords = 0;
-  let processedUsers = 0;
-
-  // Process deletions in batches of 400 operations using writeBatch
-  let currentBatch = writeBatch(db);
-  let batchOps = 0;
-
-  const commitBatchIfNeeded = async (force = false) => {
-    if (batchOps >= 400 || (force && batchOps > 0)) {
-      await currentBatch.commit();
-      totalDeletedRecords += batchOps;
-      currentBatch = writeBatch(db);
-      batchOps = 0;
-    }
-  };
-
-  for (const u of targetUsers) {
-    const uid = u.uid;
-
-    // 1. Delete users/{uid}
-    currentBatch.delete(doc(db, 'users', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 2. Delete streaks/{uid}
-    currentBatch.delete(doc(db, 'streaks', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 3. Delete referrals/{uid}
-    currentBatch.delete(doc(db, 'referrals', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 4. Delete leaderboard/{uid}
-    currentBatch.delete(doc(db, 'leaderboard', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 5. Delete captainApplications/{uid} & crewApplications/{uid}
-    currentBatch.delete(doc(db, 'captainApplications', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    currentBatch.delete(doc(db, 'crewApplications', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 6. Delete related attempts for this user
-    try {
-      const attemptsSnap = await getDocs(
-        query(collection(db, 'attempts'), where('userId', '==', uid), limit(40))
-      );
-      for (const aDoc of attemptsSnap.docs) {
-        currentBatch.delete(aDoc.ref);
-        batchOps++;
-        await commitBatchIfNeeded();
-      }
-    } catch (e) {
-      console.warn(`[ResetUsers] Skipping attempts cleanup for ${uid}:`, e);
-    }
-
-    // 7. Delete related paymentRequests for this user
-    try {
-      const paymentsSnap = await getDocs(
-        query(collection(db, 'paymentRequests'), where('userId', '==', uid), limit(20))
-      );
-      for (const pDoc of paymentsSnap.docs) {
-        currentBatch.delete(pDoc.ref);
-        batchOps++;
-        await commitBatchIfNeeded();
-      }
-    } catch (e) {
-      console.warn(`[ResetUsers] Skipping payments cleanup for ${uid}:`, e);
-    }
-
-    // 8. Delete related reviews for this user
-    try {
-      const reviewsSnap = await getDocs(
-        query(collection(db, 'reviews'), where('userId', '==', uid), limit(20))
-      );
-      for (const rDoc of reviewsSnap.docs) {
-        currentBatch.delete(rDoc.ref);
-        batchOps++;
-        await commitBatchIfNeeded();
-      }
-    } catch (e) {
-      console.warn(`[ResetUsers] Skipping reviews cleanup for ${uid}:`, e);
-    }
-
-    processedUsers++;
-    if (onProgress) {
-      onProgress(processedUsers, total);
-    }
-  }
-
-  // Final batch commit
-  await commitBatchIfNeeded(true);
-
-  // Single entry to admin audit trail
-  await logAdminAction(
-    adminEmail,
-    'reset_all_users',
-    {
-      deletedUsersCount: targetUsers.length,
-      deletedRecordsCount: totalDeletedRecords,
-      keptSuperadmins: preview.superadminsKept.map((s) => s.email),
-    }
-  );
-
-  return {
-    deletedUsersCount: targetUsers.length,
-    deletedRecordsCount: totalDeletedRecords,
-    keptSuperadmins: preview.superadminsKept.map((s) => s.email),
-  };
+  // The legacy client reset is not a complete Auth/D1/Firestore deletion and cannot
+  // enumerate authoritative privileged claims. Fail closed until a server job exists.
+  throw new Error('Bulk account reset is disabled. Use individually verified account deletion.');
 }
 
 export async function fetchUsers(): Promise<UserProfile[]> {
