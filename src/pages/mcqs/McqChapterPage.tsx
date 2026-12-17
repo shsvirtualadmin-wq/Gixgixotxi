@@ -459,7 +459,7 @@ export const McqChapterPage: React.FC = () => {
         </section>
 
         {/* Ad Slot at end of MCQ chapter */}
-        <AdSlot slotId={AD_SLOTS.mcq_chapter_end} wrapperClassName="my-6 sm:my-8 mb-10" />
+
 
         {/* Sign in to Practice & Save Progress Banner */}
         <section className="glass-panel p-8 text-center mb-8">
@@ -487,6 +487,7 @@ export const McqChapterPage: React.FC = () => {
             </Link>
           </div>
         </section>
+        <AdSlot slotId={AD_SLOTS.mcq_chapter_end} wrapperClassName="my-6 sm:my-8 mb-10" />
 
         {/* Related Chapters in Subject */}
         {relatedChapters.length > 0 && (

@@ -89,80 +89,10 @@ const RESOURCE_TYPE_OPTIONS: { id: string; label: string }[] = [
   { id: 'resource_link', label: 'Resource Links' },
 ];
 
-const CURATED_FALLBACK_MATERIALS: MaterialItem[] = [
-  {
-    id: 'commons_anon_topic_01',
-    title: 'Class 9 Mathematics — Real Numbers & Properties Complete Notes',
-    description:
-      'Comprehensive solved exercises, theorems, and revision notes for Federal & Punjab Board Class 9 Mathematics.',
-    type: 'notes',
-    subject: 'Mathematics',
-    board: 'Federal Board',
-    classLevel: 'Class 9',
-    authorName: 'Boardly Academic Team',
-    authorUsername: 'boardly_academics',
-    createdAt: Date.now() - 86400000 * 5,
-    downloadsCount: 412,
-    viewsCount: 1280,
-    files: [
-      {
-        name: 'Class_9_Mathematics_Real_Numbers_Notes.pdf',
-        url: '/api/r2/commons/pdfs/commons_anon_topic_01_Class_9_Mathematics_-_Real_numbers_and_their_properties__Federal_Board_.pdf',
-        size: 36648,
-        mimeType: 'application/pdf',
-      },
-    ],
-  },
-  {
-    id: 'commons_anon_topic_06',
-    title: 'Class 10 Mathematics — Quadratic Equations Solved Past Papers',
-    description:
-      'Step-by-step quadratic formula derivations, nature of roots, and solved board exam questions.',
-    type: 'solved_paper',
-    subject: 'Mathematics',
-    board: 'Sindh Board',
-    classLevel: 'Class 10',
-    authorName: 'Boardly Academic Team',
-    authorUsername: 'boardly_academics',
-    createdAt: Date.now() - 86400000 * 3,
-    downloadsCount: 318,
-    viewsCount: 940,
-    files: [
-      {
-        name: 'Class_10_Quadratic_Equations_Solved.pdf',
-        url: '/api/r2/commons/pdfs/commons_anon_topic_06_Class_10_Mathematics_-_Quadratic_equations__Sindh_Board_.pdf',
-        size: 37956,
-        mimeType: 'application/pdf',
-      },
-    ],
-  },
-  {
-    id: 'commons_anon_topic_05',
-    title: 'Class 10 Mathematics — Matrices & Determinants Formula Sheet',
-    description:
-      'Cramer’s rule, matrix inversion method, determinant properties, and high-yield exam shortcuts.',
-    type: 'formula_sheet',
-    subject: 'Mathematics',
-    board: 'Federal Board',
-    classLevel: 'Class 10',
-    authorName: 'Boardly Academic Team',
-    authorUsername: 'boardly_academics',
-    createdAt: Date.now() - 86400000 * 2,
-    downloadsCount: 529,
-    viewsCount: 1540,
-    files: [
-      {
-        name: 'Matrices_And_Determinants_Formula_Sheet.pdf',
-        url: '/api/r2/commons/pdfs/commons_anon_topic_05_Class_10_Mathematics_-_Matrices_and_determinants__Federal_Board_.pdf',
-        size: 37868,
-        mimeType: 'application/pdf',
-      },
-    ],
-  },
-];
+
 
 function formatFileSize(bytes?: number): string {
-  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return 'PDF · 1.2 MB';
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return 'Size unavailable';
   const mb = bytes / (1024 * 1024);
   if (mb >= 1) return `${mb.toFixed(1)} MB`;
   const kb = Math.max(1, Math.round(bytes / 1024));
@@ -251,7 +181,7 @@ export const MaterialLibraryPage: React.FC = () => {
       });
 
       const studyItems = normalized.filter((item) => item.id && item.title);
-      return studyItems.length ? studyItems : CURATED_FALLBACK_MATERIALS;
+      return studyItems;
   }, [data?.posts]);
 
   const hasActiveFilterOrSearch =
