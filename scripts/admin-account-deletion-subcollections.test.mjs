@@ -1,0 +1,21 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const service = readFileSync('src/services/adminService.ts', 'utf8');
+const deletion = service.slice(service.indexOf('export async function deleteUserAccount'), service.indexOf('export async function cleanupOrphanUserProfiles'));
+
+test('account deletion explicitly removes Firestore subcollections and UID-linked records', () => {
+  for (const path of [
+    "'wallets', cleanUid, 'ledger'",
+    "'users', cleanUid, 'inventory'",
+    "'users', cleanUid, 'unlocked'",
+    "'users', cleanUid, 'following'",
+    "'users', cleanUid, 'readAnnouncements'",
+    "'publicProfiles', cleanUid, 'following'",
+    "'notifications'",
+    "'follows'",
+  ]) assert.ok(deletion.includes(path), 'missing cleanup path: ' + path);
+  assert.ok(deletion.includes('getDocsFromServer(buildQuery())'));
+  assert.ok(deletion.includes('await batch.commit()'));
+});
