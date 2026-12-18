@@ -18,7 +18,7 @@
   border-block-end: 1px solid var(--border);
 }
 .bp-cover {
-  height: calc(180px + env(safe-area-inset-top, 0px));
+  height: calc(193px + env(safe-area-inset-top, 0px));
 }
 .bp-customize,
 .bp-earned {
@@ -237,23 +237,32 @@
   margin-bottom: 6px;
 }
 .bp-overlap:has(.bp-character) {
-  margin-top: -116px;
+  margin-top: -129px;
   margin-bottom: -2px;
-  margin-inline-start: -14px;
+  margin-inline-start: -18px;
 }
 .bp-character {
   display: block;
-  width: 156px;
-  height: 156px;
+  width: 176px;
+  height: 176px;
   object-fit: contain;
-  transform: rotate(-4deg);
+  transform: none;
   filter: drop-shadow(0 5px 3px rgb(22 10 58 / 20%));
 }
-.bp-character svg { width: 100%; height: 100%; }
+.bp-character > :is(svg,img) { border-radius: 0; width: 100%; height: 100%; }
 .bp-overlap:has(.bp-character) [role="img"][title] {
   top: auto;
   bottom: 18px;
-  inset-inline-end: 16px;
+  inset-inline-end: 21px;
 }
 .bp-stats > * + * { border-inline-start: 1px solid var(--border); }
 .bp-identity .bp-actions button { min-height: 44px; }
+
+.boardly-profile-topbar .bp-header-control {
+  background-color: #181036 !important;
+  color: white !important;
+}
+.boardly-profile-topbar .bp-header-control svg {
+  color: white !important;
+  stroke: currentColor !important;
+}
