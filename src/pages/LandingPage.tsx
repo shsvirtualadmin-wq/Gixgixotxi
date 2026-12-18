@@ -19,6 +19,7 @@ export function LandingPage() {
         '@type': 'EducationalOrganization',
         '@id': 'https://boardly.cfd/#organization',
         name: 'Boardly',
+      slogan: 'The Heart of Student Life',
         url: 'https://boardly.cfd',
         logo: 'https://boardly.cfd/bodi-512.png',
         founder: {
@@ -111,7 +112,7 @@ export function LandingPage() {
   return (
     <>
       <PageMeta
-        title="Free MDCAT, NUST NET, FAST & ECAT MCQs | Boardly"
+        title="Boardly — The Heart of Student Life"
         description="Try free MCQs for Class 11 and 12, MDCAT, NUST NET, FAST and ECAT. Check worked answers before creating an account."
         canonicalPath="/"
         jsonLd={homeJsonLd}

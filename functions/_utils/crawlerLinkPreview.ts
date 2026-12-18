@@ -12,7 +12,7 @@ import { stripMarkdown } from '../../src/utils/stripMarkdown';
 
 const CANONICAL_ORIGIN = 'https://boardly.cfd';
 const DEFAULT_SITE_NAME = 'Boardly';
-const DEFAULT_TITLE = 'Boardly — Smart Exam Prep & Student Community';
+const DEFAULT_TITLE = 'Boardly — The Heart of Student Life';
 const DEFAULT_DESCRIPTION =
   'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc MCQs with free study notes, formulas, and past papers on Boardly.';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0365509316';

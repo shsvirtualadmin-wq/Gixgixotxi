@@ -67,7 +67,7 @@ function trimWordsClean(text: string, maxLen: number): string {
 
 export function formatSeoTitle(rawTitle: string, maxLen = 60): string {
   const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return 'Boardly — Smart Exam Prep & Student Community';
+  if (!clean) return 'Boardly — The Heart of Student Life';
   const hasBrand = /\bboardly\b/i.test(clean);
   const candidate = hasBrand ? clean : `${clean} | Boardly`;
   if (candidate.length <= maxLen) return candidate;
@@ -532,7 +532,7 @@ export function resolveStaticOrPatternRouteMeta(
   // 10. Static Marketing & Info Pages
   const staticPages: Record<string, { title: string; description: string }> = {
     '/': {
-      title: 'Boardly — Smart Exam Prep & Student Community',
+      title: 'Boardly — The Heart of Student Life',
       description:
         'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes, formula sheets, and solved past papers on Boardly.',
     },

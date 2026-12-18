@@ -160,7 +160,7 @@ function trimWordsClean(text, maxLen) {
 
 function formatOgTitle(rawTitle, maxLen = 60) {
   const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return 'Free MDCAT, NUST NET, FAST & ECAT MCQs | Boardly';
+  if (!clean) return 'Boardly — The Heart of Student Life';
   const hasBrand = /\bboardly\b/i.test(clean);
   const candidate = hasBrand ? clean : `${clean} | Boardly`;
   if (candidate.length <= maxLen) return candidate;
@@ -681,7 +681,7 @@ function buildStaticPages(syllabus, posts, pricing) {
   const pages = [
     {
       path: '/',
-      title: 'Free MDCAT, NUST NET, FAST & ECAT MCQs | Boardly',
+      title: 'Boardly — The Heart of Student Life',
       description:
         'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes, formula sheets, and solved past papers on Boardly.',
       priority: '1.0',
@@ -721,7 +721,7 @@ function buildStaticPages(syllabus, posts, pricing) {
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
-        heading: 'Built for Student Excellence Across Pakistan.',
+        heading: 'The Heart of Student Life',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'About Boardly' }],
         bodyHtml: `
           <p>Boardly was founded with a single conviction: high-rigor preparation for Class 11 and Class 12 board exams (FBISE, Punjab, Sindh, KPK, Balochistan) and competitive university entrance tests (PMDC MDCAT, NUMS, UET ECAT, NUST NET, FAST-NUCES, and GIKI) should never depend on expensive coaching academies.</p>
