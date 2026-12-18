@@ -1,3 +1,4 @@
+import { localPortrait, readBodi } from './bodiSource';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Bodi, choices, start, type Look } from './BodiArt';
 
@@ -30,48 +31,37 @@ export function separateStudioArt(pixels: Uint8ClampedArray, size: number) {
 }
 
 
-function savedLook(uid: string): Look | null {
-  try {
-    const look = JSON.parse(localStorage.getItem('boardly:bodi:v2:' + uid) || 'null');
-    if (look && Object.entries(choices).every(([key, options]) =>
-      Number.isInteger(look[key]) && look[key] >= (key === 'Outfits' ? -1 : 0)
-        && look[key] < options.length)) return look;
-  } catch { /* Storage may be unavailable. */ }
-  return null;
-}
+type Portrait = { source: string; look?: Look; image?: string; photo?: boolean };
 
-type Portrait = { source: string; look?: Look; image?: string };
-
-export function ProfilePortrait({ src, uid, name, children }: {
-  src: string | null; uid: string; name: string; children: ReactNode;
+export function ProfilePortrait({ src, uid, name, children, own }: {
+  own: boolean; src: string | null; uid: string; name: string; children: ReactNode;
 }) {
   const [art, setArt] = useState<Portrait | null>(null);
+  const outfit = readBodi(src) ?? (own ? localPortrait(uid) : null);
+  const direct = !!outfit;
   useEffect(() => {
-    if (!src) return;
+    if (!src || direct) return;
+    const showPhoto = () => { if (active) setArt({source:src, photo:true}); };
     let active = true;
     // Decode the original independently of the small, clipped feed thumbnail.
     const img = new Image();
     if (/^https?:/i.test(src)) img.crossOrigin = 'anonymous';
     img.src = src;
     void img.decode().then(() => {
-      if (!active || img.naturalWidth !== img.naturalHeight) return;
+      if (!active) return;
+      if (img.naturalWidth !== img.naturalHeight) return showPhoto();
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 320;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      if (!ctx) return showPhoto();
       ctx.drawImage(img, 0, 0, 320, 320);
       const raster = ctx.getImageData(0, 0, 320, 320);
       const p = raster.data;
       const transparent = p[3] === 0;
-      if (transparent && img.naturalWidth !== 256 && img.naturalWidth !== 384) return;
-      if (!separateStudioArt(p,320)) return;
+      if (transparent && img.naturalWidth !== 256 && img.naturalWidth !== 384) return showPhoto();
+      if (!separateStudioArt(p,320)) return showPhoto();
       if (img.naturalWidth === 384 && transparent) {
         setArt({source:src, image:src});
-        return;
-      }
-      const look = savedLook(uid);
-      if (look) {
-        setArt({source:src, look});
         return;
       }
       // Identify the original graduate preset when no device recipe is available.
@@ -86,13 +76,13 @@ export function ProfilePortrait({ src, uid, name, children }: {
       }
       ctx.putImageData(raster,0,0);
       setArt({source:src,image:canvas.toDataURL()});
-    }).catch(() => { /* Retain the photo if the host forbids canvas reads. */ });
+    }).catch(showPhoto);
     return () => { active = false; };
-  },[src,uid]);
-  if (src && art?.source !== src) return (
+  },[src,uid,direct]);
+  if (!direct && src && art?.source === src && art.photo) return (
     <div className="rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md">{children}</div>
   );
   return <div className="bp-character" role="img" aria-label={name}>
-    {src && art?.image ? <img alt="" src={art.image} /> : <Bodi look={src && art?.look || start} transparent />}
+    {!direct && src && art?.source === src && art.image ? <img alt="" src={art.image} /> : <Bodi look={outfit ?? (art?.source === src ? art?.look : null) ?? start} transparent />}
   </div>;
 }
