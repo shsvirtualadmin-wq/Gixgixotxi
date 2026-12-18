@@ -18,7 +18,7 @@
   border-block-end: 1px solid var(--border);
 }
 .bp-cover {
-  height: clamp(124px, 34cqi, 185px);
+  height: calc(180px + env(safe-area-inset-top, 0px));
 }
 .bp-customize,
 .bp-earned {
@@ -32,7 +32,9 @@
   background: var(--bp-soft);
 }
 .bp-customize {
-  padding: 8px 15px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--accent);
   border-radius: 100px;
   overflow-wrap: anywhere;
 }
@@ -42,7 +44,7 @@
   overflow-wrap: anywhere;
 }
 .bp-bio {
-  margin-top: 12px;
+  margin-top: 5px;
   font-size: 14px;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -53,16 +55,19 @@
   overflow: hidden;
 }
 .bp-earned {
-  padding: 6px 12px;
-  border-radius: 14px;
-  width: 100%;
-  margin-top: 14px;
+  padding: 0;
+  width: fit-content;
+  max-width: 100%;
+  background: transparent;
+  gap: 5px;
 }
 .bp-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
-  margin-top: 14px;
+  margin-top: 5px;
+  border-block-start: 1px solid var(--border);
+  padding-top: 5px;
   text-align: center;
 }
 .bp-stats > * {
@@ -208,15 +213,47 @@
   }
 }
 
-.bp-portrait.bp-cutout:has(img[src^="data:image/"]) {
-  background: transparent;
-  box-shadow: none;
-  transform-origin: bottom center;
-  transform: translateY(8px) scale(1.47);
-  filter: drop-shadow(0 5px 4px rgb(18 10 54 / 22%));
+
+.bp-identity .boardly-profile-topbar {
+  position: absolute;
+  inset-inline: 0;
 }
-.bp-portrait.bp-cutout:has(img[src^="data:image/"]) :is(span, div, img) {
-  overflow: visible;
-  border-radius: 0;
-  background: transparent;
+.bp-identity .boardly-profile-topbar :is(button,h1) {
+  background: rgb(19 13 48 / 72%) !important;
+  color: white !important;
+  border-color: rgb(255 255 255 / 16%) !important;
+  box-shadow: none !important;
 }
+.bp-cover[data-banner-source="default"] > img { display: none; }
+.bp-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(transparent 62%,var(--card));
+}
+.bp-overlap {
+  margin-top: -75px;
+  margin-bottom: 6px;
+}
+.bp-overlap:has(.bp-character) {
+  margin-top: -116px;
+  margin-bottom: -2px;
+  margin-inline-start: -14px;
+}
+.bp-character {
+  display: block;
+  width: 156px;
+  height: 156px;
+  object-fit: contain;
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 5px 3px rgb(22 10 58 / 20%));
+}
+.bp-character svg { width: 100%; height: 100%; }
+.bp-overlap:has(.bp-character) [role="img"][title] {
+  top: auto;
+  bottom: 18px;
+  inset-inline-end: 16px;
+}
+.bp-stats > * + * { border-inline-start: 1px solid var(--border); }
+.bp-identity .bp-actions button { min-height: 44px; }

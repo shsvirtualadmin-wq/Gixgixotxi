@@ -1,3 +1,4 @@
+import { useId } from "react";
 export const choices = {
   Outfits: ["Graduate", "Medic", "Engineer", "Explorer", "Campus", "Cricket"],
   Tops: ["Hoodie", "Lab coat", "Overalls", "Space suit", "Varsity", "Jersey"],
@@ -121,10 +122,13 @@ function prop(i: number) {
 export function Bodi({
   look: a,
   wide = false,
+  transparent = false,
 }: {
   look: Look;
   wide?: boolean;
+  transparent?: boolean;
 }) {
+  const id = "bodi" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const ink = "#231646",
     fur = choices.Body[a.Body],
     shirt = ["#7146ee", "#fafbff", "#ffa72e", "#eef3ff", "#263772", "#128361"][
@@ -143,13 +147,32 @@ export function Bodi({
       width={wide ? 960 : 320}
       height="320"
     >
-      <rect data-backdrop=""
+      <defs>
+        <radialGradient id={id+"fur"} cx="36%" cy="29%" r="76%">
+          <stop stopColor="#fff" />
+          <stop offset=".54" stopColor={fur} />
+          <stop offset=".86" stopColor={fur} />
+          <stop offset="1" stopColor="#9582be" />
+        </radialGradient>
+        <linearGradient id={id+"coat"} x2=".85" y2=".6">
+          <stop stopColor="#362459" />
+          <stop offset=".28" stopColor={shirt} />
+          <stop offset=".76" stopColor={shirt} />
+          <stop offset="1" stopColor="#392768" />
+        </linearGradient>
+        <linearGradient id={id+"cap"} x2=".35" y2="1">
+          <stop stopColor="#a982ff" />
+          <stop offset=".52" stopColor="#5d28c8" />
+          <stop offset="1" stopColor="#281453" />
+        </linearGradient>
+      </defs>
+      {!transparent && <rect data-backdrop=""
         width={wide ? 960 : 320}
         height="320"
         fill={choices.Background[a.Background]}
-      />
+      />}
       <g transform={wide ? "translate(490 0)" : "translate(0 0)"}>
-        {[126, 170, 225, 296, 380, 475, 580].map((r) => (
+        {!transparent && [126, 170, 225, 296, 380, 475, 580].map((r) => (
           <circle data-backdrop=""
             key={r}
             cx="160"
@@ -171,7 +194,7 @@ export function Bodi({
         />
         <g
           stroke={ink}
-          strokeWidth="3.5"
+          strokeWidth="3"
           strokeLinejoin="round"
           strokeLinecap="round"
         >
@@ -208,7 +231,7 @@ export function Bodi({
           ))}
           <path
             d="M119 173Q160 155 201 173L208 232Q160 247 112 232Z"
-            fill={shirt}
+            fill={"url(#"+id+"coat)"}
           />
           {
             [
@@ -253,9 +276,10 @@ export function Bodi({
               />,
             ][a.Tops]
           }
+          <path d="M115 176Q160 208 205 176L205 186Q160 214 115 186Z" fill="#251345" opacity=".3" stroke="none" />
           <path
             d="M82 99Q58 92 61 67Q86 83 109 70Q160 43 211 70Q234 83 259 67Q262 92 238 99C274 220 46 220 82 99Z"
-            fill={fur}
+            fill={"url(#"+id+"fur)"}
           />
           <path
             d="M160 110C126 68 77 107 97 150Q160 203 223 150C243 107 194 68 160 110"
@@ -344,7 +368,7 @@ export function Bodi({
             [
               <g>
                 <path d="M102 60V91Q158 69 218 91V60" fill="#5121ae" />
-                <path d="M65 60L160 24L255 60L160 88Z" fill="#441393" />
+                <path d="M65 60L160 24L255 60L160 88Z" fill={"url(#"+id+"cap)"} />
                 <path
                   d="M160 54L232 64V95"
                   fill="none"
