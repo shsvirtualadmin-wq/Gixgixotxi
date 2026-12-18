@@ -128,3 +128,13 @@
 @media (min-width: 1280px) {
   .boardly-top-nav-pill > .boardly-top-nav-circle-btn { display: none; }
 }
+
+
+/* When the shared public menu is open, its own branded top row replaces the
+   page header. Hide the original header so it cannot peek out underneath and
+   look like a second navigation bar on mobile. The dialog is portalled to body. */
+body:has(> dialog.boardly-navigation[open]) .boardly-nav-shell,
+body:has(> dialog.boardly-navigation[open]) header.bah-bar[data-app-header="true"] {
+  visibility: hidden;
+  pointer-events: none;
+}
