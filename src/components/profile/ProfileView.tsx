@@ -2027,7 +2027,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           const img = new Image();
           img.onload = () => {
             const canvas = document.createElement('canvas');
-            const maxDim = 256;
+            const maxDim = generated ? 384 : 256;
             let w = img.width;
             let h = img.height;
             if (w > h) {
@@ -2700,12 +2700,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           type="button"
           onClick={handleBack}
           aria-label={t('common.back')}
-          className="w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
+          className="w-10 h-10 rounded-full bp-header-control flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
         >
           <ChevronLeft size={20} strokeWidth={2} className="rtl-mirror" />
         </button>
 
-        <h1 className="px-4 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur text-[16px] font-semibold text-[var(--text)] truncate select-none pointer-events-auto">
+        <h1 className="px-4 py-1.5 rounded-full bp-header-control text-[16px] font-semibold text-[var(--text)] truncate select-none pointer-events-auto">
           {t('profile.title')}
         </h1>
 
@@ -2714,7 +2714,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             type="button"
             onClick={() => navigate('/settings')}
             aria-label={t('nav.settings')}
-            className="w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
+            className="w-10 h-10 rounded-full bp-header-control flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
           >
             <Settings size={19} strokeWidth={1.9} />
           </button>
@@ -2723,7 +2723,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             type="button"
             onClick={handleShareProfile}
             aria-label={t('profile.shareProfile')}
-            className="w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
+            className="w-10 h-10 rounded-full bp-header-control flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
           >
             {copiedToast ? (
               <Check size={18} className="text-emerald-600 dark:text-emerald-400" />
@@ -2856,7 +2856,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* Overlapping Avatar */}
             <div className="bp-overlap relative flex items-end justify-between gap-3">
               <div className="relative inline-flex items-center justify-center shrink-0">
-                <ProfilePortrait name={displayName} src={getAvatar(profile, {
+                <ProfilePortrait uid={profile.uid} name={displayName} src={getAvatar(profile, {
                   planTier: isOwnProfile ? ownMediaPlan : targetPlan,
                   isAdmin: isOwnProfile ? isTargetAdmin : profile.isAdmin ?? isTargetAdmin,
                   isGuest: isOwnProfile ? isGuest : undefined,

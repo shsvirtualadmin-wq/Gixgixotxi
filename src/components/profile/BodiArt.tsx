@@ -194,7 +194,7 @@ export function Bodi({
         />
         <g
           stroke={ink}
-          strokeWidth="3"
+          strokeWidth="4"
           strokeLinejoin="round"
           strokeLinecap="round"
         >
@@ -205,6 +205,7 @@ export function Bodi({
                 side === 1 ? "translate(0 0)" : "translate(320 0) scale(-1 1)"
               }
             >
+              <g transform={side === 1 ? "translate(1 -7) rotate(-13 178 236)" : "rotate(6 178 236)"}>
               <rect x="161" y="228" width="34" height="46" rx="15" fill={fur} />
               <path
                 d={
@@ -219,18 +220,21 @@ export function Bodi({
                 fill={a.Bottoms === 3 ? "#f58432" : "#fff"}
               />
               <path d="M188 264l-3 5M195 265l-3 5" />
+              </g>
+              <g transform={side === 1 ? "rotate(-6 202 187)" : "rotate(11 202 187)"}>
               <path
-                d="M190 177Q224 178 228 220L205 229L186 207Z"
+                d="M190 177Q220 171 228 198Q238 222 214 225Q194 226 186 207Z"
                 fill={shirt}
               />
               <g transform="translate(226 210) rotate(15)">
                 {prop(a[side === 1 ? "Left hand" : "Right hand"])}
               </g>
-              <ellipse cx="219" cy="224" rx="14" ry="12" fill={fur} />
+              <path d="M205 219Q218 223 231 216Q237 244 218 245Q206 243 205 219Z" fill={fur} />
+              </g>
             </g>
           ))}
           <path
-            d="M119 173Q160 155 201 173L208 232Q160 247 112 232Z"
+            d="M119 173Q160 155 201 173Q220 207 206 235Q166 256 112 231Q104 201 119 173Z"
             fill={"url(#"+id+"coat)"}
           />
           {
@@ -276,11 +280,14 @@ export function Bodi({
               />,
             ][a.Tops]
           }
+          <path d="M119 228Q164 245 204 232" stroke="#211342" strokeOpacity=".32" fill="none" />
+          <g transform="translate(5 -2) rotate(-7 160 125)">
           <path d="M115 176Q160 208 205 176L205 186Q160 214 115 186Z" fill="#251345" opacity=".3" stroke="none" />
           <path
-            d="M82 99Q58 92 61 67Q86 83 109 70Q160 43 211 70Q234 83 259 67Q262 92 238 99C274 220 46 220 82 99Z"
+            d="M76 98Q57 88 57 64Q87 81 108 67Q160 41 211 68Q236 82 255 65Q256 88 240 99C278 226 31 224 76 98Z"
             fill={"url(#"+id+"fur)"}
           />
+          <g transform="translate(24 -1) scale(.94 1)">
           <path
             d="M160 110C126 68 77 107 97 150Q160 203 223 150C243 107 194 68 160 110"
             stroke="none"
@@ -349,6 +356,10 @@ export function Bodi({
               </g>
             ) : null,
           )}
+          {a.Face === 0 && a["Facial hair"] === 0 && (
+            <path d="M141 157Q162 178 186 154" strokeWidth="3.5" fill="none" />
+          )}
+          </g>
           {a.Hair > 0 && (
             <path
               fill={hair}
@@ -403,6 +414,7 @@ export function Bodi({
               />,
             ][a.Hats]
           }
+          </g>
         </g>
       </g>
     </svg>
