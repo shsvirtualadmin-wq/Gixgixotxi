@@ -277,6 +277,7 @@
           if (p.startsWith('/dashboard') || p.startsWith('/universities') || p.startsWith('/test')) {
             window.__BOARDLY_EARLY_UNIVERSITIES__ = fetch('/api/universities', {
               credentials: 'same-origin',
+              cache: 'no-store',
             })
               .then(function (r) {
                 return r.ok ? r.json() : null;

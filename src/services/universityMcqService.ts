@@ -320,7 +320,6 @@ type UniversityTopicsResult = {
   }>;
   flat: Array<{ subject: string; topic: string; count: number }>;
 };
-const universityTopicsCache = new Map<string, { data: UniversityTopicsResult; expiresAt: number }>();
 const universityTopicsInFlight = new Map<string, Promise<UniversityTopicsResult>>();
 
 export function getInitialCachedUniversities(): D1UniversityRow[] | null {
@@ -347,7 +346,6 @@ export function invalidateUniversitiesCache(): void {
   universitiesMemoryCache = null;
   universitiesInFlightPromise = null;
   universitiesCacheBustVersion = Date.now();
-  universityTopicsCache.clear();
   invalidateLiveQuestionBankStatsCache();
   clearFailedUniversityLogoCache();
   if (typeof window !== 'undefined') {
@@ -900,10 +898,6 @@ export async function fetchUniversityTopics(
   flat: Array<{ subject: string; topic: string; count: number }>;
 }> {
   const cacheKey = (universityIdOrSlug || '__all__').trim().toLowerCase();
-  const cached = universityTopicsCache.get(cacheKey);
-  if (cached && Date.now() < cached.expiresAt) {
-    return cached.data;
-  }
   const existing = universityTopicsInFlight.get(cacheKey);
   if (existing) {
     return existing;
@@ -956,15 +950,7 @@ export async function fetchUniversityTopics(
         }
       }
 
-      const result = {
-        subjects: normalizedSubjects,
-        flat: flatList,
-      };
-      universityTopicsCache.set(cacheKey, {
-        data: result,
-        expiresAt: Date.now() + UNIVERSITIES_CACHE_TTL_MS,
-      });
-      return result;
+      return { subjects: normalizedSubjects, flat: flatList };
     } catch (err) {
       if (!import.meta.env.DEV) {
         throw err instanceof Error

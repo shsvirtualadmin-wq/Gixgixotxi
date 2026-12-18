@@ -187,13 +187,17 @@ const BANK_ALIASES: Readonly<Record<string, string>> = {
   air: 'air-university', bahria: 'bahria-university', nat: 'nts-nat', usat: 'usat-hec',
 };
 
+export function canonicalUniversityBankAlias(raw: string): string {
+  const key = paperKey(raw).replace(/^uni-/, '');
+  return Object.hasOwn(BANK_ALIASES, key) ? BANK_ALIASES[key] : key;
+}
+
 export function universityPaperBankKey(bank: UniversityIdentity | null | undefined): string {
   if (!bank) return '';
   const candidates = typeof bank === 'string' ? [bank] : [bank.slug, bank.id, bank.name];
   for (const raw of candidates) {
     if (!raw) continue;
-    const norm = paperKey(raw).replace(/^uni-/, '');
-    const aliased = BANK_ALIASES[norm] ?? norm;
+    const aliased = canonicalUniversityBankAlias(raw);
     if (Object.hasOwn(UNIVERSITY_PAPERS, aliased)) return aliased;
   }
   return '';

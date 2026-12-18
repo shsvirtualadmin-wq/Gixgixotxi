@@ -1,6 +1,6 @@
 import {PracticeKit} from '@/components/settings/customize/StudyKit';
 import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
-import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
+import { getUniversityPapers, resolveUniversityPaper } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import { UniversityPaperPicker } from '@/components/test/UniversityPaperPicker';
 import { useState, useEffect, useMemo, useRef, memo } from 'react';
@@ -237,8 +237,8 @@ export function PracticePage() {
   const requestedPaper = urlUniversity ? searchParams.get('paper') : null;
   const selectedPaper = resolveUniversityPaper(activeD1Uni, requestedPaper);
   const selectedPaperId = selectedPaper?.id ?? '';
-  const scopedBankSubjects = selectedPaper ? restrictPaperTopics(selectedPaper, d1SubjectsTree)
-    : bankPapers.length ? [] : d1SubjectsTree;
+  // The actual exam stays syllabus-scoped; topic practice exposes the entire bank.
+  const scopedBankSubjects = d1SubjectsTree;
   const selectPaper = (id: string) => {
     if (!activeD1Uni || !bankPapers.some((paper) => paper.id === id)) return;
     const nextParams = new URLSearchParams(searchParams);
@@ -273,12 +273,23 @@ export function PracticePage() {
           }
         });
     };
-    loadList(universitiesRetryKey > 0);
+    loadList(true);
+    let lastResume = Date.now();
+    const refreshOnResume = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastResume >= 15_000) {
+        lastResume = Date.now();
+        loadList(true);
+      }
+    };
+    document.addEventListener('visibilitychange', refreshOnResume);
+    window.addEventListener('focus', refreshOnResume);
     const handleUnisUpdated = () => loadList(true);
     window.addEventListener('boardly-universities-updated', handleUnisUpdated);
     return () => {
       mounted = false;
       window.removeEventListener('boardly-universities-updated', handleUnisUpdated);
+      document.removeEventListener('visibilitychange', refreshOnResume);
+      window.removeEventListener('focus', refreshOnResume);
     };
   }, [universitiesRetryKey]);
 
@@ -286,8 +297,6 @@ export function PracticePage() {
     if (!activeD1Uni) return;
     let mounted = true;
     setD1LoadingTopics(true);
-    setD1SubjectsTree([]);
-    setD1SelectedSubject('all');
     fetchUniversityTopics(activeD1Uni.id)
       .then((res) => {
         if (mounted) {
@@ -311,11 +320,11 @@ export function PracticePage() {
   const focusBank=scopedBankSubjects.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
   const matchTopic=focusBank?.topics?.find(t=>t.topic.toLowerCase()===focusTopic?.toLowerCase() && t.count>0);
   const startD1UniversityPractice = async (opts: { subject?: string; topic?: string; label: string }) => {
-    if (!activeD1Uni || d1LoadingTopics || (bankPapers.length && !selectedPaper)) return;
+    if (!activeD1Uni || d1LoadingTopics || (!opts.subject && bankPapers.length && !selectedPaper)) return;
     setD1LoadingPractice(true);
     setLaunchError(null);
     try {
-      const list = await drawUniversityPaper(activeD1Uni.id, selectedPaper, {
+      const list = await drawUniversityPaper(activeD1Uni.id, opts.subject ? null : selectedPaper, {
         subject: opts.subject,
         topic: opts.topic,
         cap: 50,
@@ -678,8 +687,6 @@ export function PracticePage() {
                 <div id="practice-bank-topics" className="practice-bank-topics" hidden={!topicsOpen || activeD1Uni.mcq_count <= 0}>
           {topicsOpen && (d1LoadingTopics ? (
             <LineLoader context="universities" variant="section" />
-          ) : bankPapers.length > 0 && !selectedPaper ? (
-            <p className="practice-muted" role="status">Choose a stream to see its subjects.</p>
           ) : !activeD1Uni || activeD1Uni.mcq_count === 0 || scopedBankSubjects.length === 0 ? (
             <div className="p-4 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="min-w-0 flex-1 text-start">

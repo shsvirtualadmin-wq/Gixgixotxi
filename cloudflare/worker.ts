@@ -1,3 +1,4 @@
+import { canonicalUniversityBankAlias } from '../src/constants/universityTracks';
 import { POST_QUOTA_PREDICATE, POST_QUOTA_COUNTER_SQL, postQuotaBinds } from './postSafety.js';
 import { authorizeUserDirectory } from '../functions/_utils/adminAccessStore';
 import { STORY_LIFETIME, STORY_SQL } from '../src/lib/storyLifetime';
@@ -5547,9 +5548,9 @@ ${[...urls]
         }
       };
 
-      const resolveCachedUniversity = async (
+      const resolveUniversityIdentity = async (
         uniParam: string
-      ): Promise<{ id: string; slug: string; name: string; mcq_count: number } | null> => {
+      ): Promise<{ id: string; slug: string; name: string } | null> => {
         const key = uniParam.trim().toLowerCase();
         if (!key) return null;
         const normKey = key
@@ -5557,39 +5558,24 @@ ${[...urls]
           .trim()
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-+|-+$/g, '');
-        let unis = getWorkerCached<D1UniversityRow[]>('universities:list');
-        if (!unis) {
-          unis = setWorkerCached(
-            'universities:list',
-            await fetchNormalizedD1Universities(),
-            5 * 60_000
-          );
-        }
-        const match = unis.find((u) => {
-          const uid = String(u.id || '').toLowerCase();
-          const slug = String(u.slug || '').toLowerCase();
-          const name = String(u.name || '').toLowerCase();
-          const normName = name
-            .replace(/\([^)]*\)/g, '')
-            .trim()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-+|-+$/g, '');
-          const normId = uid.replace(/^uni_/, '').replace(/_/g, '-');
-          return (
-            uid === key ||
-            slug === key ||
-            name === key ||
-            (normKey.length > 0 && (slug === normKey || normName === normKey || normId === normKey))
-          );
-        });
-        return match
-          ? {
-              id: String(match.id),
-              slug: String(match.slug || ''),
-              name: String(match.name || ''),
-              mcq_count: Number(match.mcq_count || 0),
-            }
-          : null;
+        type UniversityIdentity = { id: string; slug: string; name: string };
+        // Cache identity resolution only, never counts or question content.
+        const loadIdentities = async () =>
+          (await env.DB!.prepare('SELECT id, slug, name FROM universities').all<UniversityIdentity>()).results || [];
+        const identityKey = 'universities:identities';
+        const cached = getWorkerCached<UniversityIdentity[]>(identityKey);
+        const unis = cached ?? setWorkerCached(identityKey, await loadIdentities(), 60_000);
+        const alias = canonicalUniversityBankAlias(uniParam);
+        const find = (rows: UniversityIdentity[]) =>
+          rows.find((u) => [u.id, u.slug, u.name].some((v) => String(v || '').toLowerCase() === key)) ||
+          rows.find((u) => String(u.slug || '').toLowerCase() === alias) ||
+          rows.find((u) => {
+            const uid = String(u.id || '').toLowerCase();
+            const normName = String(u.name || '').toLowerCase().replace(/\([^)]*\)/g, '').trim()
+              .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+            return normKey.length > 0 && (normName === normKey || uid.replace(/^uni_/, '').replace(/_/g, '-') === normKey);
+          });
+        return find(unis) ?? (cached ? find(setWorkerCached(identityKey, await loadIdentities(), 60_000)) : null) ?? null;
       };
 
       const fetchNormalizedD1Universities = async (): Promise<D1UniversityRow[]> => {
@@ -5663,31 +5649,14 @@ ${[...urls]
       if (url.pathname.startsWith('/api/universities')) {
         const uniSub = url.pathname.slice('/api/universities'.length).replace(/\/+$/, '') || '/';
 
-        // GET /api/universities — Read-only + Cloudflare Edge Cache (10 min) + 5-min memory cache
+        // Counts and live status change on import; do not serve a cached snapshot.
         if (uniSub === '/' && req.method === 'GET') {
           if (!checkPublicIpRateLimit(req, 'universities_list', 180, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
           }
-          const edgeHit = await matchEdgeCache(url, cors, 'unis_v1');
-          if (edgeHit) return edgeHit;
-          const cacheHeaders = {
-            ...cors,
-            'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=600',
-          };
-          const cachedUnis = getWorkerCached<D1UniversityRow[]>('universities:list');
-          if (cachedUnis) {
-            const resp = jsonResponse({ success: true, universities: cachedUnis }, 200, cacheHeaders);
-            storeInEdgeCache(url, resp, ctx, 'unis_v1');
-            return resp;
-          }
-          const universities = setWorkerCached(
-            'universities:list',
-            await fetchNormalizedD1Universities(),
-            5 * 60_000
-          );
-          const resp = jsonResponse({ success: true, universities }, 200, cacheHeaders);
-          storeInEdgeCache(url, resp, ctx, 'unis_v1');
-          return resp;
+          return jsonResponse({ success: true, universities: await fetchNormalizedD1Universities() }, 200, {
+            ...cors, 'Cache-Control': 'no-store',
+          });
         }
 
         const adminUser = await verifyD1Admin();
@@ -6096,7 +6065,7 @@ ${[...urls]
       if (url.pathname.startsWith('/api/mcqs')) {
         const mcqSub = url.pathname.slice('/api/mcqs'.length).replace(/\/+$/, '') || '/';
 
-        // GET /api/mcqs/topics (cached 5 min per university, invalidated on MCQ mutations)
+        // GET /api/mcqs/topics — current topic inventory used to plan student draws
         if (mcqSub === '/topics' && req.method === 'GET') {
           if (!checkPublicIpRateLimit(req, 'mcqs_topics', 120, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
@@ -6108,22 +6077,8 @@ ${[...urls]
           ).trim();
           let resolvedUniId = uniParam;
           if (uniParam) {
-            const matchedUni = await resolveCachedUniversity(uniParam);
+            const matchedUni = await resolveUniversityIdentity(uniParam);
             if (matchedUni) resolvedUniId = matchedUni.id;
-          }
-
-          const edgeTopicsHit = await matchEdgeCache(url, cors, 'mcq_topics_v1');
-          if (edgeTopicsHit) return edgeTopicsHit;
-
-          const topicsCacheKey = `mcqs:topics:${resolvedUniId || 'all'}`;
-          const cachedTopics = getWorkerCached<Record<string, any>>(topicsCacheKey);
-          if (cachedTopics) {
-            const resp = jsonResponse(cachedTopics, 200, {
-              ...cors,
-              'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=600',
-            });
-            storeInEdgeCache(url, resp, ctx, 'mcq_topics_v1');
-            return resp;
           }
 
           const { results } = resolvedUniId
@@ -6165,24 +6120,9 @@ ${[...urls]
           const flat = subjects.flatMap((s) =>
             s.topics.map((t) => ({ subject: s.subject, topic: t.topic, count: t.count }))
           );
-          const payload = setWorkerCached(
-            topicsCacheKey,
-            {
-              ok: true,
-              success: true,
-              universityId: resolvedUniId || null,
-              totalMcqs,
-              subjects,
-              flat,
-            },
-            5 * 60_000
-          );
-          const topicsResp = jsonResponse(payload, 200, {
-            ...cors,
-            'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=600',
-          });
-          storeInEdgeCache(url, topicsResp, ctx, 'mcq_topics_v1');
-          return topicsResp;
+          return jsonResponse({
+            ok: true, success: true, universityId: resolvedUniId || null, totalMcqs, subjects, flat,
+          }, 200, { ...cors, 'Cache-Control': 'no-store' });
         }
 
         // GET /api/mcqs/health (consolidated aggregate queries + 5-min Edge Cache)
@@ -6611,7 +6551,7 @@ ${[...urls]
           return jsonResponse({ success: true }, 200, cors);
         }
 
-        // GET /api/mcqs (indexed filters + optional fresh sampling + cached lists + rate limit)
+        // GET /api/mcqs (live indexed reads, optional fresh sampling, and rate limiting)
         if (mcqSub === '/' && req.method === 'GET') {
           const hasAuth = Boolean(req.headers.get('Authorization'));
           const adminUser = hasAuth ? await verifyD1Admin().catch(() => null) : null;
@@ -6652,19 +6592,6 @@ ${[...urls]
             ? 0
             : Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
 
-          // Serve deterministic, non-admin paginated reads from 2-min in-memory cache
-          const canCacheMcqResponse = !isAdmin && !isRandom && !searchParam;
-          const listCacheKey = `mcqs:list:${includeAnswers ? '1' : '0'}:${uniParam.toLowerCase()}:${subjectParam.toLowerCase()}:${topicParam.toLowerCase()}:${difficultyParam}:${limit}:${offset}`;
-          if (canCacheMcqResponse) {
-            const cachedList = getWorkerCached<Record<string, any>>(listCacheKey);
-            if (cachedList) {
-              return jsonResponse(cachedList, 200, {
-                ...cors,
-                'Cache-Control': 'public, max-age=60, s-maxage=120',
-              });
-            }
-          }
-
           const isAllFilter = (val: string): boolean => {
             const v = val.trim().toLowerCase();
             return (
@@ -6684,11 +6611,11 @@ ${[...urls]
 
           let clauses: string[] = [];
           let binds: any[] = [];
-          let matchedUniInfo: { id: string; slug: string; name: string; mcq_count: number } | null =
+          let matchedUniInfo: { id: string; slug: string; name: string } | null =
             null;
 
           if (!isAllFilter(uniParam)) {
-            matchedUniInfo = await resolveCachedUniversity(uniParam);
+            matchedUniInfo = await resolveUniversityIdentity(uniParam);
             clauses.push('university_id = ?');
             binds.push(matchedUniInfo ? matchedUniInfo.id : uniParam);
           }
@@ -6713,41 +6640,9 @@ ${[...urls]
           }
 
           let whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-          const isUniOnlyFilter =
-            Boolean(matchedUniInfo) &&
-            isAllSelection(subjectParam) &&
-            isAllSelection(topicParam) &&
-            isAllFilter(difficultyParam) &&
-            !searchParam;
-
-          // Avoid recounting only when cached university mcq_count is positive;
-          // if stale 0, always count live from mcqs so "All subjects" never silently returns 0!
-          let total: number;
-          if (!isRandom && isUniOnlyFilter && matchedUniInfo && matchedUniInfo.mcq_count > 0) {
-            total = matchedUniInfo.mcq_count;
-          } else {
-            const countKey = `mcqs:count:${whereSql}:${binds.join('|')}`;
-            const cachedCount = isRandom ? null : getWorkerCached<number>(countKey);
-            if (cachedCount !== null && cachedCount > 0) {
-              total = cachedCount;
-            } else {
-              const countRow = await env.DB.prepare(
-                `SELECT COUNT(*) as cnt FROM mcqs ${whereSql}`
-              )
-                .bind(...binds)
-                .first<{ cnt: number }>();
-              total = Number(countRow?.cnt || 0);
-              if (total > 0) {
-                setWorkerCached(countKey, total, 3 * 60_000);
-                if (isUniOnlyFilter && matchedUniInfo && matchedUniInfo.mcq_count <= 0) {
-                  matchedUniInfo.mcq_count = total;
-                  if (ctx && typeof ctx.waitUntil === 'function') {
-                    ctx.waitUntil(recalculateD1UniCount(matchedUniInfo.id).catch(() => {}));
-                  }
-                }
-              }
-            }
-          }
+          const countRow = await env.DB.prepare(`SELECT COUNT(*) as cnt FROM mcqs ${whereSql}`)
+            .bind(...binds).first<{ cnt: number }>();
+          let total = Number(countRow?.cnt || 0);
 
           // Fallback for legacy rows where mcqs.university_id stored a slug/name or differing case
           if (total === 0 && !isAllFilter(uniParam) && clauses[0] === 'university_id = ?') {
@@ -6877,17 +6772,7 @@ ${[...urls]
             offset,
             hasMore: !isRandom && offset + mcqs.length < total,
           };
-          if (canCacheMcqResponse) {
-            setWorkerCached(listCacheKey, responsePayload, 2 * 60_000);
-          }
-
-          return jsonResponse(
-            responsePayload,
-            200,
-            canCacheMcqResponse
-              ? { ...cors, 'Cache-Control': 'public, max-age=60, s-maxage=120' }
-              : isRandom ? { ...cors, 'Cache-Control': 'no-store' } : cors
-          );
+          return jsonResponse(responsePayload, 200, { ...cors, 'Cache-Control': 'no-store' });
         }
 
         // POST /api/mcqs — Add single MCQ

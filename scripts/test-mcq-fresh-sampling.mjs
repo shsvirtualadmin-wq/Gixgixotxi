@@ -34,11 +34,11 @@ test('fresh SQL chooses distinct individual rows from the full filtered bank', (
   db.close();
 });
 
-test('fresh requests disable worker and HTTP caching, unlike ordinary lists', () => {
-  assert.match(worker, /const canCacheMcqResponse = !isAdmin && !isRandom && !searchParam/);
-  assert.match(worker, /isRandom \? null : getWorkerCached<number>\(countKey\)/);
-  assert.match(worker, /isRandom \? \{ \.\.\.cors, 'Cache-Control': 'no-store' \}/);
-  assert.match(worker, /hasMore: !isRandom && offset \+ mcqs\.length < total/);
+test('student question lists and random draws both avoid stale caches', () => {
+  const list = worker.slice(worker.indexOf('// GET /api/mcqs (live indexed reads'), worker.indexOf('// POST /api/mcqs — Add single'));
+  assert.match(list, /return jsonResponse\(responsePayload, 200, \{ \.\.\.cors, 'Cache-Control': 'no-store' \}\)/);
+  assert.doesNotMatch(list, /getWorkerCached|setWorkerCached|matchEdgeCache/);
+  assert.match(list, /hasMore: !isRandom && offset \+ mcqs\.length < total/);
 });
 
 const mocks = {
@@ -110,4 +110,18 @@ test('verification chunks large tests and never fabricates answer A from malform
   for (const id of ['q0', 'q1', 'q2', 'q3', 'notRequested']) assert.equal(result[id], undefined);
   assert.deepEqual(result.q4, { correctIndex: 3, correctAnswer: 'D', explanation: '' });
   assert.deepEqual(result.q199, { correctIndex: 2, correctAnswer: 'C', explanation: '' });
+});
+
+test('returning to the same bank reads newly imported topics instead of cached inventory', async t => {
+  let topics = [{ topic: 'Existing topic', count: 1 }];
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (_path, options) => {
+    assert.equal(options.cache, 'no-store');
+    return Response.json({ subjects: [{ subject: 'English', count: topics.length, topics }] });
+  });
+  const read = () => service.fetchUniversityTopics('uni_iba_karachi');
+  assert.equal((await read()).subjects[0].total, 1);
+  topics = [...topics, { topic: 'Imported topic', count: 1 }];
+  const next = await Promise.all([read(), read()]);
+  assert.equal(fetchMock.mock.callCount(), 2, 'duplicates in flight are still deduplicated');
+  assert.ok(next.every(result => result.subjects[0].topics.some(topic => topic.topic === 'Imported topic')));
 });
