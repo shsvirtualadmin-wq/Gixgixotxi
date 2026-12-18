@@ -12,6 +12,9 @@ for (const path of ['/u/a', '/profile/a', '/user/a', '/users/a/']) {
   assert.equal(hasPageHeader(path), true, path);
 }
 const layout = source('components/layout/PublicLayout.tsx');
+const mobileMenuCss = source('components/layout/mobileMenu.css');
+assert.match(mobileMenuCss, /body:has\(> dialog\\.boardly-navigation\\[open\\]\) \\.boardly-nav-shell/);
+assert.match(mobileMenuCss, /header\\.bah-bar\\[data-app-header="true"\\]/);
 assert.doesNotMatch(layout, /PublicPageHeader/);
 assert.equal(layout.match(/<AppHeader \/>/g)?.length, 1);
 assert.equal(layout.match(/<Navbar \/>/g)?.length, 1);
