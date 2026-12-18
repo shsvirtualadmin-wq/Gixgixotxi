@@ -46,7 +46,7 @@ export function BodiStudio({
   uid,
   uploadError,
 }: {
-  photo: Upload;
+  photo: (file: File, look: Look) => Promise<boolean | undefined>;
   cover: Upload;
   busy: boolean;
   level: number;
@@ -136,14 +136,14 @@ export function BodiStudio({
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
         return;
       }
-      if (!(await (wide ? cover : photo)(file))) {
+      if (!(await (wide ? cover(file) : photo(file, look)))) {
         setError("Upload failed");
         return;
       }
       try {
-        localStorage.setItem(key, JSON.stringify(look));
+        localStorage.setItem(wide ? key + ":cover" : key, JSON.stringify(look));
       } catch {}
-      setBase(look);
+      if (!wide) setBase(look);
       setNotice(wide ? "Cover saved" : "Avatar saved");
       close();
     } catch {

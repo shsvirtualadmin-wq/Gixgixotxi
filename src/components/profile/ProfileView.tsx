@@ -1,3 +1,5 @@
+import { tagBodi, rememberPortrait } from './bodiSource';
+import type { Look as BodiLook } from './BodiArt';
 import { ProfilePortrait } from './ProfilePortrait';
 import { profileLevels } from '@/lib/profileLevels';
 import { BodiStudio } from './BodiStudio';
@@ -2002,7 +2004,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const handlePhotoUpload = async (file?: File, generated = false) => {
+  const handlePhotoUpload = async (file?: File, look?: BodiLook) => {
+    const generated = !!look;
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
     if (!canEditCustomMedia) {
@@ -2053,7 +2056,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         reader.readAsDataURL(file);
       });
 
-      let finalPhotoUrl: string | null = dataUrl;
+      let finalPhotoUrl: string | null = look ? tagBodi(dataUrl, look) : dataUrl;
       // Small studio exports can use the existing inline media path immediately.
       if (!generated || dataUrl.length > 64000) try {
         const idToken = await withTimeout(currentUser.getIdToken());
@@ -2064,7 +2067,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               'Content-Type': 'application/json',
               Authorization: `Bearer ${idToken}`,
             },
-            body: JSON.stringify({ dataUrl }),
+            body: JSON.stringify({ dataUrl: finalPhotoUrl }),
           }),
           PROFILE_REQUEST_TIMEOUT_MS,
           'Avatar upload'
@@ -2093,6 +2096,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       };
       await withTimeout(updateDoc(doc(db, 'users', currentUser.uid), photoUpdates),
         PROFILE_REQUEST_TIMEOUT_MS, 'Save profile photo');
+      rememberPortrait(uid, look ?? null);
       updateLocalProfile(photoUpdates);
       if (!safePhotoUrl.startsWith('data:')) {
         void updateFirebaseAuthProfile(currentUser, { photoURL: safePhotoUrl }).catch(() => {});
@@ -2191,6 +2195,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         writeCachedProfile(uid, next);
         return next;
       });
+      rememberPortrait(uid, null);
       setEditAvatar('avatar-1');
       broadcastPublicProfileUpdate(uid, {
         avatar: 'avatar-1',
@@ -2856,7 +2861,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* Overlapping Avatar */}
             <div className="bp-overlap relative flex items-end justify-between gap-3">
               <div className="relative inline-flex items-center justify-center shrink-0">
-                <ProfilePortrait uid={profile.uid} name={displayName} src={getAvatar(profile, {
+                <ProfilePortrait own={isOwnProfile} uid={uid} name={displayName} src={getAvatar(profile, {
                   planTier: isOwnProfile ? ownMediaPlan : targetPlan,
                   isAdmin: isOwnProfile ? isTargetAdmin : profile.isAdmin ?? isTargetAdmin,
                   isGuest: isOwnProfile ? isGuest : undefined,
@@ -3400,7 +3405,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 )}
 
-                  {canEditCustomMedia && <BodiStudio uid={uid} uploadError={editError} photo={file => handlePhotoUpload(file, true)} cover={file => handleBannerUpload(file, true)}
+                  {canEditCustomMedia && <BodiStudio uid={uid} uploadError={editError} photo={handlePhotoUpload} cover={file => handleBannerUpload(file, true)}
                     busy={uploadingPhoto || uploadingBanner || saving} level={profileLevel?.level ?? 1} />}
                 {/* Custom photo */}
                 <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)]">
