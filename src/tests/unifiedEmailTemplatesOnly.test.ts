@@ -50,6 +50,7 @@ function assertUnifiedTemplate(label: string, tpl: RenderedEmailTemplate): void 
   assert.ok(!tpl.html.includes('<style'), `[${label}] must not contain <style> blocks`);
   assert.ok(!tpl.html.includes('#0B0B0F'), `[${label}] must not use legacy dark #0B0B0F theme`);
   assert.ok(!tpl.html.includes('#060607'), `[${label}] must not use legacy auth dark #060607 theme`);
+  assert.ok(tpl.html.includes('<img src="https://boardly.cfd/bodi-512.png"'), `[${label}] missing official Bodi mark`);
   assert.ok(!tpl.html.includes('boardly-logo.png'), `[${label}] must not reference legacy remote boardly-logo.png`);
   assert.ok(!tpl.html.includes('SHS Virtual Academy Platform'), `[${label}] must not include legacy footer copy`);
 }

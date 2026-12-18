@@ -26,7 +26,7 @@ test('PWA runtime, favicon and share images match the Bodi brand source', async 
   assert.deepEqual(fallback, logo, 'legacy asset URL should resolve to the current lockup');
 });
 
-test('PDF and email assets are generated from the current Bodi mark and require no external fetch', async () => {
+test('PDF marks are embedded and email uses the official high-resolution Bodi PNG', async () => {
   const exported = await fs.readFile('src/constants/bodiAssets.generated.ts', 'utf8');
   for (const name of ['BODI_PDF_MARK','BODI_PDF_WATERMARK']) {
     const value = exported.match(new RegExp(`${name} = 'data:image/png;base64,([^']+)'`))?.[1];
@@ -35,8 +35,8 @@ test('PDF and email assets are generated from the current Bodi mark and require 
     assert.deepEqual([image.width, image.height], [320, 320]);
   }
   const email = await fs.readFile('src/lib/emails.ts', 'utf8');
-  assert.match(email, /BODI_EMAIL_MARK_PIXELS/);
-  assert.match(email, /aria-hidden="true" role="presentation" width="28"/);
+  assert.ok(email.includes('<img src="https://boardly.cfd/bodi-512.png"'));
+  assert.doesNotMatch(email, /BODI_EMAIL_MARK_PIXELS/);
   assert.doesNotMatch(email, /\/email\/boardly-logo\.png/);
   for (const file of ['src/server/formulaVaultRouter.ts','src/utils/testPdfExporter.ts','src/utils/formulaPdfExporter.ts','src/utils/universityPaperCover.ts']) {
     assert.match(await fs.readFile(file, 'utf8'), /BODI_PDF_MARK/);

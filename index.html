@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Static articles are for no-script and failed boots. React replaces them on first mount. -->
+    <style>
+      html[data-boardly-boot] #root > .boardly-prerender-shell { display: none; }
+    </style>
+    <script data-cfasync="false">
+      document.documentElement.setAttribute('data-boardly-boot', '');
+      setTimeout(function () {
+        document.documentElement.removeAttribute('data-boardly-boot');
+      }, 15000);
+    </script>
     <script data-cfasync="false">
       (function () {
         try {

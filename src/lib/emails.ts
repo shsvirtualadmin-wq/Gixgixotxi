@@ -5,7 +5,7 @@
  *
  * Strict constraints followed on every template:
  * - 100% table-based layout with inline CSS only (zero flexbox, grid, <style>,
- *   external CSS, scripts, or remote images) for Gmail, Outlook, and mobile mail.
+ *   external CSS, scripts, or images other than the official brand mark) for Gmail, Outlook, and mobile mail.
  * - Hidden preheader line included in every template.
  * - All user-supplied values are HTML-escaped via `escapeEmailHtml`, and all URLs
  *   are validated via `sanitizeEmailUrl` (http/https/mailto/relative only).
@@ -14,7 +14,6 @@
  *   and `DEFAULT_PLANS_CONFIG` (`src/config/plans.ts` / `src/lib/planTier.ts`).
  */
 
-import { BODI_EMAIL_MARK_PIXELS } from '../constants/bodiAssets.generated';
 import {
   BOARDLY_PLANS,
   DEFAULT_PLANS_CONFIG,
@@ -358,10 +357,8 @@ interface CardFrameOptions {
   appUrl?: string;
 }
 
-// A tiny table derived from the approved mark works even when images are blocked.
-// The adjacent brand name remains readable regardless of how the client renders the tile.
-const BODI_EMAIL_MARK_HTML = `<table aria-hidden="true" role="presentation" width="28" height="28" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;width:28px;height:28px;font-size:0;line-height:0;mso-table-lspace:0;mso-table-rspace:0;">${BODI_EMAIL_MARK_PIXELS.map(row =>
-  `<tr>${row.map(color => `<td bgcolor="${color}" width="2" height="2" style="mso-line-height-rule:exactly;line-height:2px;font-size:0;"></td>`).join('')}</tr>`).join('')}</table>`;
+// Use the same high-resolution PNG as the site. The adjacent name survives image blocking.
+const BODI_EMAIL_MARK_HTML = '<img src="https://boardly.cfd/bodi-512.png" alt="" role="presentation" width="28" height="28" style="display:block;width:28px;height:28px;border:0;border-radius:7px;">';
 
 function renderCardFrame(opts: CardFrameOptions): string {
   const appUrl = normalizeAppUrl(opts.appUrl);
