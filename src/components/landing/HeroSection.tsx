@@ -118,7 +118,7 @@ export const HeroSection = React.memo(function HeroSection() {
               </span>
             </div>
 
-            {/* Approved Boardly heading with stable, readable line spacing */}
+            <p className="mb-3 text-sm sm:text-base font-semibold tracking-tight text-[var(--accent)]">The Heart of Student Life</p>
             <h1
               className="font-heading font-extrabold tracking-tight text-[var(--text)] mb-4 max-w-[620px]"
               style={{
