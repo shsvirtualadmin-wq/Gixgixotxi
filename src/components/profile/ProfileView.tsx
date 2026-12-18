@@ -1,3 +1,4 @@
+import { ProfilePortrait } from './ProfilePortrait';
 import { profileLevels } from '@/lib/profileLevels';
 import { BodiStudio } from './BodiStudio';
 import './communityProfile.css';
@@ -2835,11 +2836,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <div className="relative min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] overflow-x-clip pb-12">
-      {topBar}
-
       <div className={`bp-layout ${isFullPage && !isModal ? "bp-page" : ""}`}>
         {/* 1. PROFILE HERO CARD */}
         <section className="bp-identity">
+          {topBar}
           {/* Unified Plan-Aware Profile Banner */}
           <Banner
             uid={profile.uid}
@@ -2852,24 +2852,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           />
 
           {/* Main Hero Body */}
-          <div className="relative px-4 sm:px-6 pb-5 pt-0">
+          <div className="relative px-4 sm:px-6 pb-2 pt-0">
             {/* Overlapping Avatar */}
-            <div className="relative -mt-12 mb-3 flex items-end justify-between gap-3">
+            <div className="bp-overlap relative flex items-end justify-between gap-3">
               <div className="relative inline-flex items-center justify-center shrink-0">
-                <div className="bp-portrait rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md"
-                  onLoadCapture={event => {
-                    const img = event.target;
-                    if (!(img instanceof HTMLImageElement)) return;
-                    const host = event.currentTarget;
-                    host.classList.remove('bp-cutout');
-                    if (!img.src.startsWith('data:image/') || img.naturalWidth !== 256 || img.naturalHeight !== 256) return;
-                    const canvas = document.createElement('canvas');
-                    canvas.width = canvas.height = 1;
-                    const ctx = canvas.getContext('2d');
-                    if (!ctx) return;
-                    ctx.drawImage(img, 0, 0);
-                    if (ctx.getImageData(0, 0, 1, 1).data[3] === 0) host.classList.add('bp-cutout');
-                  }}>
+                <ProfilePortrait name={displayName} src={getAvatar(profile, {
+                  planTier: isOwnProfile ? ownMediaPlan : targetPlan,
+                  isAdmin: isOwnProfile ? isTargetAdmin : profile.isAdmin ?? isTargetAdmin,
+                  isGuest: isOwnProfile ? isGuest : undefined,
+                }).url}>
                   <UserAvatar
                     size={96}
                     preferExplicitProps
@@ -2886,7 +2877,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     isGuest={isOwnProfile ? isGuest : undefined}
                     priority={5}
                   />
-                </div>
+                </ProfilePortrait>
                 <span role="img" aria-label={getProfileStatusOption(profile.status).label}
                   title={getProfileStatusOption(profile.status).label}
                   className={`absolute top-2 end-1 z-20 size-5 rounded-full border-[3px] border-[var(--card)] ${getProfileStatusOption(profile.status).dotColorClass}`} />
@@ -2896,11 +2887,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 )}
               </div>
-              {isOwnProfile && !previewMode && !isGuest && (
-                <button type="button" className="bp-customize" onClick={openEditAction}>
-                  <Sparkles size={16} aria-hidden="true" /> {t('profile.editProfile')}
-                </button>
-              )}
+
             </div>
 
             {/* Display Name + Canonical UserBadges (PlanSeal + ExaminerBadge ONLY) */}
@@ -2909,7 +2896,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <h2 data-boardly-motion-title className="bp-name">
                   {displayName}
                 </h2>
-                {profileLevel && <ProfileLevelShield level={profileLevel.level} animated />}
+              {isOwnProfile && !previewMode && !isGuest && (
+                <button type="button" className="bp-customize" aria-label={t('profile.editProfile')} onClick={openEditAction}>
+                  <Edit2 size={14} aria-hidden="true" /> {t('common.edit')}
+                </button>
+              )}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
                 {isOwnBadgeLoading ? (
                   <PlanBadgeSkeleton size={18} />
                 ) : (
@@ -2922,12 +2915,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     showLabels
                   />
                 )}
-              </div>
               {usernameHandle && (
                 <p className="text-[14px] font-medium text-[var(--text-muted)]">
                   {usernameHandle}
                 </p>
               )}
+              </div>
             </div>
 
             {profile.bio?.trim() && <p className="bp-bio">{profile.bio}</p>}
@@ -2992,7 +2985,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {/* Action Buttons: zero truncation or clipping at 360px */}
             {!previewMode && (
-              <div className={`bp-actions mt-3 grid ${isOwnProfile && !isGuest ? 'grid-cols-2' : isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+              <div className={`bp-actions mt-1 grid ${isOwnProfile && !isGuest ? 'grid-cols-2' : isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
                 {isOwnProfile ? (
                   <>
                     {isGuest && (
