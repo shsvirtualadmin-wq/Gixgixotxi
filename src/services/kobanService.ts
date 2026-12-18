@@ -1035,7 +1035,7 @@ export async function fetchCaptainGrantSummary(captainUid: string): Promise<Capt
           captainName: row.captainName ? String(row.captainName) : undefined,
           monthKey: String(row.monthKey || monthKey).replace('_', '-'),
           amount: Math.max(0, Math.floor(Number(row.amount) || 0)),
-          reason: String(row.reason || 'Nakama Captain Quiz Grant'),
+          reason: String(row.reason || 'Examiner Quiz Grant'),
           grantedBy: row.grantedBy ? String(row.grantedBy) : undefined,
           createdAt: Number(row.createdAt || Date.now()),
         });
@@ -1066,7 +1066,7 @@ export async function fetchCaptainGrantSummary(captainUid: string): Promise<Capt
         captainUid,
         monthKey: entryMonth,
         amount: entryAmount,
-        reason: String(entry.reason || `Nakama Captain Monthly Grant (${entryMonth})`),
+        reason: String(entry.reason || `Examiner Monthly Grant (${entryMonth})`),
         grantedBy: entry.adminEmail ? String(entry.adminEmail) : undefined,
         createdAt,
       });
@@ -1213,7 +1213,7 @@ async function logAndNotifyMissingOrInvalidCaptain(params: {
           userId: adminUid,
           type: 'system',
           title: 'Captain Allotment Skipped',
-          message: `Skipped Nakama Captain allotment for "${params.captainUid || 'missing UID'}": ${params.reason}`,
+          message: `Skipped Examiner allotment for "${params.captainUid || 'missing UID'}": ${params.reason}`,
           link: '/admin/captains',
           read: false,
           createdAt: serverTimestamp(),
@@ -1242,19 +1242,19 @@ export async function grantCaptainMonthlyAllotment(
 
   // 0. Strict pre-grant verification: never fall back to logged-in user, admin, or non-captain
   if (!safeCaptainUid) {
-    const msg = 'No Nakama Captain user ID was provided. Grant skipped.';
+    const msg = 'No Examiner user ID was provided. Grant skipped.';
     await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: '', reason: msg });
     throw new Error(msg);
   }
   if (auth.currentUser?.uid && safeCaptainUid === auth.currentUser.uid) {
-    const msg = 'Cannot credit a Nakama Captain allotment to the logged-in admin account.';
+    const msg = 'Cannot credit an Examiner allotment to the logged-in admin account.';
     await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: safeCaptainUid, reason: msg });
     throw new Error(msg);
   }
 
   const preCheckSnap = await getDoc(doc(db, 'users', safeCaptainUid));
   if (!preCheckSnap.exists()) {
-    const msg = `Assigned Nakama Captain account (${safeCaptainUid}) was not found.`;
+    const msg = `Assigned Examiner account (${safeCaptainUid}) was not found.`;
     await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: safeCaptainUid, reason: msg });
     throw new Error(msg);
   }
@@ -1274,7 +1274,7 @@ export async function grantCaptainMonthlyAllotment(
     throw new Error(msg);
   }
   if (!CAPTAIN_ELIGIBLE_ROLES.has(preRole)) {
-    const msg = `Recipient (${preEmail || safeCaptainUid}) does not hold the Nakama Captain role (current role: "${preRole || 'student'}").`;
+    const msg = `Recipient (${preEmail || safeCaptainUid}) does not hold the Examiner role (current role: "${preRole || 'student'}").`;
     await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: safeCaptainUid, reason: msg });
     throw new Error(msg);
   }
@@ -1287,11 +1287,11 @@ export async function grantCaptainMonthlyAllotment(
       ? captainEmail.trim().toLowerCase()
       : '';
   const verifiedCaptainName =
-    String(preUserData.displayName || preUserData.name || captainName || 'Nakama Captain').trim();
+    String(preUserData.displayName || preUserData.name || captainName || 'Examiner').trim();
 
   const { key: monthKey, label: monthLabel } = getCurrentPktMonth();
   const resolvedReason =
-    (reason && reason.trim()) || `Nakama Captain Live Quiz Grant (${monthLabel})`;
+    (reason && reason.trim()) || `Examiner Live Quiz Grant (${monthLabel})`;
 
   // 1. SERVER-SIDE ENFORCEMENT of the 5,000 Kobans/month cap & captain role guard
   let serverGrantId = '';
@@ -1365,7 +1365,7 @@ export async function grantCaptainMonthlyAllotment(
       ADMIN_EXCLUDED_EMAILS.has(txEmail) ||
       !CAPTAIN_ELIGIBLE_ROLES.has(txRole)
     ) {
-      throw new Error('Recipient failed atomic Nakama Captain role verification; grant aborted.');
+      throw new Error('Recipient failed atomic Examiner role verification; grant aborted.');
     }
 
     const walletBalance = walletSnap.exists()
@@ -1448,7 +1448,7 @@ export async function grantCaptainMonthlyAllotment(
       {
         userId: safeCaptainUid,
         type: 'reward',
-        title: 'Nakama Captain Koban Grant!',
+        title: 'Examiner Koban Grant!',
         message: `You received +${txResult.delta.toLocaleString()} Kobans for ${monthLabel} (${serverUsed.toLocaleString()} / ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} monthly cap used). Thank you for hosting live quizzes on Boardly Arena!`,
         link: '/dashboard/captain',
         read: false,

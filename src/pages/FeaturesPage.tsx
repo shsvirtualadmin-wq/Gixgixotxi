@@ -67,7 +67,7 @@ const REAL_FEATURES = [
     icon: <Trophy size={22} />,
     title: 'Boardly Arena: mock exams & live battles',
     badge: 'National Testing',
-    desc: 'Competitive mock sessions and Boardly Arena public tests where students across Pakistan solve test papers created by Nakama Captains, generating nationwide percentile rankings.',
+    desc: 'Competitive mock sessions and Boardly Arena public tests where students across Pakistan solve test papers created by Examiners, generating nationwide percentile rankings.',
     link: '/grand-line',
     linkText: 'Explore Boardly Arena',
   },

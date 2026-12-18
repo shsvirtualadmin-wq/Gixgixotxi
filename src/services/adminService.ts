@@ -4757,7 +4757,7 @@ export async function approveCaptainApplication(
         doc(db, 'captains', targetUid),
         {
           userId: targetUid,
-          name: safeCaptainName || safeEmail.split('@')[0] || 'Nakama Captain',
+          name: safeCaptainName || safeEmail.split('@')[0] || 'Examiner',
           email: safeEmail,
           university: safeUni,
           city: app.city || '',

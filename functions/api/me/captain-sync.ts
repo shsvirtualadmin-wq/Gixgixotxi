@@ -47,7 +47,7 @@ export async function onRequest(context: CaptainRoleSyncPagesContext): Promise<R
       JSON.stringify({
         success: false,
         code: 'CAPTAIN_SYNC_ERROR',
-        error: 'Unable to sync Nakama Captain status right now. Please retry.',
+        error: 'Unable to sync Examiner status right now. Please retry.',
       }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );

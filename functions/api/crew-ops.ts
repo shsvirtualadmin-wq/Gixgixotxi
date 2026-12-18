@@ -737,7 +737,7 @@ export async function handleNakamaApplicationReview(
   const caller = verification.caller;
   if (!caller.admin && !caller.superAdmin) {
     return jsonResponse(
-      { ok: false, error: 'Admin or Super Admin privileges required to review Nakama Captain applications.' },
+      { ok: false, error: 'Admin or Super Admin privileges required to review Examiner applications.' },
       403,
       request
     );
@@ -842,8 +842,8 @@ export async function handleNakamaApplicationReview(
             userId: targetUid,
             uid: targetUid,
             type: 'reward',
-            title: 'You are now a Nakama Captain!',
-            message: `${applicantName ? `Congrats ${applicantName}! ` : ''}Your Nakama Captain application${track ? ` (${track})` : ''} was approved. Open your Captain Panel to create live quizzes in Boardly Arena and earn up to 5000 kobans per month.`,
+            title: 'You are now an Examiner!',
+            message: `${applicantName ? `Congrats ${applicantName}! ` : ''}Your Examiner application${track ? ` (${track})` : ''} was approved. Open your Examiner Panel to create live quizzes in Boardly Arena and earn up to 5000 kobans per month.`,
             link: '/dashboard/captain',
             read: false,
             createdAt: nowIso,
@@ -891,8 +891,8 @@ export async function handleNakamaApplicationReview(
           userId: targetUid,
           uid: targetUid,
           type: 'crew',
-          title: 'Nakama Captain application update',
-          message: `Your Nakama Captain application was not approved this time: ${rejectReason} You can apply again anytime.`,
+          title: 'Examiner application update',
+          message: `Your Examiner application was not approved this time: ${rejectReason} You can apply again anytime.`,
           link: '/dashboard/crew',
           read: false,
           createdAt: nowIso,

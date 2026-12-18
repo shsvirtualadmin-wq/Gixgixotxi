@@ -211,7 +211,7 @@ function GrandLineTestDetails() {
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
         title={`${test.title} — Boardly Arena Public Test by ${creatorName}`}
-        description={`View syllabus, question count, duration, and live top scorers for "${test.title}" (${test.subject}) created by Nakama Captain ${creatorName} on Boardly Arena.`}
+        description={`View syllabus, question count, duration, and live top scorers for "${test.title}" (${test.subject}) created by Examiner ${creatorName} on Boardly Arena.`}
         canonicalPath={canonicalPath}
       />
 
@@ -277,7 +277,7 @@ function GrandLineTestDetails() {
           </h1>
 
           <p className="text-sm text-[var(--muted)] mb-6">
-            Published by Nakama Captain{' '}
+            Published by Examiner{' '}
             <Link
               to={`/captains/${encodeURIComponent(test.creatorUid)}`}
               className="text-[var(--text)] font-semibold hover:text-accent-text underline underline-offset-2"

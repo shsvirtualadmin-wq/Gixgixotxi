@@ -485,7 +485,7 @@ export const BOARDLY_ADS_CATALOG: BoardlyCatalogAd[] = [
     chip: 'BOARDLY ARENA',
     headline: 'Take public tests published by Boardly Examiners',
     shortHeadline: 'Compete in public Boardly Arena tests with live leaderboards',
-    description: 'Join open tests created by student leaders across Pakistan and check your live rank.',
+    description: 'Join open tests created by Examiners across Pakistan and check your live rank.',
     ctaLabel: 'Browse Boardly Arena',
     link: '/grand-line',
     accent: 'purple-pink',

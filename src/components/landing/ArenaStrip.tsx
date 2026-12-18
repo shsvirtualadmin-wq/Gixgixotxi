@@ -86,12 +86,12 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                     fontSize: 'clamp(24px, 3.4vw, 34px)',
                   }}
                 >
-                  Boardly Arena: Public Tests by Nakama Captains
+                  Boardly Arena: Public Tests by Examiners
                 </h2>
 
                 {/* Paragraph */}
                 <p className="text-sm sm:text-[15px] text-[var(--muted)] leading-relaxed max-w-xl">
-                  Take tests created by Nakama Captains from across Pakistan. Enter your name and Gmail, take the test, and see where you rank.
+                  Take tests created by Examiners from across Pakistan. Enter your name and Gmail, take the test, and see where you rank.
                 </p>
 
                 {/* Browse Grand Line Button */}
@@ -166,7 +166,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                         No attempts yet. Be the first.
                       </div>
                       <p className="text-[11px] text-[var(--muted)] max-w-xs mx-auto leading-relaxed">
-                        Nakama Captains publish tests on Boardly Arena anytime.
+                        Examiners publish tests on Boardly Arena anytime.
                       </p>
                     </div>
                   )}
