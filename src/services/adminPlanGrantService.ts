@@ -4,6 +4,8 @@ import type { RequestAdminVerification } from '@/lib/verifiedAdminMutation';
 import type { UserProfile } from '@/types';
 import type { PlanTier } from '@/lib/planTier';
 
+export class AdminPlanConflict extends Error {}
+
 export async function saveVerifiedAdminPlan(input: {
   student: UserProfile;
   plan: PlanTier;
@@ -19,6 +21,7 @@ export async function saveVerifiedAdminPlan(input: {
     },
     prompt,
   );
+  if (response.status === 409) throw new AdminPlanConflict(body?.error);
   if (!response.ok || !body?.ok || body.user?.uid !== input.student.uid || body.user.plan !== input.plan ||
       body.user.planExpiresAtMs !== input.expiresAtMs || body.user.billingCycle !== input.billingCycle) {
     throw new Error(body?.error || 'The server did not verify the student’s new plan.');

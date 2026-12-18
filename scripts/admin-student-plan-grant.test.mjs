@@ -281,3 +281,32 @@ test('database transaction failure does not report a saved plan or notify a stud
   assert.equal(f.data.get('users/'+uid).plan,'free');
   assert.equal(f.sends,0);
 });
+
+test('opening a stale Free row uses the saved tier for the next grant and list readback', async () => {
+  const { withSavedPlan } = await import('../src/lib/adminPlanSnapshot.ts');
+  const f = fixture();
+  const row = { uid, plan:'free', role:'student', username:'fixture' };
+  f.data.set('users/'+uid, {plan:'pro', proUntil:expires, billingCycle:'monthly'});
+  const refreshed = withSavedPlan(row, f.data.get('users/'+uid), now);
+  assert.equal(getSubscriptionPlan(refreshed, now), 'pro');
+  assert.equal(refreshed.username, row.username);
+  const result = await handleAdminStudentPlan(req({...grant, expectedPlan:getSubscriptionPlan(refreshed, now)}), env, f.deps);
+  assert.equal(result.status, 200);
+  const reopened = withSavedPlan(refreshed, f.data.get('users/'+uid), now);
+  assert.equal(getSubscriptionPlan(reopened, now), 'plus');
+  assert.equal(reopened.proUntil, null);
+  assert.equal(f.sends, 1);
+});
+
+test('concurrent downgrade refreshes stale paid fields without replaying the grant', async () => {
+  const { withSavedPlan } = await import('../src/lib/adminPlanSnapshot.ts');
+  const f = fixture();
+  const stale = { uid, plan:'max', planTier:'max', maxPlanId:'max_annual', maxUntil:expires, isMax:true, isPremium:true };
+  const result = await handleAdminStudentPlan(req({...grant, expectedPlan:'max'}), env, f.deps);
+  assert.equal(result.status, 409);
+  const refreshed = withSavedPlan(stale, f.data.get('users/'+uid), now);
+  assert.equal(getSubscriptionPlan(refreshed, now), 'free');
+  assert.equal(refreshed.maxUntil, null);
+  assert.equal(f.data.size, 1);
+  assert.equal(f.sends, 0);
+});

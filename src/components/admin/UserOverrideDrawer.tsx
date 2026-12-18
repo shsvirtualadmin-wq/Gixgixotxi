@@ -1,7 +1,8 @@
 import { AdminVerificationDialog } from './AdminVerificationDialog';
 import { AdminVerificationCancelled } from '@/lib/verifiedAdminMutation';
 import { useAdminVerificationPrompt } from '@/hooks/useAdminVerificationPrompt';
-import { saveVerifiedAdminPlan } from '@/services/adminPlanGrantService';
+import { withSavedPlan } from '@/lib/adminPlanSnapshot';
+import { AdminPlanConflict, saveVerifiedAdminPlan } from '@/services/adminPlanGrantService';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   X,
@@ -25,8 +26,8 @@ import {
   fetchAdminJsonWithRetry,
 } from '@/services/adminService';
 import { maskEmail } from '@/utils/privacy';
-import { Timestamp } from 'firebase/firestore';
-import { auth } from '@/lib/firebase';
+import { doc, getDocFromServer, Timestamp } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 import { showApiToast } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -301,22 +302,8 @@ export function UserOverrideDrawer({
     };
   }, [activeUserUid, initialSection, scrollToSection, saving, pending2faAction, confirmAction, requestAccessModal, onClose]);
 
-  // Initialize form state ONLY when opening a different user (prevents background refetches from snapping plan back to Free)
-  useEffect(() => {
-    if (!user) {
-      initializedUidRef.current = null;
-      return;
-    }
-    if (initializedUidRef.current === user.uid) {
-      return;
-    }
-    initializedUidRef.current = user.uid;
-
-    const initialCanonicalRole = normalizeCanonicalRole(
-      user.isExaminer ? 'examiner' : user.role
-    );
+  const initializePlan = useCallback((user: UserProfile) => {
     const initialPlan: PlanTier = getSubscriptionPlan(user);
-    const initialSusp = Boolean(user.suspended || user.isSuspended);
     const rawExp =
       initialPlan === 'max'
         ? (user as any).maxUntil || user.planExpiresAt || user.premiumExpiresAt
@@ -353,7 +340,7 @@ export function UserOverrideDrawer({
               : 'pro_monthly'
             : 'free';
 
-    setRole(initialCanonicalRole);
+    setBaselinePlan(initialPlan);
     setPlan(initialPlan);
     setSelectedPlan(initialPreset);
     setBaselineSelectedPlan(initialPreset);
@@ -361,10 +348,28 @@ export function UserOverrideDrawer({
     setExtendMonths(0);
     setCustomDays(30);
     setExplicitExpiryDate(expDate ? expDate.toISOString().slice(0, 10) : '');
+  }, []);
+
+  // Initialize form state ONLY when opening a different user (prevents background refetches from snapping plan back to Free)
+  useEffect(() => {
+    if (!user) {
+      initializedUidRef.current = null;
+      return;
+    }
+    if (initializedUidRef.current === user.uid) {
+      return;
+    }
+    initializedUidRef.current = user.uid;
+
+    const initialCanonicalRole = normalizeCanonicalRole(
+      user.isExaminer ? 'examiner' : user.role
+    );
+    const initialSusp = Boolean(user.suspended || user.isSuspended);
+    setRole(initialCanonicalRole);
+    initializePlan(user);
     setIsSuspended(initialSusp);
 
     setBaselineRole(initialCanonicalRole);
-    setBaselinePlan(initialPlan);
     setBaselineSuspended(initialSusp);
 
     setError(null);
@@ -374,10 +379,42 @@ export function UserOverrideDrawer({
     setTwoFactorStatus(resolveSeedTwoFactorStatus(user, initialTwoFactorStatus));
 
     loadRecentAttemptsForUid(user.uid);
-  }, [user, initialTwoFactorStatus, resolveSeedTwoFactorStatus, loadRecentAttemptsForUid]);
+  }, [user, initializePlan, initialTwoFactorStatus, resolveSeedTwoFactorStatus, loadRecentAttemptsForUid]);
 
   const targetUid = user?.uid || '';
   const targetIsGuest = Boolean(user?.isGuest || user?.accountType === 'guest');
+
+  const [planReload, setPlanReload] = useState(0);
+  const [checkingPlan, setCheckingPlan] = useState(canChangePlan && !targetIsGuest);
+  const [planReadFailed, setPlanReadFailed] = useState(false);
+  const latest = useRef({ user, onUserUpdated });
+  useEffect(() => { latest.current = { user, onUserUpdated }; }, [user, onUserUpdated]);
+
+  // Read the same document as the grant transaction. A 409 triggers a new
+  // read and explicit review, never a replay against a different subscription.
+  useEffect(() => {
+    if (!targetUid || targetIsGuest || !canChangePlan) {
+      setCheckingPlan(false);
+      return;
+    }
+    let cancelled = false;
+    setCheckingPlan(true);
+    setPlanReadFailed(false);
+    getDocFromServer(doc(db, 'users', targetUid)).then(snapshot => {
+      const current = latest.current;
+      if (cancelled || current.user?.uid !== targetUid) return;
+      if (!snapshot.exists()) throw new Error('Missing student');
+      const refreshed = withSavedPlan(current.user, snapshot.data());
+      initializePlan(refreshed);
+      current.onUserUpdated?.(refreshed);
+      if (planReload) setError('The saved subscription was refreshed. Review it before making another change.');
+    }).catch(() => {
+      if (!cancelled) setPlanReadFailed(true);
+    }).finally(() => {
+      if (!cancelled) setCheckingPlan(false);
+    });
+    return () => { cancelled = true; };
+  }, [targetUid, targetIsGuest, canChangePlan, planReload, initializePlan]);
 
   const fetchUser2faDetails = useCallback(async () => {
     if (!targetUid || targetIsGuest) {
@@ -545,11 +582,12 @@ export function UserOverrideDrawer({
 
   if (!user) return null;
 
+  const savedPlan = getSubscriptionPlan(user);
   const displayName = getUserDisplayName(user);
   const userInitial = (displayName || user.email || 'U').charAt(0).toUpperCase();
 
   const handleApplyOverrides = async () => {
-    if (!isDirty || saving) return;
+    if (!isDirty || saving || checkingPlan || (planReadFailed && planTouched)) return;
     setSaving(true);
     setError(null);
     setVerifiedNotice(null);
@@ -805,7 +843,12 @@ export function UserOverrideDrawer({
       }
     } catch (err: any) {
       if (err instanceof AdminVerificationCancelled) return;
-      setError(err?.message || 'Unable to save changes. Please try again.');
+      if (err instanceof AdminPlanConflict) {
+        setCheckingPlan(true);
+        setPlanReload(n => n + 1);
+      } else {
+        setError(err?.message || 'Unable to save changes. Please try again.');
+      }
       scrollToSection('top');
     } finally {
       setSaving(false);
@@ -990,12 +1033,12 @@ export function UserOverrideDrawer({
                     preferExplicitProps
                     user={{
                       ...(user as any),
-                      plan,
-                      planTier: plan,
+                      plan: savedPlan,
+                      planTier: savedPlan,
                       role,
                       isExaminer: isExaminerRoleValue(role),
                     }}
-                    planTier={plan}
+                    planTier={savedPlan}
                     role={role}
                     isExaminer={isExaminerRoleValue(role)}
                     size={16}
@@ -1100,21 +1143,15 @@ export function UserOverrideDrawer({
                   data-testid="user-current-subscription-label"
                   className="text-[var(--text)] font-semibold text-right inline-flex items-center gap-1.5"
                 >
-                  {(plan === 'pro' || plan === 'plus' || plan === 'max') && (
-                    <PlanSeal tier={plan} size={15} />
+                  {checkingPlan ? 'Checking saved plan…' : planReadFailed ? 'Unverified' : (
+                    <>
+                      {savedPlan !== 'free' && <PlanSeal tier={savedPlan} size={15} />}
+                      <span>{formatPlanExpiry(savedPlan,
+                        (savedPlan === 'max' ? user.maxUntil : savedPlan === 'plus' ? user.plusUntil : user.proUntil)
+                          || user.planExpiresAt || user.premiumExpiresAt
+                      )}</span>
+                    </>
                   )}
-                  <span>
-                    {formatPlanExpiry(
-                      plan,
-                      plan === 'max'
-                        ? (user as any).maxUntil || user.planExpiresAt || user.premiumExpiresAt
-                        : plan === 'plus'
-                          ? (user as any).plusUntil || user.planExpiresAt || user.premiumExpiresAt
-                          : plan === 'pro'
-                            ? (user as any).proUntil || user.planExpiresAt || user.premiumExpiresAt
-                            : null
-                    )}
-                  </span>
                 </span>
               </div>
               {isSuperAdmin && (
@@ -1157,6 +1194,13 @@ export function UserOverrideDrawer({
               </span>
             </div>
 
+            {planReadFailed && (
+              <div role="alert" className="text-sm text-[var(--red)]">
+                Could not load the saved subscription.{' '}
+                <button type="button" className="underline" onClick={() => setPlanReload(n => n + 1)}>Retry</button>
+              </div>
+            )}
+            <fieldset disabled={checkingPlan || saving || planReadFailed} className="min-w-0 space-y-3 disabled:opacity-60">
             <div className="space-y-2.5">
               {(
                 [
@@ -1364,6 +1408,7 @@ export function UserOverrideDrawer({
                 </p>
               </div>
             )}
+            </fieldset>
           </section>
 
           {/* SECTION 3: SYSTEM ROLE */}
@@ -1714,7 +1759,7 @@ export function UserOverrideDrawer({
               type="button"
               data-testid="user-override-save-btn"
               onClick={handleApplyOverrides}
-              disabled={!isDirty || saving}
+              disabled={!isDirty || saving || checkingPlan || (planReadFailed && planTouched)}
               className="ag-ios-btn ag-ios-btn--accent !min-h-[42px] !py-2 !px-5 !text-[13px]"
             >
               {saving && <Loader2 size={14} className="animate-spin shrink-0" />}
