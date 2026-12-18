@@ -97,7 +97,7 @@ export const HowItWorksPage: React.FC = () => {
             <Trophy size={20} className="text-[var(--accent-text)] mb-3" />
             <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-1.5">Boardly Arena Public Tests</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Compete in public mock exams created by Nakama Captains and view real-time standings.
+              Compete in public mock exams created by Examiners and view real-time standings.
             </p>
           </Link>
         </section>

@@ -156,7 +156,7 @@ export async function handleCaptainGrantsRequest(
     const requestedUid = explicitUid || currentUser.uid;
     if (requestedUid !== currentUser.uid && !isAdmin) {
       return jsonResponse(
-        { ok: false, error: 'You can only view your own Nakama Captain grant history.' },
+        { ok: false, error: 'You can only view your own Examiner grant history.' },
         403,
         request
       );
@@ -224,7 +224,7 @@ export async function handleCaptainGrantsRequest(
     const caller = verification.caller;
     if (!caller.admin && !caller.superAdmin) {
       return jsonResponse(
-        { ok: false, error: 'Admin privileges required to approve Nakama Captain grants.' },
+        { ok: false, error: 'Admin privileges required to approve Examiner grants.' },
         403,
         request
       );
@@ -239,12 +239,12 @@ export async function handleCaptainGrantsRequest(
     }
 
     const captainUid = String(body?.captainUid || '').trim();
-    const captainName = String(body?.captainName || 'Nakama Captain').trim().slice(0, 100);
+    const captainName = String(body?.captainName || 'Examiner').trim().slice(0, 100);
     const captainEmail = String(body?.captainEmail || '').trim().toLowerCase().slice(0, 160);
     const rawAmount = Number(body?.amount ?? CAPTAIN_MONTHLY_KOBAN_CAP);
     const amount = Number.isFinite(rawAmount) ? Math.floor(rawAmount) : 0;
     const reason = String(
-      body?.reason || `Nakama Captain Monthly Quiz Grant (${monthLabel})`
+      body?.reason || `Examiner Monthly Quiz Grant (${monthLabel})`
     )
       .trim()
       .slice(0, 200);
@@ -295,7 +295,7 @@ export async function handleCaptainGrantsRequest(
           {
             ok: false,
             code: 'RECIPIENT_NOT_CAPTAIN',
-            error: `Recipient does not hold the Nakama Captain role (found role: "${normalizedDbRole}").`,
+            error: `Recipient does not hold the Examiner role (found role: "${normalizedDbRole}").`,
           },
           403,
           request
@@ -338,7 +338,7 @@ export async function handleCaptainGrantsRequest(
           code: 'MONTHLY_CAP_EXCEEDED',
           error:
             remainingBefore === 0
-              ? `Monthly cap reached: this Nakama Captain already received ${CAPTAIN_MONTHLY_KOBAN_CAP} Kobans in ${monthLabel}.`
+              ? `Monthly cap reached: this Examiner already received ${CAPTAIN_MONTHLY_KOBAN_CAP} Kobans in ${monthLabel}.`
               : `Exceeds the ${CAPTAIN_MONTHLY_KOBAN_CAP} Kobans/month cap (${alreadyUsed} already granted in ${monthLabel}; ${remainingBefore} remaining).`,
           monthKey,
           monthLabel,

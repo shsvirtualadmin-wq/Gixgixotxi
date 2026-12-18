@@ -1875,7 +1875,7 @@ export async function submitNakamaApplication(params: {
   const ref = doc(db, 'nakamaApplications', params.uid);
   const existing = await getDoc(ref);
   if (existing.exists() && existing.data()?.status === 'pending') {
-    throw new Error('You already have a pending Nakama Captain application.');
+    throw new Error('You already have a pending Examiner application.');
   }
 
   const payload = {
@@ -1964,7 +1964,7 @@ export async function reviewNakamaApplicationServer(params: {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.ok) {
-    throw new Error(data?.error || 'Failed to review Nakama Captain application.');
+    throw new Error(data?.error || 'Failed to review Examiner application.');
   }
 
   // Fallback client sync if server env did not have Firestore service account configured locally
@@ -1988,12 +1988,12 @@ export async function reviewNakamaApplicationServer(params: {
       type: 'crew',
       title:
         params.action === 'approve'
-          ? 'You are now a Nakama Captain!'
-          : 'Nakama Captain application update',
+          ? 'You are now an Examiner!'
+          : 'Examiner application update',
       message:
         params.action === 'approve'
-          ? 'Your Nakama Captain application was approved. You now hold the Captain role on Boardly.'
-          : `Your Nakama Captain application was not approved this time: ${
+          ? 'Your Examiner application was approved. You now hold the Examiner role on Boardly.'
+          : `Your Examiner application was not approved this time: ${
               params.reason || 'Criteria not met at this time.'
             } You can apply again anytime.`,
       link: '/dashboard/crew',

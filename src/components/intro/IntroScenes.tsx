@@ -36,7 +36,7 @@ export const INTRO_SCENES: IntroSceneSpec[] = [
   { id: 'weak', title: 'Find your weak chapters', startMs: 29400, durationMs: 4200 },
   { id: 'crew', title: 'Live Leaderboards', startMs: 33600, durationMs: 4300 },
   { id: 'commons', title: 'Commons and Study Material', startMs: 37900, durationMs: 4000 },
-  { id: 'grandline', title: 'Boardly Arena and Nakama Captain', startMs: 41900, durationMs: 4200 },
+  { id: 'grandline', title: 'Boardly Arena and Examiners', startMs: 41900, durationMs: 4200 },
   { id: 'kobans', title: 'Kobans', startMs: 46100, durationMs: 4000 },
   { id: 'pricing', title: 'Pricing teaser', startMs: 50100, durationMs: 4000 },
   { id: 'end', title: 'End card', startMs: 54100, durationMs: 3900 },
@@ -1175,7 +1175,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           className="space-y-3"
         >
           <div className="text-[11.5px] font-medium text-accent-text tracking-wide">
-            Boardly Arena &amp; Nakama Captain
+            Boardly Arena &amp; Examiners
           </div>
           <h2
             style={DOT_FONT}
@@ -1186,7 +1186,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             Publish tests, top the leaderboard.
           </h2>
           <p className="text-[13px] text-white/65 leading-relaxed">
-            Compete in Boardly Arena mocks or lead your campus as a Nakama Captain.
+            Compete in Boardly Arena mocks or lead your campus as an Examiner.
           </p>
         </div>
       }

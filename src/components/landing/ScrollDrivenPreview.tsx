@@ -39,7 +39,7 @@ const PREVIEWS: PreviewItem[] = [
   },
   {
     screen: 2,
-    title: 'Nakama Captains',
+    title: 'Examiners',
     subtitle: 'Campus Student Leaders',
     desc: 'Lead student wings, share unique referral invites, organize study groups, and earn community rewards.',
     icon: Trophy,
@@ -47,8 +47,8 @@ const PREVIEWS: PreviewItem[] = [
   {
     screen: 3,
     title: 'Arena mock exams & live battles',
-    subtitle: 'Public Tests by Student Leaders',
-    desc: 'Compete in open test sessions created by student leaders across Pakistan with live percentiles and rankings.',
+    subtitle: 'Public Tests by Examiners',
+    desc: 'Compete in open test sessions created by Examiners across Pakistan with live percentiles and rankings.',
     icon: Sparkles,
   },
 ];
@@ -56,7 +56,7 @@ const PREVIEWS: PreviewItem[] = [
 const TABS: { id: 0 | 1 | 2 | 3; label: string }[] = [
   { id: 0, label: 'Cockpit' },
   { id: 1, label: 'Crew' },
-  { id: 2, label: 'Captain' },
+  { id: 2, label: 'Examiner' },
   { id: 3, label: 'Arena' },
 ];
 
@@ -453,10 +453,10 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                     </div>
                   </div>
 
-                  {/* Widget 2: Captain Perks */}
+                  {/* Widget 2: Examiner Perks */}
                   <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5">
                     <span className="text-[11px] text-[var(--text-muted)] font-semibold uppercase tracking-wider">
-                      Captain Perks
+                      Examiner Perks
                     </span>
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">Verified Examiner Seal</span>
@@ -495,7 +495,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       Boardly Arena
                     </div>
                     <div className="text-base sm:text-lg font-bold text-[var(--text)] font-heading">
-                      Public Tests by Captains
+                      Public Tests by Examiners
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)] mt-1">
                       Synchronized competitive practice across Pakistan

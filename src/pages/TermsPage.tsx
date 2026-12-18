@@ -384,7 +384,7 @@ export const TermsPage: React.FC = () => {
                 <strong>What Administrators Can Access:</strong> Boardly administrators and super
                 administrators at SHS Virtual Academy can view and moderate public and hidden
                 Commons posts, comments (including internal author records for anonymous posts when
-                investigating abuse), user reports, Nakama Captain and crew applications, payment
+                investigating abuse), user reports, Examiner and crew applications, payment
                 verification requests, and AI Study Buddy logs (`study_buddy_logs`).
               </li>
             </ul>

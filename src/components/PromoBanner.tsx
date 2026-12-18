@@ -34,7 +34,7 @@ const OFFER_CHIP_MAP: Record<string, string> = {
   vault: 'FORMULA VAULT',
   mentor: 'AI MENTOR',
   notes: 'STUDY NOTES',
-  captain: 'NAKAMA CAPTAIN',
+  captain: 'EXAMINER',
   weak: 'BOARDLY PLUS',
   squad: 'STUDY CREW',
   kobans: 'KOBANS REWARDS',
