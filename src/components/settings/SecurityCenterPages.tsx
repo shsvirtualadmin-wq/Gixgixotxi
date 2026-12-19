@@ -27,11 +27,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { SettingsPage } from './SettingsPage';
 import { SettingsGroup } from './SettingsGroup';
+import { SecurityHistoryPanel } from './SecurityHistoryPanel';
 import { SettingsRow } from './SettingsRow';
 import { SettingsConfirmSheet, SettingsSheet } from './SettingsSheet';
 import { SecuritySettingsSection } from '@/components/profile/SecuritySettingsSection';
 import {
-  fetchSecurityEvents,
   fetchSecuritySummary,
   listSessions,
   listTrustedDevices,
@@ -40,7 +40,6 @@ import {
   revokeAllSessions,
   revokeSession,
   type ActiveSessionItem,
-  type SecurityEventItem,
   type SecuritySummary,
   type TrustedDeviceItem,
 } from '@/services/securityCenterService';
@@ -74,15 +73,6 @@ function formatRelativeTime(ms: number | null | undefined): string {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-  });
-}
-
-function formatDateTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
   });
 }
 
@@ -226,19 +216,6 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
   const [confirmDevice, setConfirmDevice] = useState<TrustedDeviceItem | null>(null);
   const [confirmRemoveAllDevices, setConfirmRemoveAllDevices] = useState(false);
   const [deviceBusy, setDeviceBusy] = useState(false);
-
-  // Security history sub-view state (SWR cached)
-  const [events, setEvents] = useState<SecurityEventItem[]>(
-    () => (uid ? readSwrCache<SecurityEventItem[]>(`sec:events:${uid}`) : null) || []
-  );
-  const [eventsLoadedOnce, setEventsLoadedOnce] = useState<boolean>(() =>
-    Boolean(uid && readSwrCache<SecurityEventItem[]>(`sec:events:${uid}`))
-  );
-  const [eventsPage, setEventsPage] = useState(1);
-  const [eventsHasMore, setEventsHasMore] = useState(false);
-  const [eventsLoading, setEventsLoading] = useState(false);
-  const [eventsLoadingMore, setEventsLoadingMore] = useState(false);
-  const [eventsError, setEventsError] = useState<string | null>(null);
 
   // Change password sub-view state
   const [currentPw, setCurrentPw] = useState('');
@@ -392,34 +369,10 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
     }
   }, [uid, devicesLoadedOnce]);
 
-  const loadHistory = useCallback(async (page = 1, append = false) => {
-    const hasCached = Boolean(uid && readSwrCache<SecurityEventItem[]>(`sec:events:${uid}`));
-    if (append) setEventsLoadingMore(true);
-    else if (!hasCached && !eventsLoadedOnce) setEventsLoading(true);
-    setEventsError(null);
-    try {
-      const res = await fetchSecurityEvents(page, 20);
-      setEvents((prev) => {
-        const next = append ? [...prev, ...res.events] : res.events;
-        if (uid && !append) writeSwrCache(`sec:events:${uid}`, next);
-        return next;
-      });
-      setEventsLoadedOnce(true);
-      setEventsPage(res.page);
-      setEventsHasMore(res.hasMore);
-    } catch (err: any) {
-      setEventsError(err?.message || 'Could not load security history.');
-    } finally {
-      setEventsLoading(false);
-      setEventsLoadingMore(false);
-    }
-  }, [uid, eventsLoadedOnce]);
-
   useEffect(() => {
     if (subView === 'sessions') void loadSessions();
     else if (subView === 'trusted-devices') void loadTrustedDevices();
-    else if (subView === 'history') void loadHistory(1, false);
-  }, [subView, loadSessions, loadTrustedDevices, loadHistory]);
+  }, [subView, loadSessions, loadTrustedDevices]);
 
   const handleRevokeSession = async () => {
     if (!confirmSession) return;
@@ -853,60 +806,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
         onBack={() => setSubView('overview')}
         scrollContainer={scrollContainer}
       >
-        {eventsError && (
-          <InlineErrorCard message={eventsError} onRetry={() => void loadHistory(1, false)} />
-        )}
-
-        {eventsLoading ? (
-          <SkeletonRowsCard rows={5} />
-        ) : events.length === 0 ? (
-          <SettingsGroup label="Recent security activity">
-            <SettingsRow
-              icon={<History />}
-              label="No security events yet"
-              subtitle="Sign-ins, password updates, and session logouts will appear here."
-              chevron="none"
-            />
-          </SettingsGroup>
-        ) : (
-          <>
-            <SettingsGroup label="Recent security activity">
-              {events.map((ev) => (
-                <SettingsRow
-                  key={ev.id}
-                  icon={
-                    ev.type === 'failed_sign_in' ? (
-                      <ShieldAlert />
-                    ) : ev.type.startsWith('two_factor') ? (
-                      <ShieldCheck />
-                    ) : (
-                      <History />
-                    )
-                  }
-                  label={ev.title}
-                  subtitle={`${ev.detail ? `${ev.detail} · ` : ''}${formatDateTime(ev.createdAt)}`}
-                  chevron="none"
-                />
-              ))}
-            </SettingsGroup>
-
-            {eventsHasMore && (
-              <button
-                type="button"
-                disabled={eventsLoadingMore}
-                onClick={() => void loadHistory(eventsPage + 1, true)}
-                className="mb-6 flex min-h-[48px] w-full items-center justify-center rounded-full text-[15px] font-medium cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: 'var(--card)',
-                  border: '1px solid var(--border)',
-                  color: 'var(--text)',
-                }}
-              >
-                {eventsLoadingMore ? 'Loading more…' : 'Load more'}
-              </button>
-            )}
-          </>
-        )}
+        {uid && !isGuest && <SecurityHistoryPanel key={uid} />}
       </SettingsPage>
     );
   }
