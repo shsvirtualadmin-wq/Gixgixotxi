@@ -31,3 +31,25 @@ test('opening Settings does not import the Customize or AI services before their
   }
   assert.doesNotMatch(flow, /from '@\/services\/aiMentorsService'|useAiCredits\(\)/);
 });
+
+test('public, session-aware and account routes keep the shell responsive during a delayed import', () => {
+  const boundary = read('components/layout/PageRouteBoundary.tsx');
+  assert.match(boundary, /<Suspense key=\{pathname\}/);
+  assert.match(boundary, /role="status"/);
+  for (const name of ['PublicLayout', 'AppLayout', 'RouteMotion']) {
+    const file = read(`components/layout/${name}.tsx`);
+    assert.match(file, /<PageRouteBoundary>[\s\S]*?<Outlet\s*\/>[\s\S]*?<\/PageRouteBoundary>/);
+  }
+  const admin = read('components/admin/AdminLayout.tsx');
+  assert.match(admin, /<Suspense\s+key=\{location\.pathname\}\s+fallback=\{<AdminNavigationStatus/);
+});
+
+test('profile hover and delayed Settings sections do not block navigation', () => {
+  const header = read('components/layout/AppHeader.tsx');
+  assert.match(header, /event\.pointerType === 'mouse'\) prefetchTabRouteAndData\('profile'/);
+  assert.doesNotMatch(header, /getCanonicalFollowList|levelQuery|onFocus=\{warmProfile\}/);
+  const settings = read('components/settings/BoardlySettingsFlow.tsx');
+  for (const key of ['security', 'privacy']) {
+    assert.ok(settings.includes(`<Suspense fallback={<SettingsPage title={t('settings.${key}')}`));
+  }
+});

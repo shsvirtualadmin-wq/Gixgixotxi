@@ -665,7 +665,9 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   // ── SUB-PAGES ──────────────────────────────────────────────────────────────
   if (section === 'security') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<SettingsPage title={t('settings.security')} onBack={() => goBackFromSection('main')} scrollContainer={scrollContainer}>
+        <p role="status" className="text-sm text-[var(--text-muted)]">{t('common.loading')}</p>
+      </SettingsPage>}>
         <LazySecurityCenterPages
           onBack={() => goBackFromSection('main')}
           scrollContainer={scrollContainer}
@@ -677,7 +679,9 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   if (section === 'privacy') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<SettingsPage title={t('settings.privacy')} onBack={() => goBackFromSection('main')} scrollContainer={scrollContainer}>
+        <p role="status" className="text-sm text-[var(--text-muted)]">{t('common.loading')}</p>
+      </SettingsPage>}>
         <LazyPrivacyCenterPage
           onBack={() => goBackFromSection('main')}
           onNavigate={navigateTo}

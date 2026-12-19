@@ -15,7 +15,8 @@ import { AppHeader } from './AppHeader';
 import { AppLayout } from './AppLayout';
 import { CookieChoice } from './CookieChoice';
 import { Footer } from './Footer';
-import { BoardlyLoader, BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
+import { BoardlyLoader } from '../ui/BoardlyLoader';
+import { PageRouteBoundary } from './PageRouteBoundary';
 import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { RotatingBoardlyAd } from '@/components/BoardlyAd';
 
@@ -101,10 +102,10 @@ export function PublicLayout() {
               <AppHeader />
             </SafeComponentBoundary>
           )}
-          <BoardlySuspenseBoundary variant="page">
+          <PageRouteBoundary>
             <Outlet />
             <RouteMotionMarker />
-          </BoardlySuspenseBoundary>
+          </PageRouteBoundary>
         </main>
       ) : (
         <>
@@ -112,10 +113,10 @@ export function PublicLayout() {
             {authStatus === 'unauthenticated' && !user ? <Navbar /> : <AppHeader />}
           </SafeComponentBoundary>
           <div className="flex-1 flex flex-col" data-boardly-motion-route>
-            <BoardlySuspenseBoundary variant="page">
+            <PageRouteBoundary>
               <Outlet />
               <RouteMotionMarker />
-            </BoardlySuspenseBoundary>
+            </PageRouteBoundary>
           </div>
         </>
       )}

@@ -1,4 +1,5 @@
 import { AppHeader } from './AppHeader';
+import { PageRouteBoundary } from './PageRouteBoundary';
 import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 
@@ -48,8 +49,10 @@ export function StandaloneRouteMotion({ pageHeader = false }: { pageHeader?: boo
   return (
     <div className="bah-standalone flex flex-1 min-w-0 flex-col" data-boardly-motion-route>
       {!pageHeader && <AppHeader />}
-      <Outlet />
-      <RouteMotionMarker />
+      <PageRouteBoundary>
+        <Outlet />
+        <RouteMotionMarker />
+      </PageRouteBoundary>
     </div>
   );
 }

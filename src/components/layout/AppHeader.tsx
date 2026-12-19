@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { Navbar } from './Navbar';
 import './siteHeader.css';
 import './studyUI.css';
@@ -68,7 +67,6 @@ function VisitorControls() {
 }
 
 function MemberControls() {
-  const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
   const { authStatus } = useAuth();
@@ -190,18 +188,6 @@ function MemberControls() {
     return (source[0] || 'B').toUpperCase();
   }, [profile, user?.displayName, user?.email, user?.uid]);
 
-  const warmProfile = () => {
-    prefetchTabRouteAndData('profile', user?.uid);
-    if (!user || user.isAnonymous || user.uid.startsWith('guest_')) return;
-    const id = user.uid;
-    void import('@/services/followService').then(({getCanonicalFollowList}) =>
-      Promise.all([getCanonicalFollowList(id, 'followers'), getCanonicalFollowList(id, 'following')])
-    ).catch(() => {});
-    void import('@/components/profile/useProfileLevel').then(({levelQuery}) =>
-      client.prefetchQuery(levelQuery(id, true))
-    ).catch(() => {});
-  };
-
   const handleOpenProfile = useCallback(() => {
     if (user || profile?.uid || authStatus === 'loading' || authStatus === 'authenticated') {
       navigate('/profile');
@@ -292,8 +278,9 @@ function MemberControls() {
         type="button"
         className={`bah-av${resolvedEquippedAvatarId || resolvedPhotoURL ? ' bah-av--equipped' : ''}`}
         aria-label="Open profile"
-        onPointerEnter={warmProfile}
-        onFocus={warmProfile}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') prefetchTabRouteAndData('profile', user?.uid);
+        }}
         onClick={handleOpenProfile}
       >
         <UserAvatar

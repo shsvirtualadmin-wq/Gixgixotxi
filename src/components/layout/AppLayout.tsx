@@ -9,7 +9,7 @@ import { hasPageHeader } from './pageHeader';
 import { AppHeader } from './AppHeader';
 import { DashboardBottomNav } from '../dashboard/DashboardBottomNav';
 import { DashboardSidebar } from '../dashboard/DashboardSidebar';
-import { BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
+import { PageRouteBoundary } from './PageRouteBoundary';
 import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { useNavStore } from '@/lib/navStore';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
@@ -105,10 +105,10 @@ export function AppLayout({ children }: AppLayoutProps) {
           : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 dashboard-main-scroll'
       }`}
     >
-      <BoardlySuspenseBoundary variant="page">
+      <PageRouteBoundary>
         {children ?? <Outlet />}
         <RouteMotionMarker />
-      </BoardlySuspenseBoundary>
+      </PageRouteBoundary>
     </main>
   );
 
