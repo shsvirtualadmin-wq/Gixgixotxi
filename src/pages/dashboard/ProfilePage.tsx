@@ -1,10 +1,14 @@
 import React from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { RefreshCw, AlertCircle } from 'lucide-react';
 import { ProfileView } from '@/components/profile/ProfileView';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { t as translate } from '@/i18n';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { BoardlyLoader } from '@/components/ui/BoardlyLoader';
+import { resolvePrivateProfileState } from '@/utils/profileSessionState';
+import { buildLoginRedirectUrl } from '@/utils/routeGuards';
 
 interface ProfileErrorBoundaryProps {
   children: React.ReactNode;
@@ -70,6 +74,10 @@ export function ProfilePage({ editInitially = false }: { editInitially?: boolean
   const [searchParams] = useSearchParams();
   const targetUid = editInitially ? null : searchParams.get('uid');
   const { t } = useLanguage();
+  const { user, authStatus, profileLoading } = useAuth();
+  const { pathname, search, hash } = useLocation();
+  const session = resolvePrivateProfileState(authStatus, user?.uid, profileLoading);
+  const viewUid = session.kind === 'ready' ? targetUid || session.uid : null;
 
   return (
     <>
@@ -77,9 +85,24 @@ export function ProfilePage({ editInitially = false }: { editInitially?: boolean
         title={`${t('profile.title')} | Boardly`}
         description={t('profile.metaDesc')}
       />
-      <ProfileErrorBoundary>
-        <ProfileView targetUid={targetUid} isFullPage={true} editInitially={editInitially} />
-      </ProfileErrorBoundary>
+      {session.kind === 'restoring' ? (
+        <section role="status" aria-live="polite" className="mx-auto w-full max-w-xl p-6 text-center">
+          <p className="text-sm text-[var(--text-muted)]">Restoring your session…</p>
+          <BoardlyLoader variant="section" />
+        </section>
+      ) : session.kind === 'ready' && viewUid ? (
+        <ProfileErrorBoundary key={JSON.stringify([session.uid, viewUid])}>
+          <ProfileView targetUid={viewUid} isFullPage={true} editInitially={editInitially} />
+        </ProfileErrorBoundary>
+      ) : (
+        <section className="mx-auto w-full max-w-xl space-y-3 p-6 text-center">
+          <h1 className="font-heading text-lg font-bold text-[var(--text)]">Sign in to see your profile</h1>
+          <p className="text-sm text-[var(--text-muted)]">Boardly couldn’t confirm your session.</p>
+          <Link to={buildLoginRedirectUrl(pathname, search, hash)} className="btn-primary inline-flex min-h-11 items-center px-5">
+            Sign in
+          </Link>
+        </section>
+      )}
     </>
   );
 }
