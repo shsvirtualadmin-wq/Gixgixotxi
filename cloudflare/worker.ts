@@ -1,3 +1,4 @@
+import { TRENDING_WINDOW_MS, recentCommonsOrderSql, rankRecentCommonsPosts } from '../src/lib/commonsTrending';
 import { canonicalUniversityBankAlias } from '../src/constants/universityTracks';
 import { POST_QUOTA_PREDICATE, POST_QUOTA_COUNTER_SQL, postQuotaBinds } from './postSafety.js';
 import { authorizeUserDirectory } from '../functions/_utils/adminAccessStore';
@@ -8788,6 +8789,8 @@ ${[...urls]
         const followingUidsRaw = (url.searchParams.get('followingUids') || '').trim();
         const flaggedOnly = url.searchParams.get('flaggedOnly') === 'true';
         const sort = (url.searchParams.get('sort') || 'newest').trim();
+        const trendingNow = Date.now();
+        const recentTrending = sort === 'trending' && url.searchParams.get('stories') !== '1' && !flaggedOnly;
 
         // Edge-cache public unauthenticated feed queries for 60s (eliminates repeated D1 reads from page loads/crawlers)
         const storiesOnly = url.searchParams.get('stories') === '1';
@@ -8801,8 +8804,9 @@ ${[...urls]
           !likedBy &&
           !followingUidsRaw &&
           !search;
+        const feedCacheKey = recentTrending ? 'posts_recent_v1' : 'posts_v2';
         if (isPublicFeedCacheable) {
-          const edgePostsHit = await matchEdgeCache(url, cors, 'posts_v2');
+          const edgePostsHit = await matchEdgeCache(url, cors, feedCacheKey);
           if (edgePostsHit) return edgePostsHit;
         }
 
@@ -8837,6 +8841,10 @@ ${[...urls]
             qBinds.push(cutoff);
           } else if (storiesOnly) {
             qClauses.push('1 = 0');
+          }
+          if (recentTrending) {
+            qClauses.push(hasCol('created_at') ? 'created_at >= ?' : '1 = 0');
+            if (hasCol('created_at')) qBinds.push(trendingNow - TRENDING_WINDOW_MS);
           }
           if (materialOnly) qClauses.push(buildStudyMaterialFeedPredicate(hasCol));
           if (subject && subject !== 'all' && hasCol('subject')) {
@@ -8929,7 +8937,9 @@ ${[...urls]
 
           return {
             whereSql: qClauses.length > 0 ? `WHERE ${qClauses.join(' AND ')}` : '',
-            orderBy: storiesOnly ? 'created_at DESC, id DESC' : orderParts.join(', '),
+            orderBy: storiesOnly ? 'created_at DESC, id DESC' : recentTrending && hasCol('created_at')
+              ? recentCommonsOrderSql(trendingNow, hasCol('upvotes'), hasCol('comment_count'))
+              : orderParts.join(', '),
             filterBinds: qBinds,
           };
         };
@@ -9026,6 +9036,11 @@ ${[...urls]
                   String(p.tags_json || '').toLowerCase().includes(qLow)
               );
             }
+            if (recentTrending) {
+              fallbackRows = rankRecentCommonsPosts(fallbackRows.map(row => ({
+                ...row, id: String(row.id), createdAt: Number(row.created_at), commentCount: Number(row.comment_count ?? 0),
+              })), trendingNow);
+            }
             rows = fallbackRows.slice(offset, offset + pageSize + 1);
           }
         }
@@ -9088,7 +9103,7 @@ ${[...urls]
           }
         );
         if (isPublicFeedCacheable && posts.length > 0 && !postsResp.headers.get('Cache-Control')?.includes('no-store')) {
-          storeInEdgeCache(url, postsResp, ctx, 'posts_v2');
+          storeInEdgeCache(url, postsResp, ctx, feedCacheKey);
         }
         return postsResp;
       }

@@ -1,3 +1,4 @@
+import { rankRecentCommonsPosts as rankTrendingPosts } from '@/lib/commonsTrending';
 import { useCommonsStories } from '@/hooks/useCommonsStories';
 import { isStoryPost, storyExpiresAt } from '@/lib/storyLifetime';
 import React, {
@@ -85,35 +86,6 @@ const COMPOSER_PROMPTS = [
   'Ask a doubt from your past paper…',
   'Post your solved notes…',
 ];
-
-function extractCreatedMs(post: CommonsPost): number {
-  const raw = (post as { createdAt?: unknown }).createdAt;
-  if (typeof raw === 'number') return raw;
-  if (raw && typeof (raw as { toMillis?: () => number }).toMillis === 'function') {
-    return (raw as { toMillis: () => number }).toMillis();
-  }
-  if (typeof raw === 'string') return Date.parse(raw) || 0;
-  return 0;
-}
-
-function rankTrendingPosts(list: CommonsPost[]): CommonsPost[] {
-  if (list.length <= 1) return [...list];
-  const now = Date.now();
-  return [...list].sort((a, b) => {
-    if (a.isPinned && !b.isPinned) return -1;
-    if (!a.isPinned && b.isPinned) return 1;
-    const aCreated = extractCreatedMs(a);
-    const bCreated = extractCreatedMs(b);
-    const aAgeDays = Math.max(0, (now - aCreated) / (24 * 60 * 60 * 1000));
-    const bAgeDays = Math.max(0, (now - bCreated) / (24 * 60 * 60 * 1000));
-    const aScore =
-      (a.upvotes || 0) * 3 + (a.commentCount || 0) * 2 + Math.max(0, 14 - aAgeDays) * 0.25;
-    const bScore =
-      (b.upvotes || 0) * 3 + (b.commentCount || 0) * 2 + Math.max(0, 14 - bAgeDays) * 0.25;
-    if (Math.abs(bScore - aScore) > 0.01) return bScore - aScore;
-    return bCreated - aCreated;
-  });
-}
 
 function matchesClassOrUniversity(post: CommonsPost, filterValue: string): boolean {
   const cf = filterValue.trim().toLowerCase();
@@ -315,6 +287,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     (nextTab: FeedTabKey) => {
       setFeedTabState(nextTab);
       const nextParams = new URLSearchParams(searchParams);
+      if (routeSubject && subjectFilter !== 'all') nextParams.set('subject', subjectFilter);
       if (nextTab === 'all') {
         nextParams.delete('tab');
       } else {
@@ -323,7 +296,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       const qs = nextParams.toString();
       navigate(`${baseCommonsPath}${qs ? `?${qs}` : ''}`, { replace: true });
     },
-    [searchParams, baseCommonsPath, navigate]
+    [searchParams, routeSubject, subjectFilter, baseCommonsPath, navigate]
   );
 
   const setSubjectFilter = useCallback(
@@ -334,9 +307,14 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       } else {
         nextParams.set('subject', nextSubjSlug);
       }
-      setSearchParams(nextParams, { replace: true });
+      if (routeSubject) {
+        if (feedTab !== 'all') nextParams.set('tab', feedTab);
+        navigate({ pathname: baseCommonsPath, search: nextParams.toString(), hash: location.hash }, { replace: true });
+      } else {
+        setSearchParams(nextParams, { replace: true });
+      }
     },
-    [searchParams, setSearchParams]
+    [searchParams, setSearchParams, routeSubject, feedTab, navigate, baseCommonsPath, location.hash]
   );
 
   const setClassFilter = useCallback(
@@ -469,10 +447,9 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
   const [postsByTab, setPostsByTab] = useState<Record<FeedTabKey, CommonsPost[]>>(() => {
     const allSeed = initialAllCached?.posts ? sortCommonsPosts(initialAllCached.posts) : [];
-    const trendingSeed = allSeed.length > 0 ? rankTrendingPosts(allSeed) : [];
     return {
       all: allSeed,
-      trending: trendingSeed,
+      trending: [],
       following: [],
       saved: [],
     };
@@ -480,14 +457,14 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
   const [loadingByTab, setLoadingByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
     all: !initialAllCached || initialAllCached.posts.length === 0,
-    trending: !initialAllCached || initialAllCached.posts.length === 0,
+    trending: true,
     following: !isGuestOrAnon && followingIds === null,
     saved: false,
   }));
 
   const [loadedByTab, setLoadedByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
     all: Boolean(initialAllCached && initialAllCached.posts.length > 0),
-    trending: Boolean(initialAllCached && initialAllCached.posts.length > 0),
+    trending: false,
     following: isGuestOrAnon || (followingIds !== null && followingIds.length === 0),
     saved: isGuestOrAnon,
   }));
@@ -501,14 +478,14 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
   const [hasMoreByTab, setHasMoreByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
     all: Boolean(initialAllCached?.hasMore),
-    trending: Boolean(initialAllCached?.hasMore),
+    trending: false,
     following: false,
     saved: false,
   }));
 
   const [lastDocByTab, setLastDocByTab] = useState<Record<FeedTabKey, unknown>>(() => ({
     all: initialAllCached?.lastDoc ?? null,
-    trending: initialAllCached?.lastDoc ?? null,
+    trending: null,
     following: null,
     saved: null,
   }));
@@ -748,13 +725,10 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
       // 2. ALL or TRENDING TAB
       const cachedNow = getInitialCachedCommonsFeed('all', user?.uid);
-      if (cachedNow && cachedNow.posts.length > 0 && !forceLoadingState) {
+      if (tabToLoad === 'all' && cachedNow && cachedNow.posts.length > 0 && !forceLoadingState) {
         setPostsByTab((prev) => {
           if (prev[tabToLoad].length > 0) return prev;
-          const nextList =
-            tabToLoad === 'trending'
-              ? rankTrendingPosts(cachedNow.posts)
-              : sortCommonsPosts(cachedNow.posts);
+          const nextList = sortCommonsPosts(cachedNow.posts);
           return { ...prev, [tabToLoad]: nextList };
         });
         setLastDocByTab((prev) => ({
@@ -1547,6 +1521,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
               type="button"
               className={`cm-ch ${subjectFilter === 'all' ? 'on' : ''}`}
               style={{ '--cm-ac': 'var(--bodi-accent)' } as React.CSSProperties}
+              aria-pressed={subjectFilter === 'all'}
               onClick={() => setSubjectFilter('all')}
             >
               All

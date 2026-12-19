@@ -129,8 +129,15 @@ export const UNIVERSITY_PAPERS: Readonly<Record<string, readonly UniversityPaper
   ],
   // An existing generic ECAT alias is not allowed to inherit a different bank's rows.
   tcat: [
-    unverified('pre-engineering', 'Pre-Engineering study scope', 'https://admissions.uettaxila.edu.pk/FAQS.php', [math(), phy(), chem(), eng()], 'Current TCAT paper distribution not confirmed. This is a subject-filtered practice set, not a full TCAT mock.'),
-    unverified('ics', 'ICS study scope', 'https://admissions.uettaxila.edu.pk/FAQS.php', [math(), phy(), comp(), eng()], 'Current TCAT paper distribution not confirmed. This is a subject-filtered practice set, not a full TCAT mock.'),
+    ...([
+      ['pre-engineering', 'TCAT Pre-Engineering practice', chem],
+      ['ics', 'TCAT ICS practice', comp],
+    ] as const).map(([id, label, elective]) => paper(
+      id, label, 'https://admissions.uettaxila.edu.pk/Admission_Eligibility.php',
+      [math(undefined, 1, 0), phy(undefined, 1, 0), elective(undefined, 1, 0), eng(undefined, 1, 0)],
+      { evidence: 'partial-practice', minutes: 90,
+        note: 'UET Taxila accepts TCAT, ECAT or an approved equivalent for applicable programs. This Boardly practice set uses one point per correct answer, no penalty, and a 90-minute default. These are not official TCAT marks or timing.' },
+    )),
   ],
   mdcat: [
     paper('pmdc-2026', 'PM&DC MDCAT 2026', 'https://www.pmdc.pk/Publication/Syllabus',

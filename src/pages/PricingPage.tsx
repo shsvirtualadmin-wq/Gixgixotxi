@@ -12,7 +12,7 @@ import { PAYMENT_METHODS as OFFICIAL_PAYMENT_METHODS } from '@/constants/brandin
 import {
   buildPlanComparisonRows,
   buildPlansCatalog,
-  getAnnualSavingsBadgeLabel,
+  catalogAnnualPkrSavingsLabel, annualPkrSavingsLabel,
   getBasePlansDisplay,
   REFUND_POLICY_TEXT,
 } from '@/config/plans';
@@ -72,13 +72,13 @@ export function PricingPage() {
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
   const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
   const annualSavingsBadge = useMemo(
-    () => getAnnualSavingsBadgeLabel(plansConfig.annualDiscountPercent),
-    [plansConfig.annualDiscountPercent]
+    () => catalogAnnualPkrSavingsLabel(catalog),
+    [catalog]
   );
   const pricingDescription = useMemo(
     () =>
-      `Four plans in order: Free (PKR 0), Plus (PKR ${catalog.pro_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.pro_annual.price_pkr.toLocaleString()}/yr), Pro (PKR ${catalog.plus_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.plus_annual.price_pkr.toLocaleString()}/yr), and Max (PKR ${catalog.max_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.max_annual.price_pkr.toLocaleString()}/yr). ${annualSavingsBadge} on yearly plans.`,
-    [catalog, annualSavingsBadge]
+      `Four plans in order: Free (PKR 0), Plus (PKR ${catalog.pro_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.pro_annual.price_pkr.toLocaleString()}/yr), Pro (PKR ${catalog.plus_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.plus_annual.price_pkr.toLocaleString()}/yr), and Max (PKR ${catalog.max_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.max_annual.price_pkr.toLocaleString()}/yr). Compare monthly and yearly prices.`,
+    [catalog]
   );
   const pricingJsonLd = useMemo(
     () => ({
@@ -224,7 +224,7 @@ export function PricingPage() {
               }
             >
               <span>Yearly</span>
-              <span
+              {annualSavingsBadge && <span
                 className="rounded-full px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
                 style={{
                   backgroundColor: 'var(--tag-success-bg)',
@@ -232,7 +232,7 @@ export function PricingPage() {
                 }}
               >
                 {annualSavingsBadge}
-              </span>
+              </span>}
             </button>
           </div>
         </div>
@@ -395,8 +395,8 @@ export function PricingPage() {
                     </div>
                     <div className="mt-0.5 mb-4 text-[12.5px] sm:text-[13px] text-[var(--muted)] tabular-nums">
                       {billingCycle === 'annual'
-                        ? `PKR ${monthly.price_pkr.toLocaleString()}/mo billed monthly · ${annualSavingsBadge}`
-                        : `PKR ${annual.price_pkr.toLocaleString()}/yr · ${annualSavingsBadge}`}
+                        ? `PKR ${monthly.price_pkr.toLocaleString()}/mo if billed monthly`
+                        : `PKR ${annual.price_pkr.toLocaleString()}/yr${annualPkrSavingsLabel(annual) ? ` · ${annualPkrSavingsLabel(annual)}` : ''}`}
                     </div>
 
                     <div className="mb-5 space-y-1.5">
@@ -584,7 +584,7 @@ export function PricingPage() {
                   {catalog.max_monthly.price_pkr.toLocaleString()} (Max) — or PKR{' '}
                   {catalog.pro_annual.price_pkr.toLocaleString()} / PKR{' '}
                   {catalog.plus_annual.price_pkr.toLocaleString()} / PKR{' '}
-                  {catalog.max_annual.price_pkr.toLocaleString()} yearly ({annualSavingsBadge}) — via{' '}
+                  {catalog.max_annual.price_pkr.toLocaleString()} yearly — via{' '}
                   {OFFICIAL_PAYMENT_METHODS.jazzcash.displayName} or{' '}
                   {OFFICIAL_PAYMENT_METHODS.opay.displayName}, or redeem your Kobans balance.
                 </p>

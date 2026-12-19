@@ -1,6 +1,6 @@
 import {PracticeKit} from '@/components/settings/customize/StudyKit';
 import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
-import { getUniversityPapers, resolveUniversityPaper } from '@/constants/universityTracks';
+import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import { UniversityPaperPicker } from '@/components/test/UniversityPaperPicker';
 import { useState, useEffect, useMemo, useRef, memo } from 'react';
@@ -134,7 +134,10 @@ export function PracticePage() {
     setSelectedUniversityState(nextUni);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('university', nextUni);
-    if (nextUni !== urlUniversity) nextParams.delete('paper');
+    if (nextUni !== urlUniversity) {
+      nextParams.delete('paper');
+      nextParams.delete('topicScope');
+    }
     setSearchParams(nextParams, { replace: true });
   };
 
@@ -206,15 +209,13 @@ export function PracticePage() {
 
   // ── Cloudflare D1 University Subject & Topic Browser State (Zero Firebase) ──
   const [d1Universities, setD1Universities] = useState<D1UniversityRow[]>(DEFAULT_D1_UNIVERSITIES);
-  const [d1SubjectsTree, setD1SubjectsTree] = useState<
-    Array<{ subject: string; total: number; topics: Array<{ topic: string; count: number }> }>
-  >([]);
-  const [d1SelectedSubject, setD1SelectedSubject] = useState<string>('all');
+  const [topicsSnapshot, setTopicsSnapshot] = useState<{ bankId: string; subjects: PaperBankSubject[] }>();
+  const [subjectFilter, setSubjectFilter] = useState<{ scope: string; subject: string }>();
   const [allBanksOpen, setAllBanksOpen] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(false);
   const openBank = (slug: string) => {
     setSelectedUniversity(slug);
-    setD1SelectedSubject('all');
+    setSubjectFilter(undefined);
     setTopicsOpen(false);
   };
   const [d1LoadingTopics, setD1LoadingTopics] = useState<boolean>(false);
@@ -237,15 +238,32 @@ export function PracticePage() {
   const requestedPaper = urlUniversity ? searchParams.get('paper') : null;
   const selectedPaper = resolveUniversityPaper(activeD1Uni, requestedPaper);
   const selectedPaperId = selectedPaper?.id ?? '';
-  // The actual exam stays syllabus-scoped; topic practice exposes the entire bank.
-  const scopedBankSubjects = d1SubjectsTree;
+  const d1SubjectsTree = topicsSnapshot && topicsSnapshot.bankId === activeD1Uni?.id ? topicsSnapshot.subjects : [];
+  const topicScope = searchParams.get('topicScope');
+  // Bank totals include all imported subjects, even those outside a timed paper.
+  // The stream view uses its own count, and the full bank remains one tap away.
+  const paperTopics = selectedPaper !== null && (topicScope === 'paper' || (topicScope !== 'bank' && Boolean(requestedPaper)));
+  const scopedBankSubjects = paperTopics ? restrictPaperTopics(selectedPaper, d1SubjectsTree) : d1SubjectsTree;
+  const visibleTopicTotal = scopedBankSubjects.reduce((sum, row) => sum + row.total, 0);
+  const topicFilterKey = JSON.stringify([activeD1Uni?.id, paperTopics ? selectedPaperId : 'bank']);
+  const d1SelectedSubject = subjectFilter?.scope === topicFilterKey &&
+    scopedBankSubjects.some(({ subject }) => subject === subjectFilter.subject) ? subjectFilter.subject : 'all';
+  const setD1SelectedSubject = (subject: string) => setSubjectFilter({ scope: topicFilterKey, subject });
+  const changeTopicScope = (scope: 'bank' | 'paper') => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('topicScope', scope);
+    setSubjectFilter(undefined);
+    setSearchParams(nextParams, { replace: true });
+  };
   const selectPaper = (id: string) => {
-    if (!activeD1Uni || !bankPapers.some((paper) => paper.id === id)) return;
+    if (!activeD1Uni || (id && !bankPapers.some((paper) => paper.id === id))) return;
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('university', activeD1Uni.slug || activeD1Uni.id);
-    nextParams.set('paper', id);
+    if (id) nextParams.set('paper', id);
+    else nextParams.delete('paper');
+    nextParams.delete('topicScope');
     setSearchParams(nextParams, { replace: true });
-    setD1SelectedSubject('all');
+    setSubjectFilter(undefined);
     setLaunchError(null);
   };
 
@@ -300,13 +318,13 @@ export function PracticePage() {
     fetchUniversityTopics(activeD1Uni.id)
       .then((res) => {
         if (mounted) {
-          setD1SubjectsTree(Array.isArray(res?.subjects) ? res.subjects : []);
+          setTopicsSnapshot({ bankId: activeD1Uni.id, subjects: Array.isArray(res?.subjects) ? res.subjects : [] });
           setD1LoadingTopics(false);
         }
       })
       .catch(() => {
         if (mounted) {
-          setD1SubjectsTree([]);
+          setTopicsSnapshot(undefined);
           setD1LoadingTopics(false);
         }
       });
@@ -317,7 +335,7 @@ export function PracticePage() {
 
   const focusTopic=searchParams.get('topic')?.trim();
   const focusSubject=searchParams.get('focusSubject')?.trim();
-  const focusBank=scopedBankSubjects.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
+  const focusBank=d1SubjectsTree.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
   const matchTopic=focusBank?.topics?.find(t=>t.topic.toLowerCase()===focusTopic?.toLowerCase() && t.count>0);
   const startD1UniversityPractice = async (opts: { subject?: string; topic?: string; label: string }) => {
     if (!activeD1Uni || d1LoadingTopics || (!opts.subject && bankPapers.length && !selectedPaper)) return;
@@ -685,6 +703,14 @@ export function PracticePage() {
                   <p className="practice-muted">{t('dashboard.noMcqsForFilter')}</p>
                 )}
                 <div id="practice-bank-topics" className="practice-bank-topics" hidden={!topicsOpen || activeD1Uni.mcq_count <= 0}>
+          {topicsOpen && selectedPaper && (
+            <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Topic scope">
+              <button type="button" className="practice-outline" aria-pressed={!paperTopics}
+                onClick={() => changeTopicScope('bank')}>Full bank</button>
+              <button type="button" className="practice-outline" aria-pressed={paperTopics}
+                onClick={() => changeTopicScope('paper')}>Selected stream / paper</button>
+            </div>
+          )}
           {topicsOpen && (d1LoadingTopics ? (
             <LineLoader context="universities" variant="section" />
           ) : !activeD1Uni || activeD1Uni.mcq_count === 0 || scopedBankSubjects.length === 0 ? (
@@ -715,7 +741,7 @@ export function PracticePage() {
                       : 'bg-[var(--surface-2)] text-[var(--text)] border-[var(--border)]'
                   }`}
                 >
-                  {t('dashboard.allSubjects')} (<span className="ltr-nums">{formatNumber(activeD1Uni.mcq_count)}</span>)
+                  {paperTopics ? 'All in this paper' : t('dashboard.allSubjects')} (<span className="ltr-nums">{formatNumber(visibleTopicTotal)}</span>)
                 </button>
                 {scopedBankSubjects.map((s) => (
                   <button
@@ -894,7 +920,7 @@ export function PracticePage() {
                 if (!activeD1Uni || !selectedPaper) return;
                 navigate(`/dashboard?${new URLSearchParams({ mockBank: activeD1Uni.id, paper: selectedPaper.id })}`);
               }}
-              disabled={launching || !selectedPaper || d1LoadingTopics || !scopedBankSubjects.length}
+              disabled={launching || !selectedPaper || d1LoadingTopics || !d1SubjectsTree.length}
               className="relative overflow-hidden btn-outline w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:active:scale-95"
               style={{ height: '48px' }}
             >

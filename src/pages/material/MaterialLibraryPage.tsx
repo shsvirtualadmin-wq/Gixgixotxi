@@ -36,28 +36,7 @@ import type { CommonsFileAttachment, CommonsPostType } from '@/types/commons';
 import { AdSlot } from '@/components/AdSlot';
 import { useAdsConfig } from '@/services/adsConfigService';
 
-interface SubjectSiloItem {
-  slug: string;
-  name: string;
-  shortName: string;
-}
-
-const SUBJECT_SILOS: SubjectSiloItem[] = [
-  { slug: 'mathematics', name: 'Mathematics', shortName: 'Mathematics' },
-  { slug: 'physics', name: 'Physics', shortName: 'Physics' },
-  { slug: 'chemistry', name: 'Chemistry', shortName: 'Chemistry' },
-  { slug: 'biology', name: 'Biology', shortName: 'Biology' },
-  { slug: 'computer-science', name: 'Computer Science', shortName: 'Computer Science' },
-  { slug: 'english', name: 'English', shortName: 'English' },
-  { slug: 'urdu', name: 'Urdu', shortName: 'Urdu' },
-  { slug: 'islamiat', name: 'Islamiat', shortName: 'Islamiat' },
-  { slug: 'pakistan-studies', name: 'Pakistan Studies', shortName: 'Pak Studies' },
-];
-
-function getSubjectSilo(slug: string): SubjectSiloItem | undefined {
-  const clean = slug.trim().toLowerCase();
-  return SUBJECT_SILOS.find((s) => s.slug === clean);
-}
+import { STUDY_MATERIAL_SUBJECTS as SUBJECT_SILOS, classifyStudyMaterialSubject, getStudyMaterialSubjectLabel, getStudyMaterialSubjectSlug } from '@/utils/studyMaterialSubjects';
 
 interface MaterialItem {
   id: string;
@@ -65,6 +44,7 @@ interface MaterialItem {
   description: string;
   type: string;
   subject: string;
+  tags: string[];
   board: string;
   classLevel: string;
   authorName: string;
@@ -131,9 +111,9 @@ export const MaterialLibraryPage: React.FC = () => {
 
   const isSignedIn = Boolean(user && !isGuest);
   const rawSubjectParam = (subject || idSlug || itemId || 'all').toLowerCase();
-  const activeSubjectSlug = rawSubjectParam === 'computer' ? 'computer-science' : rawSubjectParam;
+  const activeSubjectSlug = getStudyMaterialSubjectSlug(rawSubjectParam) ?? rawSubjectParam;
   const activeSilo =
-    activeSubjectSlug !== 'all' ? getSubjectSilo(activeSubjectSlug) : undefined;
+    activeSubjectSlug !== 'all' ? SUBJECT_SILOS.find((silo) => silo.slug === activeSubjectSlug) : undefined;
 
   const { data, isPending: loading, refetch: loadMaterials, isError } = useMaterialFeed(user?.uid);
   const fetchError = isError && !data ? 'Could not refresh study materials. Please try again.' : null;
@@ -169,6 +149,7 @@ export const MaterialLibraryPage: React.FC = () => {
           description: String(p.description || ''),
           type: String(p.type || 'notes'),
           subject: String(p.subject || 'General'),
+          tags: Array.isArray(p.tags) ? p.tags : [],
           board: String(p.board || 'All Boards'),
           classLevel: String(p.classLevel || p.class_level || 'All Classes'),
           authorName: p.isAnonymous ? String(p.anonymousAlias || "Anonymous Student") : String(p.authorName || p.author_name || 'Student Contributor'),
@@ -197,15 +178,7 @@ export const MaterialLibraryPage: React.FC = () => {
     return materials.filter((item) => {
       const description = maskPublicUserText(item.description).slice(0, 2000);
       if (!hasStudyMaterialContent(stripMarkdown(item.title) || item.title, stripMarkdown(description) || description, item.files?.length || 0)) return false;
-      if (activeSilo) {
-        const subj = (item.subject || '').toLowerCase();
-        const title = (item.title || '').toLowerCase();
-        const matchesSubject =
-          subj.includes(activeSilo.slug) ||
-          subj.includes(activeSilo.name.toLowerCase()) ||
-          title.includes(activeSilo.slug);
-        if (!matchesSubject) return false;
-      }
+      if (activeSilo && classifyStudyMaterialSubject(item) !== activeSilo.slug) return false;
       if (selectedType !== 'all' && item.type !== selectedType) {
         return false;
       }
@@ -258,7 +231,7 @@ export const MaterialLibraryPage: React.FC = () => {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap mb-1">
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)]">
-                            {item.subject || 'General'}
+                            {getStudyMaterialSubjectLabel(item)}
                           </span>
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">
                             {typeLabel}
@@ -380,7 +353,7 @@ export const MaterialLibraryPage: React.FC = () => {
     : 'Study Material Library — Notes, Formula Sheets & Solved Papers | Boardly';
 
   const pageDescription = activeSilo
-    ? `Download free ${activeSilo.name} study notes, chapter summaries, formula sheets, and solved past papers for Matric, FSc, O/A Levels, and Entry Tests.`
+    ? `Browse ${activeSilo.name} study notes, chapter summaries, formula sheets, and solved past papers for Matric, FSc, O/A Levels, and Entry Tests.`
     : 'Access free Pakistani board & university entry test study notes, formula sheets, solved papers, and revision guides shared by top students and educators.';
 
   const canonicalPath = activeSilo ? `/material/subject/${activeSilo.slug}` : '/material';

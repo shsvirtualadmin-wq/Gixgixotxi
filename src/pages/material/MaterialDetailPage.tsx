@@ -1,3 +1,4 @@
+import { getStudyMaterialSubjectLabel, getStudyMaterialSubjectSlug } from '@/utils/studyMaterialSubjects';
 import { SYLLABUS_MAP } from '@/constants/syllabusMap';
 import { publicChapterPosition, publicChapterSlug } from '@/pages/mcqs/publicChapters';
 import React, { useEffect, useState, useCallback } from 'react';
@@ -81,9 +82,9 @@ export const MaterialDetailPage: React.FC = () => {
     ? '/study-material'
     : '/material';
   const rawSlugParam = (idSlug || slug || itemId || '').trim();
-  const isSubjectRoute = KNOWN_SUBJECT_SLUGS.has(rawSlugParam.toLowerCase());
+  const isSubjectRoute = Boolean(getStudyMaterialSubjectSlug(rawSlugParam)) || KNOWN_SUBJECT_SLUGS.has(rawSlugParam.toLowerCase());
   const materialId = isSubjectRoute ? '' : extractIdFromSlug(rawSlugParam);
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, authStatus } = useAuth();
   const { requireAuth } = useAuthGate();
   const effectivePlan = useEffectivePlan();
 
@@ -305,7 +306,7 @@ export const MaterialDetailPage: React.FC = () => {
                 Subject
               </span>
               <span className="text-xs sm:text-sm font-bold text-[var(--text)] truncate block">
-                {material.subject || 'General'}
+                {getStudyMaterialSubjectLabel(material)}
               </span>
             </div>
             <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 min-w-0">
@@ -393,13 +394,19 @@ export const MaterialDetailPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {user && !isGuest ? (
+                  {authStatus === 'loading' ? (
+                    <span role="status" className="text-xs text-[var(--text-muted)]">Checking sign-in…</span>
+                  ) : user && !isGuest ? (
                     <button
                       type="button"
                       onClick={async () => {
                         setDownloadNotice(null);
                         const isPdf = getStudyMaterialFileKind(file) === 'PDF';
                         if (isPdf && !effectivePlan.isSuperAdmin) {
+                          if (effectivePlan.status !== 'ready') {
+                            setDownloadNotice(effectivePlan.status === 'loading' ? 'Checking your plan. Try again in a moment.' : 'Could not check your plan. Refresh this page and try again.');
+                            return;
+                          }
                           const now = Date.now();
                           const quota = computePdfQuotaStatus(
                             effectivePlan.plan, getLocalPdfDownloadTimestamps(user.uid, now), now

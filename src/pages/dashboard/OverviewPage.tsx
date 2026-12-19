@@ -8,7 +8,7 @@ import { MockRegistrationNudge } from '@/components/grand-line/MockRegistration'
 import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useWallet } from '@/hooks/useWallet';
@@ -25,6 +25,9 @@ import {
   Bookmark,
 } from 'lucide-react';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { useAuth } from '@/contexts/AuthContext';
+import { formatPlanLabel } from '@/lib/planTier';
+import { dashboardGreeting, dashboardStreakSummary } from '@/utils/studentDashboardState';
 import { getDailyTestLimitForPlan } from '@/constants/limits';
 import {
   startTestSessionWithLimit,
@@ -46,10 +49,7 @@ import {
   type D1WeakChapterItem,
 } from '@/services/universityMcqService';
 import {
-  computeStreakData,
-  getLocalStreakActivityMap,
-} from '@/services/streakEngine';
-import {
+  addDaysToKey,
   subscribeUserStreak,
   type StreakSnapshot,
 } from '@/services/boardlyStreakService';
@@ -166,9 +166,10 @@ export function OverviewPage() {
     location.pathname === '/dashboard/' ||
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
-  const { user, profile, streak, loading: profileLoading } = useUserProfile();
+  const { user, profile, loading: profileLoading } = useUserProfile();
+  const { isGuest } = useAuth();
   const { t, formatNumber } = useLanguage();
-  const { kobanBalance, balanceLoaded } = useWallet();
+  const { kobanBalance, balanceLoaded, walletError } = useWallet();
   const effectivePlan = useEffectivePlan();
   const { config: plansConfig, loading: plansLoading } = usePlansConfig();
   const isPro = effectivePlan.isUnlimited;
@@ -205,16 +206,20 @@ export function OverviewPage() {
   }, []);
 
   // ── Live Streak Subscription (real Firestore streak + today completion) ──
-  const [streakSnap, setStreakSnap] = useState<StreakSnapshot | null>(null);
+  const streakUid = user?.uid && !isGuest ? user.uid : null;
+  const [accountStreak, setAccountStreak] = useState<{ uid: string; snapshot: StreakSnapshot } | null>(null);
   useEffect(() => {
-    if (!user?.uid) {
-      setStreakSnap(null);
-      return;
-    }
-    return subscribeUserStreak(user.uid, (snap) => {
-      setStreakSnap(snap);
-    });
-  }, [user?.uid]);
+    if (!streakUid) return;
+    return subscribeUserStreak(streakUid, (snapshot) => setAccountStreak({ uid: streakUid, snapshot }));
+  }, [streakUid]);
+  const streakSummary = dashboardStreakSummary(
+    accountStreak?.uid === streakUid ? accountStreak?.snapshot ?? null : null,
+    addDaysToKey
+  );
+  const streakLabel = streakSummary.count !== null
+    ? `${streakSummary.count} ${streakSummary.count === 1 ? 'day' : 'days'}`
+    : isGuest ? 'Sign in to start'
+    : streakSummary.unavailable ? 'Unavailable' : 'Checking streak…';
 
   // ── Universities State ──
   const initialCachedUnis = useMemo(() => {
@@ -337,80 +342,18 @@ export function OverviewPage() {
       ? cleanFullName.split(' ')[0] || ''
       : '';
 
-  const localStreakInfo = useMemo(() => {
-    if (!user?.uid) return { current: 0, didToday: false };
-    const localMap = getLocalStreakActivityMap(user.uid);
-    const freezeActive = Boolean(
-      (profile as { streakFreezeActive?: boolean } | null)?.streakFreezeActive
-    );
-    const computed = computeStreakData(localMap, { freezeActive });
-    const now = new Date();
-    const localTodayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const todayEntry = localMap[localTodayKey] as { mcqsSolved?: number; count?: number } | undefined;
-    const didToday = Boolean(
-      todayEntry && ((todayEntry.mcqsSolved ?? 0) > 0 || (todayEntry.count ?? 0) > 0)
-    );
-    return { current: computed.currentStreak, didToday };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, profile, statsVersion]);
-
-  const profileStreak = Number.isFinite(Number(streak))
-    ? Math.max(0, Math.floor(Number(streak)))
-    : 0;
-  const hasCanonicalStreak = Boolean(streakSnap && !streakSnap.loading && !streakSnap.error);
-  const firestoreStreak = streakSnap
-    ? Math.max(0, Math.floor(Number(streakSnap.state.current || 0)))
-    : 0;
-  const safeStreak = hasCanonicalStreak
-    ? firestoreStreak
-    : Math.max(profileStreak, localStreakInfo.current, firestoreStreak);
-
-  const didStudyToday = useMemo(() => {
-    if (hasCanonicalStreak && streakSnap && streakSnap.todayKey) {
-      const todayDoc = streakSnap.days[streakSnap.todayKey];
-      return Boolean(todayDoc && todayDoc.doneCount >= 1);
-    }
-    if (d1Stats.todayCompletedTestsCount > 0 || localStreakInfo.didToday) return true;
-    return false;
-  }, [hasCanonicalStreak, d1Stats.todayCompletedTestsCount, localStreakInfo.didToday, streakSnap]);
-
-  const weeklySegments = useMemo(() => {
-    const completedCount = Math.min(7, safeStreak);
-    return Array.from({ length: 7 }, (_, idx) => {
-      if (idx < completedCount) return 'db-on';
-      if (!didStudyToday && idx === completedCount) return 'db-nx';
-      return '';
-    });
-  }, [safeStreak, didStudyToday]);
-
-  const planDisplay = useMemo(() => {
-    if (planTier === 'max') {
-      return {
-        label: 'Boardly Max',
-        color: '#6f6bff',
-        credits: plansConfig.max.aiCreditsPerMonth,
-      };
-    }
-    if (planTier === 'plus') {
-      return {
-        label: 'Boardly Pro',
-        color: 'var(--db-amb)',
-        credits: plansConfig.plus.aiCreditsPerMonth,
-      };
-    }
-    if (planTier === 'pro') {
-      return {
-        label: 'Boardly Plus',
-        color: 'var(--db-red)',
-        credits: plansConfig.pro.aiCreditsPerMonth,
-      };
-    }
-    return {
-      label: 'Boardly Free',
-      color: 'var(--db-ink)',
-      credits: plansConfig.free.aiCreditsPerMonth,
-    };
-  }, [planTier, plansConfig]);
+  const planDisplay = {
+    label: formatPlanLabel(planTier, { freeLabel: 'Boardly Free', isGuest }),
+    color: planTier === 'max' ? 'var(--accent-text)'
+      : planTier === 'plus' ? 'var(--db-amb)'
+      : planTier === 'pro' ? 'var(--db-red)' : 'var(--db-ink)',
+  };
+  const planLabel = isGuest || effectivePlan.planLoaded ? planDisplay.label
+    : effectivePlan.status === 'error' ? 'Plan unavailable' : 'Checking plan…';
+  const creditLabel = isGuest ? 'Sign in for AI credits'
+    : effectivePlan.status === 'error' && !effectivePlan.planLoaded ? 'Monthly allowance unavailable'
+    : plansLoading || !effectivePlan.planLoaded ? 'Checking monthly allowance…'
+    : `${formatNumber(plansConfig[planTier].aiCreditsPerMonth)} AI credits/month`;
 
   // ── Active University Full-Screen Test Runner State ──
   const [initialPaperId, setInitialPaperId] = useState('');
@@ -1131,18 +1074,17 @@ export function OverviewPage() {
     : undefined;
 
 
-  const greetingHeading = useMemo(() => {
-    const hour = new Date().getHours();
-    const salutation =
-      hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    if (firstName) {
-      return `${salutation}, ${firstName}! Ready to practice today?`;
-    }
-    if (profileLoading) {
-      return null;
-    }
-    return `${salutation}! Ready to practice today?`;
-  }, [firstName, profileLoading]);
+  const [greetingHour, setGreetingHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const refreshHour = () => setGreetingHour(new Date().getHours());
+    const timer = window.setInterval(refreshHour, 60_000);
+    document.addEventListener('visibilitychange', refreshHour);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshHour);
+    };
+  }, []);
+  const greetingHeading = dashboardGreeting(greetingHour, firstName, profileLoading);
 
   return (
     <div data-student-page="dashboard" className="db-root">
@@ -1169,7 +1111,7 @@ export function OverviewPage() {
               K
             </span>
             <CountUpNumber
-              value={balanceLoaded ? kobanBalance ?? 0 : null}
+              value={balanceLoaded && !walletError ? kobanBalance : null}
               placeholder="—"
             />
           </button>
@@ -1208,6 +1150,10 @@ export function OverviewPage() {
         <button type="button" className="text-sm min-h-11 font-semibold text-[var(--accent-text)]" onClick={() => navigate('/dashboard/history?study=plan')}>
           Study plan · Progress · Mistake vault →
         </button>
+        <nav aria-label="More study tools" className="flex flex-wrap gap-2">
+          <Link to="/dashboard/arena?tab=mock-exams" className="btn-outline inline-flex items-center min-h-11 px-3">Boardly Arena</Link>
+          <Link to="/study-material" className="btn-outline inline-flex items-center min-h-11 px-3">Study Material</Link>
+        </nav>
         {/* 5. University Test Banks (Hero Carousel) */}
         <UniversityBanksCarousel
           universities={liveUniversities}
@@ -1232,17 +1178,17 @@ export function OverviewPage() {
           <button
             type="button"
             className="db-c"
-            onClick={() => navigate('/dashboard/streak')}
-            aria-label={`Study streak: ${safeStreak} ${safeStreak === 1 ? 'day' : 'days'}. Open streak page`}
+            onClick={() => navigate('/dashboard/streaks')}
+            aria-label={`Study streak: ${streakLabel}. Open streak page`}
           >
             <span className="db-lb">
               Study streak
               <DashboardIcon name="streak" size={16} />
             </span>
             <div style={{ width: '100%' }}>
-              <div className="db-val">{safeStreak} day streak</div>
+              <div className="db-val">{streakLabel}</div>
               <div className="db-wk" aria-hidden="true">
-                {weeklySegments.map((segClass, idx) => (
+                {streakSummary.segments.map((segClass, idx) => (
                   <i key={idx} className={segClass} />
                 ))}
               </div>
@@ -1265,14 +1211,14 @@ export function OverviewPage() {
             type="button"
             className="db-c"
             onClick={() => navigate('/dashboard/plans')}
-            aria-label={`Your plan: ${planDisplay.label}, ${plansLoading ? 'Checking monthly allowance' : planDisplay.credits.toLocaleString() + ' AI credits per month'}. Manage plan`}
+            aria-label={`Your plan: ${planLabel}, ${creditLabel}. Manage plan`}
           >
             <span className="db-lb">Your plan</span>
             <div>
               <div className="db-val" style={{ color: planDisplay.color }}>
-                {planDisplay.label}
+                {planLabel}
               </div>
-              <span className="db-ds">{plansLoading ? 'Checking monthly allowance…' : planDisplay.credits.toLocaleString() + ' AI credits/month'}</span>
+              <span className="db-ds">{creditLabel}</span>
             </div>
           </button>
         </section>

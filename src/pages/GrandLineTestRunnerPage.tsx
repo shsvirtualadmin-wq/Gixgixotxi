@@ -892,23 +892,12 @@ export function GrandLineTestRunnerPage() {
                   className="border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                   onDownload={async (onProgress, signal) => {
                     if (!scoreResult) return;
-                    const { exportDrillResultToPdf } = await import('@/utils/testPdfExporter');
-                    await exportDrillResultToPdf({
-                      testId: testId || test?.id,
-                      testTitle: scoreResult.testTitle,
-                      subject: scoreResult.subject,
-                      studentName: scoreResult.studentName || resolveStudentProfileName(),
-                      adminName: resolveStudentProfileName(),
-                      date: scoreResult.date,
-                      score: scoreResult.score,
-                      totalQuestions: scoreResult.totalQuestions,
-                      percentage: scoreResult.percentage,
-                      timeTakenSeconds: scoreResult.timeTakenSeconds,
-                      gradedQuestions: scoreResult.gradedQuestions,
-                      signal,
-                      onProgress,
-                      isAdminAnswerKey: true,
-                    });
+                    const targetTestId = testId || test?.id;
+                    if (!targetTestId) throw new Error('No test selected.');
+                    const { downloadDrillResultPdfByTestId } = await import('@/utils/testPdfExporter');
+                    await downloadDrillResultPdfByTestId(
+                      targetTestId, undefined, resolveStudentProfileName(), onProgress, signal, true
+                    );
                     showApiToast('Answer Key PDF downloaded successfully!', 'success');
                   }}
                 />

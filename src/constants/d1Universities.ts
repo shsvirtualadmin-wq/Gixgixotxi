@@ -1,11 +1,13 @@
 export const AKU_CREST_URL = '/pdf-bank-logos/aku.png';
 
+export type UniversityBankCategory = 'Engineering & CS' | 'Medical' | 'Business & General' | 'National Test' | 'English Proficiency';
+
 export interface D1UniversitySeed {
   id: string;
   name: string;
   slug: string;
   shortName: string;
-  category: 'Engineering & CS' | 'Medical' | 'Business & General' | 'National Test';
+  category: UniversityBankCategory;
   logo_url: string;
   sort_order: number;
 }
@@ -296,6 +298,17 @@ export const PRE_SEEDED_UNIVERSITIES: D1UniversitySeed[] = [
     sort_order: 21,
   },
 ];
+
+// Use the live slug, not the historical ID (TCAT uses uni_ecat).
+const universityBankCategories = new Map<string, UniversityBankCategory>([
+  ...PRE_SEEDED_UNIVERSITIES.map(({ slug, category }) => [slug, category] as const),
+  ['tcat', 'Engineering & CS'],
+  ['ielts', 'English Proficiency'],
+]);
+
+export function getUniversityBankCategory(slug: string): UniversityBankCategory | undefined {
+  return universityBankCategories.get(slug.trim().toLowerCase());
+}
 
 export const DEFAULT_UNIVERSITY_SUBJECTS = [
   'Mathematics',

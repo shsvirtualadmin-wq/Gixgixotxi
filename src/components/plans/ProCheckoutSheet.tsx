@@ -22,13 +22,12 @@ import { SettingsSheet } from '@/components/settings/SettingsSheet';
 import {
   buildPlansCatalog,
   calculatePlanExpiryPkt,
-  getAnnualSavingsBadgeLabel,
+  annualPkrSavingsLabel,
   getProPlanById,
   evaluatePlanPurchaseEligibility,
   type ProPlanId,
 } from '@/config/plans';
 import {
-  DEFAULT_ANNUAL_DISCOUNT_PERCENT,
   getPlanTierFromPlanId,
   type PaidPlanTier,
 } from '@/lib/planTier';
@@ -90,7 +89,6 @@ export function ProCheckoutSheet({
   const { planStatus, refreshPlanStatus } = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
-  const discountPercent = plansConfig.annualDiscountPercent;
 
   const [selectedPlanId, setSelectedPlanId] = useState<ProPlanId>(initialPlanId);
   const [paymentOption, setPaymentOption] = useState<'kobans' | 'pkr' | null>(null);
@@ -602,10 +600,7 @@ export function ProCheckoutSheet({
               const p = catalog[pid];
               const active = selectedPlanId === pid;
               const isAnn = p.slug === 'annual';
-              const annualSavingsText =
-                discountPercent === DEFAULT_ANNUAL_DISCOUNT_PERCENT
-                  ? t('plans.saveTwoMonths')
-                  : getAnnualSavingsBadgeLabel(discountPercent);
+              const annualSavingsText = isAnn ? annualPkrSavingsLabel(p) : "";
               return (
                 <button
                   key={pid}
@@ -623,12 +618,12 @@ export function ProCheckoutSheet({
                   {isAnn ? (
                     <>
                       <span>Yearly ({formatPKR(p.price_pkr)})</span>
-                      <span
+                      {annualSavingsText && <span
                         className="rounded-full px-1.5 py-0.5 text-[9.5px] sm:text-[10.5px] font-bold leading-none whitespace-nowrap"
                         style={{ backgroundColor: '#10b981', color: '#ffffff' }}
                       >
                         {annualSavingsText}
-                      </span>
+                      </span>}
                     </>
                   ) : (
                     t('plans.monthlyTabPrice', {

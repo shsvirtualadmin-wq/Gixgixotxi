@@ -861,16 +861,18 @@ export async function downloadDrillResultPdfByTestId(
   } | null = null;
 
   try {
-    attemptResult = await getMyTestAttemptForTest(testId);
+    attemptResult = await getMyTestAttemptForTest(testId, preferAnswerKey === true);
   } catch (err) {
+    if (preferAnswerKey) throw err;
     console.warn('[testPdfExporter] getMyTestAttemptForTest note:', err);
   }
 
-  const isAnswerKey =
-    preferAnswerKey ||
-    Boolean(attemptResult?.isAdminAnswerKey);
+  const isAnswerKey = preferAnswerKey === true && attemptResult?.isAdminAnswerKey === true;
+  if (preferAnswerKey && !isAnswerKey) {
+    throw new Error('The official answer key is only available to authorized admins.');
+  }
 
-  const resolvedAttempt = attemptResult?.attempt || fallbackAttempt;
+  const resolvedAttempt = isAnswerKey ? null : attemptResult?.attempt || fallbackAttempt;
 
   if (!resolvedAttempt && !isAnswerKey) {
     throw new Error('No verified attempt found for this drill. Please take the drill first.');

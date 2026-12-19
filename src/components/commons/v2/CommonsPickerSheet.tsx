@@ -65,11 +65,18 @@ export const CommonsPickerSheet: React.FC<CommonsPickerSheetProps> = ({
 
   const uniGroups = useMemo(() => {
     const groups: Record<string, string[]> = {};
-    if (customUnis.length > 0) {
-      groups['Added by you'] = customUnis;
+    const seen = new Set(['all']);
+    const distinct = (items: readonly string[]) => items.map(item => item.trim().replace(/\s+/g, ' ')).filter(item => {
+      const key = item.toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    for (const [group, options] of Object.entries(UNIVERSITY_AND_CLASS_GROUPS)) {
+      groups[group] = distinct(options);
     }
-    Object.assign(groups, UNIVERSITY_AND_CLASS_GROUPS);
-    return groups;
+    const custom = distinct(customUnis);
+    return custom.length ? { 'Added by you': custom, ...groups } : groups;
   }, [customUnis]);
 
   const allExistingLower = useMemo(() => {
@@ -83,11 +90,11 @@ export const CommonsPickerSheet: React.FC<CommonsPickerSheetProps> = ({
   if (!config || typeof document === 'undefined') return null;
 
   const trimmed = search.trim();
-  const lc = trimmed.toLowerCase();
+  const lc = trimmed.replace(/\s+/g, ' ').slice(0, 60).toLowerCase();
   const canAddCustom = Boolean(trimmed && !allExistingLower.has(lc));
 
   const handleAddCustom = () => {
-    const clean = trimmed.slice(0, 60);
+    const clean = trimmed.replace(/\s+/g, ' ').slice(0, 60);
     if (!clean) return;
     const next = [clean, ...customUnis.filter((u) => u.toLowerCase() !== clean.toLowerCase())];
     setCustomUnis(next);
@@ -160,7 +167,7 @@ export const CommonsPickerSheet: React.FC<CommonsPickerSheetProps> = ({
               {config.includeAllOption && !lc && (
                 <button
                   type="button"
-                  className={!config.selected || config.selected === 'all' ? 'sel' : ''}
+                  className={!config.selected || config.selected.toLowerCase() === 'all' ? 'sel' : ''}
                   onClick={() => {
                     onClose();
                     config.onSelect('all');

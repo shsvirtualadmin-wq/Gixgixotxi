@@ -77,6 +77,7 @@ const KNOWN_UNIVERSITY_FULL_NAMES: Record<string, string> = {
   'bahria-university': 'Bahria University',
   'ned-university': 'NED University of Engineering & Technology, Karachi',
   ecat: 'Engineering College Admission Test (UET Punjab)',
+  tcat: 'University of Engineering & Technology, Taxila',
   mdcat: 'Medical & Dental College Admission Test (PM&DC)',
   nums: 'National University of Medical Sciences',
   etea: 'Educational Testing & Evaluation Agency (KP)',

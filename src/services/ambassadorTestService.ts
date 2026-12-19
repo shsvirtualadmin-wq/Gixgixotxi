@@ -695,7 +695,7 @@ export async function getAmbassadorTestById(
   }
 }
 
-export async function getMyTestAttemptForTest(testId: string): Promise<{
+export async function getMyTestAttemptForTest(testId: string, officialAnswerKey = false): Promise<{
   attempt: AmbassadorTestAttempt | null;
   test: (AmbassadorCustomTest & { adminName?: string }) | null;
   gradedQuestions?: GradedAttemptQuestion[];
@@ -707,17 +707,17 @@ export async function getMyTestAttemptForTest(testId: string): Promise<{
     gradedQuestions?: GradedAttemptQuestion[];
     isAdminAnswerKey?: boolean;
     serverTimeMs?: number;
-  }>(`/api/tests/${encodeURIComponent(testId)}/my-attempt`, {
-    requireAuth: false,
+  }>(`/api/tests/${encodeURIComponent(testId)}/my-attempt${officialAnswerKey ? '?view=answer-key' : ''}`, {
+    requireAuth: true,
     silentErrorToast: true,
   });
   recordServerTimeOffset(data?.serverTimeMs);
 
   return {
     attempt: data.attempt ? normalizeAttemptRow(data.attempt) : null,
-    test: data.test ? (normalizeTestRow(data.test) as any) : null,
+    test: data.test ? { ...normalizeTestRow(data.test), adminName: data.test.adminName } : null,
     gradedQuestions: data.gradedQuestions || data.attempt?.gradedQuestions,
-    isAdminAnswerKey: Boolean(data.isAdminAnswerKey),
+    isAdminAnswerKey: data.isAdminAnswerKey === true,
   };
 }
 
@@ -890,7 +890,7 @@ export async function getTestLeaderboard(testId: string): Promise<AmbassadorTest
 }
 
 export async function getGrandLineLeaderboard(maxCount = 50): Promise<GrandLineLeaderboardEntry[]> {
-  const cacheKey = `gl_lb:${maxCount}`;
+  const cacheKey = `gl_lb_v2:${maxCount}`;
   return cachedFetch(cacheKey, async () => {
     const data = await api.get<{ leaderboard?: any[]; results?: any[] }>(
       `/api/leaderboard/grand-line?limit=${maxCount}`,
@@ -904,11 +904,9 @@ export async function getGrandLineLeaderboard(maxCount = 50): Promise<GrandLineL
       ).trim() || 'Student';
       const totalScore = Number(d.totalScore ?? d.score ?? 0);
       const totalQuestions = Number(d.totalQuestions ?? 0);
-      const computedPct = computeScorePercentage(
-        totalScore,
-        totalQuestions,
-        Number(d.percentage ?? d.bestPercentage ?? 0)
-      );
+      const computedPct = totalQuestions > 0
+        ? 100 * totalScore / totalQuestions
+        : 0;
       return {
         uid,
         userUid: uid,
@@ -992,7 +990,7 @@ export async function getGlobalGrandLineTopScorers(
   return entries.map((e, idx) => {
     const score = Number(e.totalScore ?? 0);
     const totalQuestions = Number(e.totalQuestions ?? 0);
-    const percentage = computeScorePercentage(score, totalQuestions, e.bestPercentage);
+    const percentage = e.bestPercentage;
     return {
       uid: e.uid,
       studentUid: e.uid,

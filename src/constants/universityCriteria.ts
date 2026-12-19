@@ -389,6 +389,9 @@ export function findUniversityCriteria(uniNameOrId?: unknown): UniversityCriteri
     candidates.push(String(uniNameOrId));
   }
 
+  // A recognised live TCAT identity must not inherit UET Lahore ECAT
+  // from the legacy database id uni_ecat.
+  if (normalizeCriteriaLookupKey(candidates[0] ?? '') === 'tcat') return null;
   for (const raw of candidates) {
     const normalized = normalizeCriteriaLookupKey(raw);
     if (!normalized || normalized === 'any' || normalized === 'general') continue;

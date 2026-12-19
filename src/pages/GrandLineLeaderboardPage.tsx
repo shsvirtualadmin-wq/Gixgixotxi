@@ -6,7 +6,6 @@ import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { UserBadges } from '@/components/ui/UserBadges';
 import {
-  computeScorePercentage,
   getGlobalGrandLineTopScorers,
   getAllPublicGrandLineTests,
   type AmbassadorTestDoc,
@@ -24,19 +23,12 @@ import { buildEntitySlug } from '@/utils/privacy';
 import { getDisplayName } from '@/utils/displayName';
 import { readSwrCache, writeSwrCache } from '@/lib/swrCache';
 
-const LEADERBOARD_SWR_KEY = 'gl_leaderboard_enriched_v2';
+const LEADERBOARD_SWR_KEY = 'gl_leaderboard_enriched_v3';
 
 interface CachedLeaderboardSnapshot {
   scorers: GlobalTopScorerEntry[];
   profilesByUid: Record<string, PublicUserProfileSummary>;
   tests: AmbassadorTestDoc[];
-}
-
-function formatTimeTaken(seconds: number): string {
-  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
 function getRankBadgeClass(rank: number): string {
@@ -289,11 +281,9 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                   liveProfile?.role === 'superadmin' ||
                   liveProfile?.role === 'admin' ||
                   isAdminAccount(uid);
-                const displayPercentage = computeScorePercentage(
-                  entry.score,
-                  entry.totalQuestions,
-                  entry.percentage
-                );
+                const displayPercentage = new Intl.NumberFormat(undefined, {
+                  style: 'percent', maximumFractionDigits: 2,
+                }).format(entry.percentage / 100);
 
                 return (
                   <div
@@ -334,7 +324,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                           )}
                         </div>
                         <p className="text-[11px] text-[var(--muted)] font-mono tabular-nums truncate mt-0.5">
-                          {`${entry.testTitle ? `${entry.testTitle} · ` : ''}${formatTimeTaken(entry.timeTakenSeconds)} · ${displayPercentage}%`}
+                          {entry.testsCompleted} {entry.testsCompleted === 1 ? 'completed exam' : 'completed exams'}
                         </p>
                       </div>
                     </div>
@@ -345,7 +335,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                           : `${entry.score}`}
                       </span>
                       <span className="text-[11px] font-bold text-accent-text block whitespace-nowrap mt-0.5">
-                        {`${displayPercentage}%`}
+                        {displayPercentage}
                       </span>
                     </div>
                   </div>

@@ -1,13 +1,14 @@
 import React, { useMemo } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
-import { FolderOpen, Download, ArrowRight, FileText, AlertTriangle, RefreshCw } from 'lucide-react';
+import { FolderOpen, ArrowRight, FileText, AlertTriangle, RefreshCw } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { useMaterialFeed } from './useMaterialFeed';
 import { formatSubjectName } from '@/constants/taxonomy';
 import { useAuth } from '@/contexts/AuthContext';
-import { useAuthGate } from '@/contexts/AuthGateContext';
+import { classifyStudyMaterialSubject, getStudyMaterialSubjectLabel, getStudyMaterialSubjectSlug } from '@/utils/studyMaterialSubjects';
+import { getStudyMaterialDownloadUrl } from '@/utils/studyMaterialAttachments';
 import { sanitizeStudentDisplayName, maskPublicUserText, buildEntitySlug } from '@/utils/privacy';
 import { stripMarkdown } from '@/utils/stripMarkdown';
 import { routes, resolveValidMcqSubject } from '@/utils/routes';
@@ -23,9 +24,9 @@ export const MaterialSubjectPage: React.FC = () => {
     : '/material';
   const isGeneralOrAll = ['general', 'all'].includes(subject.trim().toLowerCase());
   const resolvedPractice = resolveValidMcqSubject(subject);
-  const subjectTitle = isGeneralOrAll ? 'All Subjects' : formatSubjectName(subject);
-  const { user } = useAuth();
-  const { requireAuth } = useAuthGate();
+  const categorySlug = getStudyMaterialSubjectSlug(subject);
+  const subjectTitle = isGeneralOrAll ? 'All Subjects' : categorySlug ? getStudyMaterialSubjectLabel({ subject }) : formatSubjectName(subject);
+  const { user, isGuest, authStatus } = useAuth();
   const { config: adsConfig } = useAdsConfig();
   const materialFirstAfter = Math.max(1, adsConfig.slots.material_feed?.firstAfter || 4);
   const materialEveryN = Math.max(2, adsConfig.slots.material_feed?.everyN || 6);
@@ -34,22 +35,8 @@ export const MaterialSubjectPage: React.FC = () => {
   const materials = useMemo(() => {
     const posts = Array.isArray(data?.posts) ? data.posts.filter(p=>p?.id) : [];
     if (isGeneralOrAll) return posts;
-    const cleanSub = (resolvedPractice.subjectSlug || subject).toLowerCase().replace(/-/g, ' ');
-    return posts.filter((p) => {
-      const s = String(p.subject || '').toLowerCase();
-      const tags = Array.isArray(p.tags) ? p.tags.map(String) : [];
-      const inferred = resolveValidMcqSubject(
-        String(p.subject || ''),
-        `${p.title || ''} ${p.chapter || ''} ${tags.join(' ')}`,
-      );
-      return (
-        s.includes(cleanSub) ||
-        (s.length > 0 && cleanSub.includes(s)) ||
-        inferred.subjectSlug === resolvedPractice.subjectSlug ||
-        tags.some((t) => t.toLowerCase().includes(cleanSub))
-      );
-    });
-  }, [data, subject, isGeneralOrAll, resolvedPractice.subjectSlug]);
+    return categorySlug ? posts.filter((post) => classifyStudyMaterialSubject(post) === categorySlug) : [];
+  }, [data, categorySlug, isGeneralOrAll]);
   const gridRef = React.useRef<HTMLDivElement>(null);
   const filterKey = subject;
   const [cursor, setCursor] = React.useState({ key: filterKey, page: 0 });
@@ -63,13 +50,13 @@ export const MaterialSubjectPage: React.FC = () => {
   const loading = isPending || (isFetching && !materials.length);
   const loadError = isError && !materials.length;
 
-  const canonicalSubjectSlug = resolvedPractice.subjectSlug || subject.trim().toLowerCase();
+  const canonicalSubjectSlug = categorySlug || subject.trim().toLowerCase();
   const canonicalPath = isGeneralOrAll ? '/material' : `/material/subject/${canonicalSubjectSlug}`;
   const isLegacyPrefix = basePrefix === '/study-material';
   const shouldNoindex =
     isLegacyPrefix ||
     isGeneralOrAll ||
-    !resolvedPractice.subjectSlug ||
+    !categorySlug ||
     (!loading && (loadError || materials.length === 0));
 
   return (
@@ -96,18 +83,20 @@ export const MaterialSubjectPage: React.FC = () => {
               {subjectTitle} Study Material &amp; Notes
             </h1>
             <p className="text-sm text-[var(--text-secondary)]">
-              Preview {subjectTitle} notes, formula sheets, and past papers publicly. Sign in to download full
-              files.
+              Browse {subjectTitle} notes, formula sheets, and past papers.
+              {authStatus === 'loading' ? '' : user && !isGuest
+                ? ' Open a resource to see its files and download options.'
+                : ' Sign in to see download options. PDFs require an eligible plan.'}
             </p>
           </div>
 
-          <Link
+          {resolvedPractice.subjectSlug && <Link
             to={routes.mcqs(subject)}
             className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex flex-wrap min-w-0 items-center gap-2"
           >
             <span>Practice {resolvedPractice.label} MCQs</span>
             <ArrowRight size={14} />
-          </Link>
+          </Link>}
         </div>
 
         {loading ? (
@@ -143,9 +132,9 @@ export const MaterialSubjectPage: React.FC = () => {
               <Link to={basePrefix} className="btn-primary px-5 py-2.5 text-xs font-semibold">
                 All Study Material
               </Link>
-              <Link to={routes.mcqs(subject)} className="btn-secondary px-5 py-2.5 text-xs font-semibold">
+              {resolvedPractice.subjectSlug && <Link to={routes.mcqs(subject)} className="btn-secondary px-5 py-2.5 text-xs font-semibold">
                 {resolvedPractice.label} Chapters
-              </Link>
+              </Link>}
             </div>
           </div>
         ) : (
@@ -155,7 +144,7 @@ export const MaterialSubjectPage: React.FC = () => {
               const slug = buildEntitySlug(item.id, String(item.title || 'Study material'));
               const preview = stripMarkdown(maskPublicUserText(String(item.description || '')).slice(0, 2000));
               const typeMeta = COMMONS_POST_TYPES[item.type] || COMMONS_POST_TYPES.notes;
-              const firstFile = Array.isArray(item.files) ? item.files.find(f=>f?.url) : undefined;
+              const firstFile = Array.isArray(item.files) ? item.files.find((file) => file && getStudyMaterialDownloadUrl(file)) : undefined;
               const authorLabel = item.isAnonymous
                 ? String(item.anonymousAlias || 'Anonymous Student')
                 : sanitizeStudentDisplayName(item.authorName, item.authorUid);
@@ -193,22 +182,9 @@ export const MaterialSubjectPage: React.FC = () => {
                           to={`/material/${slug}`}
                           className="btn-secondary px-3 py-1.5 text-xs font-semibold"
                         >
-                          Details
+                          {firstFile ? 'Open files' : 'Details'}
                         </Link>
-                        {firstFile && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              requireAuth('download this study material', () => {
-                                window.open(firstFile.url, '_blank', 'noopener,noreferrer');
-                              })
-                            }
-                            className="btn-primary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Download size={12} />
-                            <span>Download</span>
-                          </button>
-                        )}
+
                       </div>
                     </div>
                   </div>

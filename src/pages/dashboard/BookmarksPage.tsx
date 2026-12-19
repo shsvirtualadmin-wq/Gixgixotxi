@@ -286,9 +286,9 @@ const AccountBookmarks: React.FC = () => {
             <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] w-fit">
               {(
                 [
-                  { id: 'all', label: 'All', count: loadWarning ? '—' : totalCount },
-                  { id: 'formulas', label: 'Formulas', count: formulaList.unavailable ? '—' : formulas.length },
-                  { id: 'posts', label: 'Commons Posts', count: postList.unavailable ? '—' : posts.length },
+                  { id: 'all', label: 'All', count: loading || loadWarning ? '—' : totalCount },
+                  { id: 'formulas', label: 'Formulas', count: loading || formulaList.unavailable ? '—' : formulas.length },
+                  { id: 'posts', label: 'Commons Posts', count: loading || postList.unavailable ? '—' : posts.length },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -296,6 +296,7 @@ const AccountBookmarks: React.FC = () => {
                   <button
                     key={tab.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setActiveTab(tab.id)}
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                       active

@@ -120,6 +120,23 @@ export function getAnnualSavingsBadgeLabel(
     : `Save ${Math.round(Number(discountPercent))}%`;
 }
 
+/** Public PKR savings use the actual annual quote, not the configured default discount. */
+export function annualPkrSavingsPercent(annual: Pick<ProPlanConfig, 'price_pkr' | 'regular_price_pkr'>): number {
+  const regular = annual.regular_price_pkr ?? 0;
+  if (!(regular > 0) || !(annual.price_pkr >= 0) || annual.price_pkr >= regular) return 0;
+  return Math.floor((regular - annual.price_pkr) * 100 / regular);
+}
+
+export function annualPkrSavingsLabel(annual: Pick<ProPlanConfig, 'price_pkr' | 'regular_price_pkr'>): string {
+  const percent = annualPkrSavingsPercent(annual);
+  return percent > 0 ? `Save ${percent}%` : '';
+}
+
+export function catalogAnnualPkrSavingsLabel(catalog: PlansCatalog): string {
+  const min = Math.min(...[catalog.pro_annual, catalog.plus_annual, catalog.max_annual].map(annualPkrSavingsPercent));
+  return min > 0 ? `Save at least ${min}%` : '';
+}
+
 function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
   const spec = BOARDLY_PLANS[tier];
   const l = spec.limits;
@@ -156,8 +173,6 @@ function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
 
 export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): PlansCatalog {
   const cfg = normalizePlansConfig(rawConfig as Record<string, any> | null);
-  const discount = cfg.annualDiscountPercent;
-  const savingsBadge = getAnnualSavingsBadgeLabel(discount);
 
   const proMonthlyPkr = cfg.pro.pricePkrMonthly;
   const proMonthlyKobans = cfg.pro.priceKobansMonthly;
@@ -165,6 +180,7 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
   const proAnnualPkr = cfg.pro.pricePkrAnnual;
   const proAnnualRegularKobans = proMonthlyKobans * 12;
   const proAnnualKobans = cfg.pro.priceKobansAnnual;
+  const proSavings = annualPkrSavingsLabel({ price_pkr: proAnnualPkr, regular_price_pkr: proAnnualRegularPkr });
 
   const plusMonthlyPkr = cfg.plus.pricePkrMonthly;
   const plusMonthlyKobans = cfg.plus.priceKobansMonthly;
@@ -172,6 +188,7 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
   const plusAnnualPkr = cfg.plus.pricePkrAnnual;
   const plusAnnualRegularKobans = plusMonthlyKobans * 12;
   const plusAnnualKobans = cfg.plus.priceKobansAnnual;
+  const plusSavings = annualPkrSavingsLabel({ price_pkr: plusAnnualPkr, regular_price_pkr: plusAnnualRegularPkr });
 
   const maxMonthlyPkr = cfg.max.pricePkrMonthly;
   const maxMonthlyKobans = cfg.max.priceKobansMonthly;
@@ -179,6 +196,7 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
   const maxAnnualPkr = cfg.max.pricePkrAnnual;
   const maxAnnualRegularKobans = maxMonthlyKobans * 12;
   const maxAnnualKobans = cfg.max.priceKobansAnnual;
+  const maxSavings = annualPkrSavingsLabel({ price_pkr: maxAnnualPkr, regular_price_pkr: maxAnnualRegularPkr });
 
   const freeFeatures = buildTierFeatures('free', cfg.free.aiCreditsPerMonth);
   const proFeatures = buildTierFeatures('pro', cfg.pro.aiCreditsPerMonth);
@@ -230,8 +248,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       ai_credits_per_month: cfg.pro.aiCreditsPerMonth,
       ai_credits_per_day: cfg.pro.aiCreditsPerDay,
       cadenceLabel: '/ year',
-      description: `365 days of Boardly Plus (${savingsBadge} vs monthly).`,
-      badge: savingsBadge,
+      description: '365 days of Boardly Plus.',
+      badge: proSavings || undefined,
       features: proFeatures,
     },
     plus_monthly: {
@@ -264,8 +282,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       ai_credits_per_month: cfg.plus.aiCreditsPerMonth,
       ai_credits_per_day: cfg.plus.aiCreditsPerDay,
       cadenceLabel: '/ year',
-      description: `365 days of Boardly Pro (${savingsBadge} vs monthly).`,
-      badge: `Best value · ${savingsBadge}`,
+      description: '365 days of Boardly Pro.',
+      badge: plusSavings || undefined,
       features: plusFeatures,
     },
     max_monthly: {
@@ -297,8 +315,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       ai_credits_per_month: cfg.max.aiCreditsPerMonth,
       ai_credits_per_day: cfg.max.aiCreditsPerDay,
       cadenceLabel: '/ year',
-      description: `365 days of Boardly Max (${savingsBadge} vs monthly).`,
-      badge: `Max · ${savingsBadge}`,
+      description: '365 days of Boardly Max.',
+      badge: maxSavings || undefined,
       features: maxFeatures,
     },
   };

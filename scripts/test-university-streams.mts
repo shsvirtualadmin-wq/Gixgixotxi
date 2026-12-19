@@ -71,7 +71,7 @@ test('ECAT uses the published +4 without a negative mark; unscoped prior attempt
 
 test('partial, legacy and unverified material is not represented as an official mock', () => {
   assert.equal(resolveUniversityPaper('etea')?.evidence,'unverified');
-  assert.equal(resolveUniversityPaper('tcat','ics')?.evidence,'unverified');
+  assert.equal(resolveUniversityPaper('tcat','ics')?.evidence,'partial-practice');
   for (const bank of ['ielts','nums','usat-hec']) assert.equal(resolveUniversityPaper(bank)?.evidence,'partial-practice');
   const fast = buildPaperDraws(resolveUniversityPaper('fast-nuces'),inventory.filter(row => row.subject !== 'Analytical Reasoning'));
   assert.deepEqual(fast.map(x=>[x.subject,x.limit]),[['English',10],['Advanced Mathematics',50],['Basic Mathematics',20],['Intelligence',20]]);

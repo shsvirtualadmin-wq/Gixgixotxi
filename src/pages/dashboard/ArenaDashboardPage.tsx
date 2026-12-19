@@ -1,35 +1,19 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { getGrandLineLeaderboard, type GrandLineLeaderboardEntry } from '@/services/ambassadorTestService';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { UserBadges } from '@/components/ui/UserBadges';
+import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { Award, Compass, ArrowRight, AlertCircle, RefreshCw } from 'lucide-react';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { AdSlot } from '@/components/AdSlot';
 
-interface LeaderboardItem {
-  id: string;
-  uid: string;
-  displayName: string;
-  university?: string;
-  city?: string;
-  score: number;
-  streak?: number;
-  photoURL?: string | null;
-  role?: string;
-  planTier?: string;
-  plusBadge?: number | null;
-  proBadge?: string | null;
-}
-
 export function ArenaDashboardPage() {
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const { openProfile } = useProfileModal();
   const location = useLocation();
   const tabParam = new URLSearchParams(location.search).get('tab');
@@ -40,92 +24,26 @@ export function ArenaDashboardPage() {
     return { pathname: location.pathname, search: search.toString(), hash: location.hash };
   }
 
-  const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
+  const [leaderboard, setLeaderboard] = useState<GrandLineLeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [leaderboardRetryKey, setLeaderboardRetryKey] = useState(0);
 
   useEffect(() => {
-    let isMounted = true;
-    async function fetchLeaderboardData() {
-      setLoadingLeaderboard(true);
-      setLeaderboardError(null);
-      try {
-        let primaryErr: any = null;
-        let snap = await getDocs(
-          query(collection(db, 'publicProfiles'), orderBy('publicStats.score', 'desc'), limit(15))
-        ).catch((e) => {
-          primaryErr = e;
-          return null;
-        });
-        if (!snap || snap.empty) {
-          const secondarySnap = await getDocs(
-            query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(15))
-          ).catch((e) => {
-            if (!primaryErr) primaryErr = e;
-            return null;
-          });
-          if (secondarySnap) snap = secondarySnap;
-        }
-        if (!isMounted) return;
-
-        if (!snap && primaryErr) {
-          setLeaderboard([]);
-          setLeaderboardError(
-            primaryErr?.code === 'resource-exhausted'
-              ? 'Leaderboard is temporarily busy due to high traffic. Please retry.'
-              : 'Could not load national leaderboard rankings. Please retry.'
-          );
-          return;
-        }
-
-        if (snap && !snap.empty) {
-          const items: LeaderboardItem[] = snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              uid: d.id,
-              displayName: data.displayName || data.name || 'Anonymous Student',
-              university: data.targetUniversity || 'Top Tier University',
-              city: data.city || 'Pakistan',
-              score:
-                typeof data.publicStats?.score === 'number'
-                  ? data.publicStats.score
-                  : typeof data.score === 'number'
-                  ? data.score
-                  : 0,
-              streak:
-                typeof data.publicStats?.streak === 'number'
-                  ? data.publicStats.streak
-                  : typeof data.streak === 'number'
-                  ? data.streak
-                  : 0,
-              photoURL: data.avatarUrl || data.photoURL || null,
-              role: data.role,
-              planTier: data.planTier || data.plan,
-              plusBadge: typeof data.plusBadge === 'number' ? data.plusBadge : null,
-              proBadge: typeof data.proBadge === 'string' ? data.proBadge : null,
-            };
-          });
-          setLeaderboard(items);
-        } else {
-          setLeaderboard([]);
-        }
-      } catch (err: any) {
-        console.warn('[ArenaDashboardPage] Failed to load leaderboard:', err);
-        if (isMounted) {
-          setLeaderboard([]);
-          setLeaderboardError('Could not load national leaderboard rankings. Please retry.');
-        }
-      } finally {
-        if (isMounted) setLoadingLeaderboard(false);
-      }
-    }
-    fetchLeaderboardData();
-    return () => {
-      isMounted = false;
-    };
-  }, [user, profile, leaderboardRetryKey]);
+    if (activeTab !== 'leaderboard') return;
+    let mounted = true;
+    setLoadingLeaderboard(true);
+    setLeaderboardError(null);
+    getGrandLineLeaderboard(15)
+      .then((rows) => { if (mounted) setLeaderboard(rows); })
+      .catch(() => {
+        if (!mounted) return;
+        setLeaderboard([]);
+        setLeaderboardError('Could not load national leaderboard rankings. Please retry.');
+      })
+      .finally(() => { if (mounted) setLoadingLeaderboard(false); });
+    return () => { mounted = false; };
+  }, [activeTab, leaderboardRetryKey]);
 
   return (
     <div data-student-page="arena" className="w-full flex flex-col gap-6">
@@ -170,7 +88,7 @@ export function ArenaDashboardPage() {
                 National Entrance Leaderboard
               </h2>
             </div>
-            <span className="text-xs text-[var(--text-muted)] font-heading">Top Aspirants</span>
+            <span className="text-xs text-[var(--text-muted)] font-heading">Overall accuracy</span>
           </div>
 
           {loadingLeaderboard ? (
@@ -195,18 +113,18 @@ export function ArenaDashboardPage() {
               <EmptyState
                 icon={<Award size={36} className="text-[var(--text-muted)]" />}
                 title="No leaderboard rankings yet"
-                description="Complete practice sprints and national mock tests to appear on the nationwide honor roll."
+                description="Complete a public Boardly Arena exam to appear on the nationwide honor roll."
               />
             </div>
           ) : (
             <div className="flex flex-col gap-2 mt-4">
               {leaderboard.map((item, index) => {
-                const isCurrentUser = item.uid === user?.uid || item.displayName === 'You';
-                const rankNum = String(index + 1).padStart(2, '0');
+                const isCurrentUser = item.uid === user?.uid;
+                const rankNum = String(item.rank ?? index + 1).padStart(2, '0');
 
                 return (
                   <div
-                    key={item.id}
+                    key={item.uid}
                     onClick={() => openProfile(item.uid)}
                     className={`p-3.5 sm:p-4 rounded-2xl flex items-center justify-between transition-colors cursor-pointer hover:border-[var(--red)] ${
                       isCurrentUser
@@ -224,7 +142,7 @@ export function ArenaDashboardPage() {
                         <BoardlyAvatar
                           uid={item.uid}
                           name={item.displayName}
-                          photoURL={item.photoURL || null}
+                          photoURL={item.userAvatar || null}
                           size={40}
                         />
                       </div>
@@ -237,11 +155,7 @@ export function ArenaDashboardPage() {
                           >
                             {item.displayName}
                           </span>
-                          <UserBadges
-                            uid={item.uid}
-                            user={item as any}
-                            size={14}
-                          />
+                          <UserBadges uid={item.uid} size={14} />
                           {isCurrentUser && (
                             <span className="badge-pill-red text-[10px] px-2 py-0.5 shrink-0">
                               You
@@ -249,17 +163,17 @@ export function ArenaDashboardPage() {
                           )}
                         </div>
                         <div className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-                          {item.university || 'Engineering Track'} {item.city ? `· ${item.city}` : ''}
+                          {item.lastTestTitle}
                         </div>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
                       <div className="font-heading font-bold text-sm sm:text-base text-[var(--text)]">
-                        {item.score} pts
+                        {new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(item.bestPercentage / 100)}
                       </div>
                       <div className="font-heading text-[10px] text-[var(--text-muted)]">
-                        {item.streak ? `${item.streak}d streak` : 'active'}
+                        {item.totalScore}/{item.totalQuestions} correct
                       </div>
                     </div>
                   </div>

@@ -120,7 +120,8 @@ export function ConfigureTestSheet({
 
   const stats = useMemo(() => {
     const base = computeLiveTestStats({
-      uniMcqCount: Number(university.mcq_count || 0),
+      // This selector lists only the current paper’s subjects. Use the same scope for its headline.
+      uniMcqCount: 0,
       topicsTree,
       selectedSubject,
       selectedTopic,
@@ -134,7 +135,7 @@ export function ConfigureTestSheet({
       sessionQuestions: draws.reduce((sum, draw) => sum + draw.limit, 0),
       sessionMarks: draws.reduce((sum, draw) => sum + draw.limit * getSectionMarking(criteria, spec, draw.subject, paper).positive, 0),
     };
-  }, [university.mcq_count, topicsTree, selectedSubject, selectedTopic, spec, criteria, paper, papers.length]);
+  }, [topicsTree, selectedSubject, selectedTopic, spec, criteria, paper, papers.length]);
 
   const activeSubjectEntry = useMemo(
     () =>
@@ -433,6 +434,8 @@ export function ConfigureTestSheet({
                   <div className="h-[44px] w-40 rounded-full skeleton-shimmer shrink-0" />
                   <div className="h-[44px] w-28 rounded-full skeleton-shimmer shrink-0" />
                 </div>
+              ) : papers.length && !paper ? (
+                <p className="text-sm text-[var(--text-muted)]">Choose a stream to see its subjects.</p>
               ) : (
                 <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible -mx-5 px-5 sm:mx-0 sm:px-0 pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                   <button
@@ -448,7 +451,7 @@ export function ConfigureTestSheet({
                         : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                     }`}
                   >
-                    {t('dashboard.allSubjects')} ({formatNumber(stats.totalBankCount)})
+                    {paper ? 'All in this paper' : t('dashboard.allSubjects')} ({formatNumber(stats.totalBankCount)})
                   </button>
 
                   {topicsTree.map((s) => {

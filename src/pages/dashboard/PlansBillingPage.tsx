@@ -40,7 +40,7 @@ import {
   buildPlanComparisonRows,
   buildPlansCatalog,
   evaluatePlanPurchaseEligibility,
-  getAnnualSavingsBadgeLabel,
+  catalogAnnualPkrSavingsLabel, annualPkrSavingsLabel,
   getBasePlansDisplay,
   formatProExpiryDate,
   type ProPlanId,
@@ -63,7 +63,6 @@ import type { PaymentRequest } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import {
   BOARDLY_PLANS,
-  DEFAULT_ANNUAL_DISCOUNT_PERCENT,
   formatPlanLabel,
   type PaidPlanTier,
   type PlanTier,
@@ -152,7 +151,7 @@ export function PlansBillingPage() {
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
   const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
-  const discountPercent = plansConfig.annualDiscountPercent;
+  const annualSavings = catalogAnnualPkrSavingsLabel(catalog);
 
   useEffect(() => {
     if (
@@ -881,14 +880,12 @@ export function PlansBillingPage() {
               }
             >
               <span>Yearly</span>
-              <span
+              {annualSavings && <span
                 className="rounded-full px-2 py-0.5 text-[10px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
                 style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success)' }}
               >
-                {discountPercent === DEFAULT_ANNUAL_DISCOUNT_PERCENT
-                  ? t('plans.saveTwoMonths')
-                  : getAnnualSavingsBadgeLabel(discountPercent)}
-              </span>
+                {annualSavings}
+              </span>}
             </button>
           </div>
 
@@ -1076,11 +1073,7 @@ export function PlansBillingPage() {
                   >
                     {billingCycle === 'annual'
                       ? `PKR ${formatNumber(monthlyOption.price_pkr)}/mo billed monthly · ${formatNumber(annualOption.price_kobans)} Kobans`
-                      : `PKR ${formatNumber(annualOption.price_pkr)}/yr (${
-                          discountPercent === DEFAULT_ANNUAL_DISCOUNT_PERCENT
-                            ? t('plans.saveTwoMonths')
-                            : getAnnualSavingsBadgeLabel(discountPercent)
-                        }) · ${formatNumber(monthlyOption.price_kobans)} Kobans`}
+                      : `PKR ${formatNumber(annualOption.price_pkr)}/yr${annualPkrSavingsLabel(annualOption) ? ` (${annualPkrSavingsLabel(annualOption)})` : ''} · ${formatNumber(monthlyOption.price_kobans)} Kobans`}
                   </div>
 
                   {isIncludedInHigher ? (

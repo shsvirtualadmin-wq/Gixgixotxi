@@ -71,3 +71,23 @@ export function groupFormulaChapters(records: readonly NormalizedFormulaRecord[]
   }
   return [...groups.values()];
 }
+
+/** Hide repeated imported records without rewriting IDs, formulas, or saved links. */
+export function distinctFormulaCards(
+  records: readonly NormalizedFormulaRecord[],
+  saved: ReadonlySet<string>,
+): NormalizedFormulaRecord[] {
+  const groups = new Map<string, NormalizedFormulaRecord>();
+  for (const row of records) {
+    const originalTitle = (row.raw.title ?? '').trim();
+    const title = /^(?:formula|equation)\s*(?:#|no\.?\s*)?\d*$/i.test(originalTitle) ? '' : originalTitle;
+    const key = JSON.stringify([
+      row.category_id || row.subject, row.chapter_id || row.chapter,
+      row.topic, row.subtopic, title, row.formula_latex.trim(),
+      row.note.trim(), row.plain_text.trim(), [...row.tags].sort(),
+    ]);
+    const previous = groups.get(key);
+    if (!previous || (!saved.has(previous.id) && saved.has(row.id))) groups.set(key, row);
+  }
+  return [...groups.values()];
+}

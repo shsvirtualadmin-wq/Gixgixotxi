@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
-import { buildPlansCatalog, getAnnualSavingsBadgeLabel, getBasePlansDisplay } from '@/config/plans';
+import { buildPlansCatalog, catalogAnnualPkrSavingsLabel, annualPkrSavingsLabel, getBasePlansDisplay } from '@/config/plans';
 import { BOARDLY_PLANS, type PaidPlanTier } from '@/lib/planTier';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 
@@ -34,8 +34,8 @@ export const PricingSection = React.memo(function PricingSection() {
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
   const annualSavingsBadge = useMemo(
-    () => getAnnualSavingsBadgeLabel(plansConfig.annualDiscountPercent),
-    [plansConfig.annualDiscountPercent]
+    () => catalogAnnualPkrSavingsLabel(catalog),
+    [catalog]
   );
   const [isVisible, setIsVisible] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -119,12 +119,12 @@ export const PricingSection = React.memo(function PricingSection() {
               }
             >
               <span>Yearly</span>
-              <span
+              {annualSavingsBadge && <span
                 className="rounded-full px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
                 style={{ backgroundColor: 'var(--tag-success-bg)', color: 'var(--tag-success-text)' }}
               >
                 {annualSavingsBadge}
-              </span>
+              </span>}
             </button>
           </div>
         </div>
@@ -246,8 +246,8 @@ export const PricingSection = React.memo(function PricingSection() {
                 </div>
                 <div className="mt-0.5 mb-4 text-[12.5px] text-[var(--muted)] tabular-nums">
                   {billingCycle === 'annual'
-                    ? `PKR ${monthly.price_pkr.toLocaleString()}/mo billed monthly · ${annualSavingsBadge}`
-                    : `PKR ${annual.price_pkr.toLocaleString()}/yr · ${annualSavingsBadge}`}
+                    ? `PKR ${monthly.price_pkr.toLocaleString()}/mo if billed monthly`
+                    : `PKR ${annual.price_pkr.toLocaleString()}/yr${annualPkrSavingsLabel(annual) ? ` · ${annualPkrSavingsLabel(annual)}` : ''}`}
                 </div>
 
                 <Link

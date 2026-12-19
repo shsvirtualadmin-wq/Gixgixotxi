@@ -1,3 +1,4 @@
+import { knownCounter } from '@/utils/studentDashboardState';
 import { tagBodi, rememberPortrait } from './bodiSource';
 import type { Look as BodiLook } from './BodiArt';
 import { ProfilePortrait } from './ProfilePortrait';
@@ -623,6 +624,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   });
   const [postsCount, setPostsCount] = useState<number | null>(null);
   const followsReqIdRef = useRef(0);
+  const followsAbortRef = useRef<AbortController | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
   const authStatusRef = useRef(authStatus);
@@ -1378,7 +1380,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           isSuperAdmin: Boolean(
             uData?.isSuperAdmin || pubData?.isSuperAdmin || d1Live?.isSuperAdmin
           ),
-          kobans: Number(uData?.kobans ?? pubData?.kobans ?? 0),
+          kobans: knownCounter(uData?.kobans ?? pubData?.kobans) ?? undefined,
           stats: {
             streakDays: Number(uData?.streakDays ?? uData?.streak ?? pubData?.stats?.streakDays ?? 0),
             testsCompleted: Number(uData?.testsCompleted ?? pubData?.stats?.testsCompleted ?? 0),
@@ -1425,7 +1427,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       const reqId = ++followsReqIdRef.current;
       setFollowsError(null);
+      followsAbortRef.current?.abort();
       const controller = new AbortController();
+      followsAbortRef.current = controller;
       const timer = window.setTimeout(() => {
         controller.abort(new Error('Follow counts timed out'));
       }, PROFILE_REQUEST_TIMEOUT_MS);
@@ -1454,6 +1458,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         }
       } finally {
         window.clearTimeout(timer);
+        if (followsAbortRef.current === controller) followsAbortRef.current = null;
       }
     },
     [uid, isGuest, previewMode, authStatus, currentUserUid, isOwnProfile]
@@ -1461,7 +1466,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   useEffect(() => {
     void loadFollows(false);
-    return () => { followsReqIdRef.current += 1; };
+    return () => {
+      followsReqIdRef.current += 1;
+      followsAbortRef.current?.abort();
+    };
   }, [loadFollows]);
 
   // 3. Real-time listener for publicProfiles/{uid} (merges cleanly without causing reload flicker)
@@ -2821,8 +2829,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     .trim();
 
   const kobanDisplayCount = isOwnProfile
-    ? Number(wallet.balance || 0)
-    : Number(profile.kobans ?? profile.stats?.xp ?? 0);
+    ? (wallet.balanceLoaded && !wallet.walletError ? knownCounter(wallet.kobanBalance) : null)
+    : knownCounter(profile.kobans);
 
   const earned = profileLevels.filter(b=>profileLevel && b.level <= profileLevel.level);
   const latest = earned[earned.length - 1];
@@ -2970,7 +2978,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               </button>
               <div>
-                <strong>{formatNumber(kobanDisplayCount)}</strong>
+                <strong>{kobanDisplayCount === null ? '—' : formatNumber(kobanDisplayCount)}</strong>
                 <small>Kobans</small>
               </div>
             </div>

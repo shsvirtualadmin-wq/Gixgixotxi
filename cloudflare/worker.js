@@ -3,6 +3,8 @@
  * Compatible with pasting directly into the Cloudflare Dashboard editor.
  */
 
+import { isOfficialArenaAnswerKeyAllowed } from './arenaAnswerKey.js';
+import { ARENA_GLOBAL_LEADERBOARD_SQL } from './arenaLeaderboard.js';
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
 import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
@@ -1450,6 +1452,16 @@ export default {
       if (myAttemptMatch && method === 'GET') {
         const testId = decodeURIComponent(myAttemptMatch[1]);
         const user = await authenticateRequest(request, env, true);
+        const answerKeyRequested = url.searchParams.get('view') === 'answer-key';
+        const officialAnswerKey = isOfficialArenaAnswerKeyAllowed(answerKeyRequested, user.isAdminOrAbove);
+        if (answerKeyRequested && !officialAnswerKey) {
+          return errorResponse(request, env, 'Only admins can download the official answer key.', 'FORBIDDEN', 403);
+        }
+        const privateResult = (body) => {
+          const response = jsonResponse(request, env, body);
+          response.headers.set('Cache-Control', 'private, no-store');
+          return response;
+        };
 
         const testRow = await db
           .prepare(
@@ -1478,13 +1490,12 @@ export default {
           .bind(testId, user.uid)
           .first();
 
-        if (!attemptRow) {
+        if (!attemptRow || officialAnswerKey) {
           if (!testRow) {
             return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
           }
 
-          // Admin bypass: Admins can view/download official Answer Key without taking the test
-          if (user.isAdminOrAbove) {
+          if (officialAnswerKey) {
             const { results: qRows } = await db
               .prepare(
                 `SELECT id, position, question_text, options_json, correct_index, explanation, topic, difficulty
@@ -1514,7 +1525,7 @@ export default {
               };
             });
 
-            return jsonResponse(request, env, {
+            return privateResult({
               attempt: null,
               gradedQuestions: adminAnswerKeyQuestions,
               isAdminAnswerKey: true,
@@ -1529,7 +1540,7 @@ export default {
           return errorResponse(
             request,
             env,
-            'You must attempt this drill before viewing or downloading its answer key and result PDF.',
+            'You must attempt this drill before viewing or downloading your result PDF.',
             'ATTEMPT_REQUIRED',
             403
           );
@@ -1582,7 +1593,7 @@ export default {
 
         const resolvedName = resolveLeaderboardRowName(attemptRow.userName, attemptRow.userEmail || user.email);
 
-        return jsonResponse(request, env, {
+        return privateResult({
           attempt: {
             id: attemptRow.id,
             testId: attemptRow.testId,
@@ -2418,80 +2429,21 @@ export default {
 
       // Global Grand Line Leaderboard: GET /api/leaderboard/grand-line (Edge-cached 2 min)
       if (path === '/api/leaderboard/grand-line' && method === 'GET') {
-        const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'lb_gl_v1');
+        const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'lb_gl_v2');
         if (edgeHit) return edgeHit;
-        const limitParam = Math.max(1, Math.min(200, Number(url.searchParams.get('limit')) || 50));
-        const { results } = await db
-          .prepare(
-            `SELECT ta.id, ta.test_id AS testId, ta.test_title AS testTitle, ta.subject,
-                    ta.user_uid AS userUid, ta.user_name AS userName, ta.user_avatar AS userAvatar,
-                    ta.score, ta.total_questions AS totalQuestions, ta.percentage,
-                    ta.time_taken_seconds AS timeTakenSeconds, ta.created_at AS createdAt,
-                    ur.email AS userEmail
-             FROM test_attempts ta
-             LEFT JOIN user_roles ur ON ur.uid = ta.user_uid
-             ORDER BY ta.percentage DESC, ta.score DESC, ta.time_taken_seconds ASC
-             LIMIT 500`
-          )
-          .all();
-
-        const byUser = new Map();
-        for (const row of results || []) {
-          const uid = String(row.userUid || '');
-          if (!uid) continue;
-          const resolvedName = resolveLeaderboardRowName(row.userName, row.userEmail);
-          const existing = byUser.get(uid);
-          if (!existing) {
-            byUser.set(uid, {
-              uid,
-              userUid: uid,
-              displayName: resolvedName,
-              userName: resolvedName,
-              studentName: resolvedName,
-              name: resolvedName,
-              userAvatar: row.userAvatar || null,
-              testsCompleted: 1,
-              totalScore: Number(row.score || 0),
-              totalQuestions: Number(row.totalQuestions || 0),
-              bestPercentage: Number(row.percentage || 0),
-              timeTakenSeconds: Number(row.timeTakenSeconds || 0),
-              lastTestTitle: row.testTitle || 'Boardly Arena Drill',
-              updatedAt: row.createdAt,
-            });
-          } else {
-            existing.testsCompleted += 1;
-            existing.totalScore += Number(row.score || 0);
-            existing.totalQuestions += Number(row.totalQuestions || 0);
-            if (Number(row.percentage || 0) > existing.bestPercentage) {
-              existing.bestPercentage = Number(row.percentage || 0);
-              existing.timeTakenSeconds = Number(row.timeTakenSeconds || 0);
-            }
-            if (existing.displayName === 'Student' && resolvedName !== 'Student') {
-              existing.displayName = resolvedName;
-              existing.userName = resolvedName;
-              existing.studentName = resolvedName;
-              existing.name = resolvedName;
-            }
-            if (!existing.userAvatar && row.userAvatar) {
-              existing.userAvatar = row.userAvatar;
-            }
-          }
-        }
-
-        const leaderboard = Array.from(byUser.values())
-          .sort(
-            (a, b) =>
-              b.bestPercentage - a.bestPercentage ||
-              b.totalScore - a.totalScore ||
-              a.timeTakenSeconds - b.timeTakenSeconds
-          )
-          .slice(0, limitParam)
-          .map((entry, idx) => ({
-            ...entry,
+        const limitParam = Math.max(1, Math.min(200, Math.trunc(Number(url.searchParams.get('limit'))) || 50));
+        const { results } = await db.prepare(ARENA_GLOBAL_LEADERBOARD_SQL).bind(limitParam).all();
+        const leaderboard = (results || []).map(({ userEmail, ...row }, idx) => {
+          const name = resolveLeaderboardRowName(row.userName, userEmail);
+          return {
+            ...row, userUid: row.uid, displayName: name, userName: name, studentName: name, name,
+            bestPercentage: row.percentage,
+            lastTestTitle: row.lastTestTitle || 'Boardly Arena Drill',
             rank: idx + 1,
-          }));
+          };
+        });
 
-        return jsonCachedResponse(request, env, ctx, url, 'lb_gl_v1', { leaderboard }, 120, 60);
+        return jsonCachedResponse(request, env, ctx, url, 'lb_gl_v2', { leaderboard }, 120, 60);
       }
 
       const isHealthcheckCrewRow = (row) => {

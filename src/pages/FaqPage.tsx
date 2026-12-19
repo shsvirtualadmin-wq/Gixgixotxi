@@ -3,18 +3,10 @@ import { Link } from "react-router-dom";
 import { ChevronDown, HelpCircle, ArrowRight } from "lucide-react";
 import { PageMeta } from "@/components/ui/PageMeta";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
-import { buildPlansCatalog, getAnnualSavingsBadgeLabel } from "@/config/plans";
-import { DEFAULT_PLANS_CONFIG } from "@/lib/planTier";
-
-const faqCatalog = buildPlansCatalog(DEFAULT_PLANS_CONFIG);
-const faqSavingsBadge = getAnnualSavingsBadgeLabel(
-  DEFAULT_PLANS_CONFIG.annualDiscountPercent,
-);
-
 const FAQ_ITEMS = [
   {
     q: "What are Boardly’s plans and how much do they cost?",
-    a: `Boardly offers four plans in order from starter to highest capacity: Free (PKR 0), Plus (PKR ${faqCatalog.pro_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.pro_annual.price_pkr.toLocaleString()}/year), Pro (PKR ${faqCatalog.plus_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.plus_annual.price_pkr.toLocaleString()}/year), and Max (PKR ${faqCatalog.max_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.max_annual.price_pkr.toLocaleString()}/year). Choosing yearly billing saves 2 months (${faqSavingsBadge}) compared to paying monthly.`,
+    a: "Boardly offers Free, Plus, Pro, and Max. See the Pricing page for the current monthly and yearly prices for each plan.",
   },
   {
     q: "Can I practice with timed conditions and negative marking?",

@@ -1,3 +1,5 @@
+import { isOfficialArenaAnswerKeyAllowed } from '../../cloudflare/arenaAnswerKey.js';
+import { compareArenaAggregates, isRankableArenaScore } from '../../cloudflare/arenaLeaderboard.js';
 import express, { type Request, type Response, type Express } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8567,6 +8569,12 @@ ${postSitemaps}
     const test = store.captainTests.find((t: any) => t.id === testId);
     const roleRow = resolveD1Role(store, user);
     const isAdmin = ['admin', 'superadmin'].includes(roleRow.role);
+    const answerKeyRequested = req.query.view === 'answer-key';
+    const officialAnswerKey = isOfficialArenaAnswerKeyAllowed(answerKeyRequested, isAdmin);
+    if (answerKeyRequested && !officialAnswerKey) {
+      return res.status(403).json({ error: 'Only admins can download the official answer key.', code: 'FORBIDDEN' });
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
 
     const existingAttempt = store.testAttempts.find(
       (a: any) =>
@@ -8574,13 +8582,12 @@ ${postSitemaps}
         String(a.userUid || a.user_uid || '') === user.uid
     );
 
-    if (!existingAttempt) {
+    if (!existingAttempt || officialAnswerKey) {
       if (!test) {
         return res.status(404).json({ error: 'Test not found.', code: 'NOT_FOUND' });
       }
 
-      // Admin bypass: Admins can view/download official Answer Key without taking the test
-      if (isAdmin) {
+      if (officialAnswerKey) {
         const adminName = user.name || (user.email ? user.email.split('@')[0] : 'Admin');
         const adminAnswerKeyQuestions = (test.questions || []).map((q: any, idx: number) => ({
           id: q.id || `q_${idx}`,
@@ -8618,7 +8625,7 @@ ${postSitemaps}
       }
 
       return res.status(403).json({
-        error: 'You must attempt this drill before viewing or downloading its answer key and result PDF.',
+        error: 'You must attempt this drill before viewing or downloading your result PDF.',
         code: 'ATTEMPT_REQUIRED',
       });
     }
@@ -9540,7 +9547,12 @@ ${postSitemaps}
   app.get('/api/leaderboard/grand-line', (req: Request, res: Response) => {
     const limitParam = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
     const store = loadD1Store() as any;
-    const attempts = store.testAttempts || [];
+    const publicTestIds = new Set((store.captainTests || [])
+      .filter((test: any) => test.visibility === 'public').map((test: any) => String(test.id)));
+    const attempts = (store.testAttempts || []).filter((attempt: any) =>
+      publicTestIds.has(String(attempt.testId || attempt.test_id || '')) &&
+      isRankableArenaScore(attempt.score, attempt.totalQuestions ?? attempt.total_questions)
+    );
     const liveAuthorsMap = resolveLiveAuthorsBatchSync(
       attempts.map((a: any) => a.userUid || a.user_uid),
       store
@@ -9557,7 +9569,7 @@ ${postSitemaps}
       const timeSec = Number(a.timeTakenSeconds ?? a.time_taken_seconds ?? 0);
       const attemptScore = Number(a.score || 0);
       const attemptTotal = Number(a.totalQuestions ?? a.total_questions ?? 0);
-      const attemptPct = computeSafePercentage(attemptScore, attemptTotal, a.percentage);
+      const attemptPct = 100 * attemptScore / attemptTotal;
       const existing = byUser.get(uid);
       if (!existing) {
         byUser.set(uid, {
@@ -9589,13 +9601,8 @@ ${postSitemaps}
           existing.bestAttemptPercentage = attemptPct;
           existing.timeTakenSeconds = timeSec;
         }
-        const overallPct = computeSafePercentage(
-          existing.totalScore,
-          existing.totalQuestions,
-          existing.bestAttemptPercentage
-        );
-        existing.percentage = overallPct;
-        existing.bestPercentage = overallPct;
+        existing.percentage = 100 * existing.totalScore / existing.totalQuestions;
+        existing.bestPercentage = existing.percentage;
         if (existing.displayName === 'Student' && resolvedName !== 'Student') {
           existing.displayName = resolvedName;
           existing.userName = resolvedName;
@@ -9608,12 +9615,7 @@ ${postSitemaps}
       }
     }
     const leaderboard = Array.from(byUser.values())
-      .sort(
-        (a, b) =>
-          b.percentage - a.percentage ||
-          b.totalScore - a.totalScore ||
-          a.timeTakenSeconds - b.timeTakenSeconds
-      )
+      .sort(compareArenaAggregates)
       .slice(0, limitParam)
       .map(({ bestAttemptPercentage: _omitBest, ...entry }, idx) => ({
         ...entry,

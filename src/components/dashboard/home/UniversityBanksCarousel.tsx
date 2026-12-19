@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
-import { PRE_SEEDED_UNIVERSITIES, type D1UniversityRow } from '@/constants/d1Universities';
+import { getUniversityBankCategory, type D1UniversityRow, type UniversityBankCategory } from '@/constants/d1Universities';
 import {
   UNIVERSITY_LOGO_RETRY_DELAYS_MS,
   appendLogoRetryQuery,
@@ -255,7 +255,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
 }: UniversityBanksCarouselProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [selectedCategory, setSelectedCategory] = useState<'All' | 'Medical' | 'Engineering & CS' | 'Business & General' | 'National Test'>('All');
+  const [selectedCategory, setSelectedCategory] = useState<'All' | UniversityBankCategory>('All');
   const scrollFrame = useRef<number | null>(null);
   const snapPositions = useRef<number[]>([]);
   const lastActiveIndex = useRef(0);
@@ -287,15 +287,11 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
     setActiveBank(nextIdx);
   }, [setActiveBank]);
 
-  const categoryBySlug = useMemo(
-    () => new Map(PRE_SEEDED_UNIVERSITIES.map((item) => [item.slug, item.category])),
-    []
-  );
   const filteredUniversities = useMemo(
     () => selectedCategory === 'All'
       ? universities
-      : universities.filter((uni) => categoryBySlug.get(uni.slug) === selectedCategory),
-    [universities, selectedCategory, categoryBySlug]
+      : universities.filter((uni) => getUniversityBankCategory(uni.slug) === selectedCategory),
+    [universities, selectedCategory]
   );
   const hasCards = filteredUniversities.length > 0;
   useEffect(() => {
@@ -360,13 +356,14 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
         </span>
       </div>
       <p className="db-sub">Pick your target university to start practicing MCQs.</p>
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 mb-4" role="group" aria-label="Filter university banks by category">
+      <div className="grid grid-cols-2 sm:grid-cols-6 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 mb-4" role="group" aria-label="Filter university banks by category">
         {([
           ['All', 'All'],
           ['Medical', 'Medical'],
           ['Engineering & CS', 'Engineering'],
           ['Business & General', 'Business'],
           ['National Test', 'National Tests'],
+          ['English Proficiency', 'English Proficiency'],
         ] as const).map(([value, label]) => (
           <button
             key={value}

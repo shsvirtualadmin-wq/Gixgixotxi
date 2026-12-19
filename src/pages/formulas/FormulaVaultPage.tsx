@@ -56,7 +56,7 @@ import {
   type NormalizedFormulaRecord,
   type FormulaPdfPlanTier,
 } from '../../utils/formulaVaultDisplay';
-import { createFormulaSearchIndex, formulaDisplayTitle, formulaSearchTokens, groupFormulaChapters, matchingFormulas } from '../../utils/formulaVaultSearch';
+import { createFormulaSearchIndex, distinctFormulaCards, formulaDisplayTitle, formulaSearchTokens, groupFormulaChapters, matchingFormulas } from '../../utils/formulaVaultSearch';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { useBodyScrollLock, safetyCleanupScrollLocks } from '../../utils/scrollLock';
 import { AdSlot } from '@/components/AdSlot';
@@ -599,6 +599,11 @@ const AccountFormulaVault: React.FC = () => {
       .sort(sortNormalizedFormulas);
   }, [rawFormulas, categoryMap, chapterMap]);
 
+  const formulaCards = useMemo(
+    () => distinctFormulaCards(normalizedFormulas, bookmarkedIds),
+    [normalizedFormulas, bookmarkedIds],
+  );
+
   // Ordered distinct subjects (respecting category sort_order first, then alphabetical)
   const subjects = useMemo<string[]>(() => {
     const orderByName = new Map<string, number>();
@@ -606,7 +611,7 @@ const AccountFormulaVault: React.FC = () => {
       orderByName.set(c.name.trim(), Number(c.sort_order || idx + 1));
     });
     const set = new Set<string>();
-    for (const r of normalizedFormulas) {
+    for (const r of formulaCards) {
       if (r.subject) set.add(r.subject);
     }
     return Array.from(set).sort((a, b) => {
@@ -614,7 +619,7 @@ const AccountFormulaVault: React.FC = () => {
       const ob = orderByName.get(b) ?? 9999;
       return oa - ob || a.localeCompare(b);
     });
-  }, [normalizedFormulas, categories]);
+  }, [formulaCards, categories]);
 
   // Keep selectedSubject valid
   useEffect(() => {
@@ -627,8 +632,8 @@ const AccountFormulaVault: React.FC = () => {
   }, [subjects, selectedSubject]);
 
   const formulasInSubject = useMemo(
-    () => normalizedFormulas.filter((r) => r.subject === selectedSubject),
-    [normalizedFormulas, selectedSubject]
+    () => formulaCards.filter((r) => r.subject === selectedSubject),
+    [formulaCards, selectedSubject]
   );
 
   const topicsInSubject = useMemo(() => {
@@ -688,7 +693,7 @@ const AccountFormulaVault: React.FC = () => {
   const tokens = useMemo(() => formulaSearchTokens(searchQuery), [searchQuery]);
   const isSearching = tokens.length > 0;
   const globalSearch = isSearching && !searchInCurrentSection;
-  const searchIndex = useMemo(() => createFormulaSearchIndex(normalizedFormulas), [normalizedFormulas]);
+  const searchIndex = useMemo(() => createFormulaSearchIndex(formulaCards), [formulaCards]);
   const scopedIds = useMemo(() => new Set(scopedFormulas.map(({ id }) => id)), [scopedFormulas]);
   const displayedFormulas = useMemo(() => {
     if (!isSearching) return showSavedOnly ? scopedFormulas.filter(({ id }) => bookmarkedIds.has(id)) : scopedFormulas;
@@ -715,6 +720,8 @@ const AccountFormulaVault: React.FC = () => {
   useEffect(() => {
     setVisibleCount(VISIBLE_CHUNK_SIZE);
   }, [selectedSubject, selectedTopic, selectedSubtopic, searchQuery, searchInCurrentSection, showSavedOnly]);
+
+  const coveredChapters = useMemo(() => groupFormulaChapters(scopedFormulas).length, [scopedFormulas]);
 
   const visibleFormulas = useMemo(
     () => displayedFormulas.slice(0, visibleCount),
@@ -1140,7 +1147,7 @@ const AccountFormulaVault: React.FC = () => {
     if (sheetScope === 'subject') {
       return { list: formulasInSubject, title: selectedSubject || 'Subject' };
     }
-    return { list: normalizedFormulas, title: 'All formulas' };
+    return { list: formulaCards, title: 'All formulas' };
   }, [
     sheetScope,
     formulasInTopic,
@@ -1150,7 +1157,7 @@ const AccountFormulaVault: React.FC = () => {
     activeChapterName,
     formulasInSubject,
     selectedSubject,
-    normalizedFormulas,
+    formulaCards,
   ]);
 
   const handleSubmitReport = async (e: React.FormEvent) => {
@@ -1382,7 +1389,7 @@ const AccountFormulaVault: React.FC = () => {
                       ? ` across ${chapterGroups.length} chapter${chapterGroups.length === 1 ? '' : 's'}`
                       : selectedTopic
                       ? ` · ${subtopicsInTopic.length} subtopic${subtopicsInTopic.length === 1 ? '' : 's'}`
-                      : ''}
+                      : ` · ${coveredChapters} published chapter${coveredChapters === 1 ? '' : 's'}`}
                   </div>
                 </div>
 
@@ -1608,8 +1615,8 @@ const AccountFormulaVault: React.FC = () => {
                     {
                       id: 'all' as const,
                       label: 'Everything',
-                      meta: `${normalizedFormulas.length} formulas, all subjects`,
-                      disabled: normalizedFormulas.length === 0,
+                      meta: `${formulaCards.length} formulas, all subjects`,
+                      disabled: formulaCards.length === 0,
                     },
                   ]
                 ).map((opt) => (
