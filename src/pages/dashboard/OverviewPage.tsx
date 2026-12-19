@@ -168,7 +168,7 @@ export function OverviewPage() {
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
   const { user, profile, loading: profileLoading } = useUserProfile();
-  const { isGuest } = useAuth();
+  const { isGuest, user: authenticatedUser } = useAuth();
   const { t, formatNumber } = useLanguage();
   const { kobanBalance, balanceLoaded, walletError } = useWallet();
   const effectivePlan = useEffectivePlan();
@@ -1142,6 +1142,7 @@ export function OverviewPage() {
         <DashboardCoPilot
           weakChapters={visibleWeakChapters}
           questionsSolved={d1Stats.questionsSolved}
+          viewerUid={isGuest ? null : authenticatedUser?.uid}
           onPractice={openPractice}
           onPracticeTopic={handleDrillWeakChapter}
         />
