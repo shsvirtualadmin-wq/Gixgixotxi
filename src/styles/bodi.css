@@ -204,6 +204,8 @@ article.boardly-post-card :where(p) { line-height: 1.6; }
 @media (hover:hover) {
   .saved-library article:hover, .db-root .db-chs .db-ch:hover {
     border-color: var(--accent);
+  }
+  .saved-library article:hover {
     box-shadow: var(--bodi-shadow-float);
   }
 }

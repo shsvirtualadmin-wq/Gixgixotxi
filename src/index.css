@@ -23540,7 +23540,6 @@ html.smooth-mode .bfx-layer,
   font-weight: 700;
   white-space: nowrap;
   flex: none;
-  box-shadow: var(--db-sh);
   transition: transform 0.15s;
 }
 
