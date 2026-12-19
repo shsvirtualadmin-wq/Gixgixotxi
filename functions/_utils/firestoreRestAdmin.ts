@@ -124,6 +124,7 @@ export interface RewardsD1Database {
 
 export interface RewardsEnv {
   DB?: RewardsD1Database;
+  SINGLE_DEVICE_SIGN_IN?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
   GOOGLE_SERVICE_ACCOUNT_KEY?: string;
   FIREBASE_CLIENT_EMAIL?: string;

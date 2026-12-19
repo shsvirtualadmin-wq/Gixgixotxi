@@ -1,3 +1,4 @@
+import { claimActiveSignIn, isSupersededSignIn, readActiveSignIn, signedAuthTime } from '../../_utils/singleDeviceSignIn';
 import { requireSuperAdmin } from '../../_utils/adminRoleGate';
 import { readStrictAdminSession } from '../../_utils/adminSessionStrict';
 import { resolveConfiguredAuthHmacSecret } from '../../_utils/authHmacSecret';
@@ -40,6 +41,7 @@ import {
   getSharedLocalD1Database,
   inspectServiceAccountForCustomToken,
   isD1UserSessionVerified,
+  isVerifiedOwnerEmailToken,
   isSessionRevokedInD1,
   logServiceAccountProjectAlignmentOnce,
   parseServiceAccountFromEnv,
@@ -5754,7 +5756,28 @@ export async function handleAuthApiRequest(
   }
 
   const uid = verifiedToken.uid;
-  const currentSessionId = extractSessionIdFromRequest(request);
+  let currentSessionId = extractSessionIdFromRequest(request);
+  const deviceCheck = env?.SINGLE_DEVICE_SIGN_IN === '1' &&
+    verifiedToken.admin !== true && verifiedToken.superAdmin !== true &&
+    !isVerifiedOwnerEmailToken(verifiedToken.email, verifiedToken.emailVerified === true, env);
+  const deviceAuthTime = deviceCheck ? signedAuthTime(verifiedToken, nowMs) : null;
+  if (deviceCheck) {
+    try {
+      const active = await readActiveSignIn(db, uid);
+      if (isSupersededSignIn(active, deviceAuthTime, currentSessionId)) {
+        return jsonResponse({ ok: false, code: 'SESSION_REVOKED',
+          error: 'This account was signed in on another device.' }, 401,
+          { 'Set-Cookie': buildSessionCookieHeader('', 0) });
+      }
+      if (active && deviceAuthTime && deviceAuthTime > active.auth_time && currentSessionId !== active.session_id) {
+        // A fresh authentication on a former device may carry its revoked browser ID.
+        currentSessionId = null;
+      }
+    } catch {
+      return jsonResponse({ ok: false, code: 'SESSION_CHECK_UNAVAILABLE',
+        error: 'Could not check the active device. Please try again.' }, 503);
+    }
+  }
   if (currentSessionId && (await isSessionRevokedInD1(db, currentSessionId, uid))) {
     return jsonResponse(
       { ok: false, error: 'This session has been signed out.', code: 'SESSION_REVOKED' },
@@ -9171,6 +9194,27 @@ export async function handleAuthApiRequest(
 
   // ─── 21. ACTIVE SESSIONS (Heartbeat, List, Revoke One, Revoke All) ─────────
   if (subPath === 'sessions/heartbeat' && request.method === 'POST') {
+    if (deviceCheck) {
+      if (!deviceAuthTime) {
+        return jsonResponse({ ok: false, error: 'Sign in again to verify your device.', code: 'SESSION_REVOKED' }, 401);
+      }
+      try {
+        const proofRequest = currentSessionId ? request : (() => {
+          const headers = new Headers(request.headers);
+          headers.delete('X-Boardly-Session');
+          headers.set('Cookie', (headers.get('Cookie') || '').split(';')
+            .filter(part => !part.trim().startsWith('boardly_session_id=')).join(';'));
+          return new Request(request.url, { headers });
+        })();
+        const proof = await readStrictAdminSession(db, verifiedToken, proofRequest, resolveConfiguredAuthHmacSecret(env), nowMs);
+        if (proof.status !== 'verified') {
+          return jsonResponse({ ok: false, error: 'Complete sign-in verification first.', code: 'SESSION_UNVERIFIED' }, 403);
+        }
+      } catch {
+        return jsonResponse({ ok: false, error: 'Could not confirm sign-in verification. Please try again.',
+          code: 'SESSION_CHECK_UNAVAILABLE' }, 503);
+      }
+    }
     const devMeta = parseDeviceMetadataFromRequest(request);
     let sessionId = currentSessionId;
     let isNewSession = false;
@@ -9207,31 +9251,31 @@ export async function handleAuthApiRequest(
       isNewSession = true;
     }
 
-    if (isNewSession) {
-      await db
-        .prepare(
-          `INSERT INTO sessions (id, user_id, device_label, browser, os, user_agent, ip_hash, location_hint, created_at, last_seen_at, revoked_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL)`
-        )
-        .bind(
-          sessionId,
-          uid,
-          devMeta.deviceLabel,
-          devMeta.browser,
-          devMeta.os,
-          devMeta.userAgent,
-          ipHash,
-          devMeta.locationHint,
-          nowMs,
-          nowMs
-        )
-        .run();
+    const insertBrowserSession = isNewSession ? db.prepare(
+      `INSERT INTO sessions (id, user_id, device_label, browser, os, user_agent, ip_hash, location_hint, created_at, last_seen_at, revoked_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL)`
+    ).bind(sessionId, uid, devMeta.deviceLabel, devMeta.browser, devMeta.os, devMeta.userAgent,
+      ipHash, devMeta.locationHint, nowMs, nowMs) : undefined;
+
+    if (deviceCheck && deviceAuthTime && sessionId) {
+      try {
+        if (!await claimActiveSignIn(db, uid, deviceAuthTime, sessionId, nowMs, insertBrowserSession)) {
+          return jsonResponse({ ok: false, error: 'This account was signed in on another device.',
+            code: 'SESSION_REVOKED' }, 401, { 'Set-Cookie': buildSessionCookieHeader('', 0) });
+        }
+      } catch {
+        return jsonResponse({ ok: false, error: 'Could not confirm the active device. Please try again.',
+          code: 'SESSION_CHECK_UNAVAILABLE' }, 503);
+      }
+    } else if (insertBrowserSession) {
+      await insertBrowserSession.run();
     }
 
     return jsonResponse(
       {
         ok: true,
         sessionId,
+        singleDeviceEnforced: deviceCheck,
         session: {
           id: sessionId,
           deviceLabel: devMeta.deviceLabel,

@@ -10,6 +10,15 @@ export function registerSessionRevokedHandler(handler: (() => void) | null): voi
   sessionRevokedHandler = handler;
 }
 
+export function handleRevokedBrowserSession(user: typeof auth.currentUser): boolean {
+  if (!user || auth.currentUser !== user || !sessionRevokedHandler) return false;
+  const handler = sessionRevokedHandler;
+  sessionRevokedHandler = null;
+  setStoredSessionId(null);
+  handler();
+  return true;
+}
+
 export function getStoredSessionId(): string | null {
   try {
     return localStorage.getItem(SESSION_ID_STORAGE_KEY);
@@ -100,10 +109,11 @@ async function fetchWithTimeout(
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const label = `api:${url.split('?')[0]}`;
 
+  const requestUser = requireAuth ? auth.currentUser : null;
   try {
     const headers = new Headers(rawHeaders || {});
     if (requireAuth) {
-      const currentUser = auth.currentUser;
+      const currentUser = requestUser;
       if (!currentUser) {
         throw new Error('Sign in to access security settings.');
       }
@@ -128,11 +138,7 @@ async function fetchWithTimeout(
     if (res.status === 401) {
       const clone = res.clone();
       const data = await clone.json().catch(() => null);
-      if (data?.code === 'SESSION_REVOKED') {
-        setStoredSessionId(null);
-        if (sessionRevokedHandler) {
-          sessionRevokedHandler();
-        }
+      if (data?.code === 'SESSION_REVOKED' && handleRevokedBrowserSession(requestUser)) {
         throw new Error('This session was signed out from another device.');
       }
     }
@@ -199,23 +205,36 @@ export async function fetchSecuritySummary(): Promise<SecuritySummary> {
   return parseJsonResponse<SecuritySummary>(res);
 }
 
-export async function heartbeatSession(): Promise<string | null> {
-  if (!auth.currentUser) return null;
-  try {
-    const res = await fetchWithTimeout('/api/auth/sessions/heartbeat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    const data = await parseJsonResponse<{ ok: true; sessionId: string }>(res);
-    if (data.sessionId) {
-      setStoredSessionId(data.sessionId);
-      return data.sessionId;
+let heartbeatInFlight: { user: NonNullable<typeof auth.currentUser>; task: Promise<boolean | null> } | null = null;
+
+export function heartbeatSession(): Promise<boolean | null> {
+  const user = auth.currentUser;
+  if (!user) return Promise.resolve(null);
+  if (heartbeatInFlight?.user === user) return heartbeatInFlight.task;
+
+  const run = async () => {
+    if (auth.currentUser !== user) return null;
+    try {
+      const res = await fetchWithTimeout('/api/auth/sessions/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await parseJsonResponse<{ ok: true; sessionId: string; singleDeviceEnforced?: boolean }>(res);
+      if (auth.currentUser !== user) return null;
+      if (data.sessionId) setStoredSessionId(data.sessionId);
+      return data.singleDeviceEnforced === true;
+    } catch {
+      // Temporary transport failures are not evidence of revocation.
+      return null;
     }
-  } catch {
-    // Non-fatal on background heartbeat
-  }
-  return getStoredSessionId();
+  };
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  const task = (locks ? locks.request('boardly-session-heartbeat', run) : run())
+    .catch(() => null)
+    .finally(() => { if (heartbeatInFlight?.task === task) heartbeatInFlight = null; });
+  heartbeatInFlight = { user, task };
+  return task;
 }
 
 export async function listSessions(): Promise<{ sessions: ActiveSessionItem[]; currentSessionId: string | null }> {

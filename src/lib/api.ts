@@ -1,4 +1,5 @@
 import { auth } from './firebase';
+import { handleRevokedBrowserSession } from '@/services/securityCenterService';
 import {
   FRIENDLY_ERROR_MESSAGE,
   isTechnicalErrorMessage,
@@ -327,6 +328,7 @@ export async function apiRequest<T = any>(
   const silentErrorToast =
     rawSilentErrorToast !== undefined ? rawSilentErrorToast : method === 'GET';
 
+  const requestUser = skipAuth ? null : auth.currentUser;
   const token = skipAuth ? null : await getBearerToken(false);
   const guestSessionToken = skipAuth ? null : getStoredGuestSessionToken();
   const trustedDeviceToken = skipAuth ? null : getStoredTrustedDeviceToken();
@@ -393,8 +395,10 @@ export async function apiRequest<T = any>(
         body: serializedBody,
         signal: controller.signal,
       });
+      const deviceSignInPending = response.status === 409 &&
+        (await response.clone().json().catch(() => null))?.code === 'SESSION_DEVICE_PENDING';
       const isTransientHttp =
-        response.status === 408 ||
+        deviceSignInPending || response.status === 408 ||
         response.status === 429 ||
         (response.status >= 500 && response.status <= 599);
       if (attempt < maxAttempts && isTransientHttp && !externalSignal?.aborted) {
@@ -477,6 +481,15 @@ export async function apiRequest<T = any>(
         : `HTTP ${response.status} ${response.statusText || ''}`.trim();
     const serverCode =
       typeof data?.code === 'string' && data.code.trim() ? data.code.trim() : undefined;
+
+    if (response.status === 401 && serverCode === 'SESSION_REVOKED' &&
+        typeof window !== 'undefined' && new URL(url, window.location.href).origin === window.location.origin) {
+      handleRevokedBrowserSession(requestUser);
+      const signedOut: ApiError = new Error('This session was signed out from another device.');
+      signedOut.code = serverCode;
+      signedOut.status = 401;
+      throw signedOut;
+    }
 
     console.error(`[API Error] apiRequest ${method} ${url} -> HTTP ${response.status}:`, {
       fn: 'apiRequest',

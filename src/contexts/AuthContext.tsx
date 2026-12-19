@@ -45,6 +45,7 @@ import {
   setStoredGuestSessionToken,
   getStoredTrustedDeviceToken,
   setStoredTrustedDeviceToken,
+  showApiToast,
 } from '@/lib/api';
 import type { UserProfile } from '@/types';
 import { debugTracker } from '@/utils/debugTracker';
@@ -4771,31 +4772,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsernamePromptState({ open: false, allowSkip: false, suggested: '' });
   }, [user?.uid]);
 
-  // Keep active device session heartbeated and immediately sign out if revoked elsewhere
+  // Claim a device only after the existing sign-in verification has completed.
   useEffect(() => {
     if (!user?.uid || isGuest) {
       setStoredSessionId(null);
       registerSessionRevokedHandler(null);
       return;
     }
-
     registerSessionRevokedHandler(() => {
-      void signOutUser();
+      void signOutUser().finally(() => {
+        showApiToast('This device was signed out. If you signed in on another device, continue there.', 'info',
+          { tag: 'device-sign-out', durationMs: 7000 });
+      });
     });
+    if (!isSessionVerified) return () => registerSessionRevokedHandler(null);
 
-    void heartbeatSession();
-    // Heartbeat every 30 minutes (only while visible) instead of every 5 minutes to avoid idle D1 load
+    let stopped = false;
+    let enforceSingleDevice: boolean | null = null;
+    let lastChecked = 0;
+    let refreshing = false;
+    const check = async () => {
+      if (stopped || refreshing || document.visibilityState !== 'visible' || Date.now() - lastChecked < 8_000) return;
+      refreshing = true;
+      lastChecked = Date.now();
+      const enforced = await heartbeatSession();
+      refreshing = false;
+      if (!stopped && enforced !== null) enforceSingleDevice = enforced;
+    };
+    void check();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void heartbeatSession();
-      }
-    }, 30 * 60 * 1000);
-
+      if (Date.now() - lastChecked >= (enforceSingleDevice !== false ? 60_000 : 30 * 60_000)) void check();
+    }, 15_000);
+    const onResume = () => { if (enforceSingleDevice !== false || !lastChecked) void check(); };
+    window.addEventListener('focus', onResume);
+    window.addEventListener('online', onResume);
+    document.addEventListener('visibilitychange', onResume);
     return () => {
+      stopped = true;
       window.clearInterval(timer);
+      window.removeEventListener('focus', onResume);
+      window.removeEventListener('online', onResume);
+      document.removeEventListener('visibilitychange', onResume);
       registerSessionRevokedHandler(null);
     };
-  }, [user?.uid, isGuest, signOutUser]);
+  }, [user?.uid, isGuest, isSessionVerified, signOutUser]);
 
   const contextValue = useMemo<AuthContextValue>(
     () => ({
