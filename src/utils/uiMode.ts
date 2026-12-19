@@ -188,6 +188,8 @@ function acquireGlobalGlassPressDelegate(): () => void {
   };
 
   const handlePointerDown = (e: PointerEvent) => {
+    // Native touch feedback should not force a layout read or move the target.
+    if (e.pointerType === 'touch') return;
     const root = document.documentElement;
     if (!root.classList.contains('ui-glass')) return;
     const target = e.target as HTMLElement | null;

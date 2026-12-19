@@ -13,6 +13,7 @@ import { DashboardErrorBoundary } from './components/dashboard/DashboardErrorBou
 import { DashboardShell } from './components/dashboard/DashboardShell';
 import { AdminGuard } from './components/admin/AdminGuard';
 import { AdminNavigationStatus } from './components/admin/AdminNavigationStatus';
+import { RouteOpeningStatus } from './components/layout/RouteOpeningStatus';
 import {
   clearChunkReloadGuard,
   isChunkLoadError,
@@ -281,6 +282,7 @@ function AppInner() {
     <DashboardErrorBoundary fallbackTitle="Boardly encountered an issue">
       <WallpaperBackground />
       <ScrollToTop />
+      <RouteOpeningStatus />
       <BoardlySuspenseBoundary variant="boot">
         <Routes>
           {import.meta.env.DEV && (

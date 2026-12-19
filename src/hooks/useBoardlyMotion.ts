@@ -64,12 +64,13 @@ export function useBoardlyMotion() {
 
 /**
  * Lightweight scroll reveals for touch devices.
- * Keep the animation language consistent: cards rise gently into place;
- * never alternate directions or animate nested card contents independently.
+ * Keep controls stationary and never animate nested cards independently.
  */
 function installTouchMotion() {
   const seen = new WeakSet<Element>();
   const pending = new Set<Element>();
+  const active = new Set<Animation>();
+  const maxTouchAnimations = 6;
   // Apply the same entrance to card surfaces across public, student and admin
   // routes. Keep the selector class-based so ordinary content and controls
   // are not animated accidentally.
@@ -89,17 +90,15 @@ function installTouchMotion() {
         '[data-boardly-motion-static], [data-motion-skip], [data-motion-edge], [aria-live], [role="timer"], [role="dialog"], dialog, time, .katex, pre'
       )) continue;
       seen.add(el);
-      el.animate(
-        [
-          { opacity: 0, transform: "translate3d(0, 16px, 0)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0)" },
-        ],
-        {
-          duration: 520,
-          easing: ease,
-          fill: "none",
-        },
-      );
+      // Never shift a touch target under the user's finger on its first paint.
+      // Bound concurrent animation work when a whole feed/list enters at once.
+      if (active.size >= maxTouchAnimations) continue;
+      const animation = el.animate([{ opacity: 0.82 }, { opacity: 1 }], {
+        duration: 200,
+        easing: ease,
+      });
+      active.add(animation);
+      animation.onfinish = animation.oncancel = () => { active.delete(animation); };
     }
   }, { threshold: 0.08, rootMargin: "0px 0px -6% 0px" });
 
@@ -143,6 +142,8 @@ function installTouchMotion() {
     changes.disconnect();
     observer.disconnect();
     pending.clear();
+    active.forEach(animation => animation.cancel());
+    active.clear();
   };
 }
 

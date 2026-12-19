@@ -117,6 +117,13 @@ export function MobileMenu({ triggerClass, member = false, warmMaterial }: {
       finishClose();
     }
   }, [clearMotion, finishClose]);
+  // On route selection release the native dialog's page-wide modal lock
+  // immediately. Keep the normal exit animation for Escape/backdrop/close.
+  const closeForNavigation = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+        event.altKey || event.ctrlKey || event.shiftKey) return;
+    finishClose();
+  };
   const show = () => {
     const dialog = panel.current;
     if (!dialog || (dialog.open && dialog.dataset.motionState !== 'closing')) return;
@@ -185,21 +192,21 @@ export function MobileMenu({ triggerClass, member = false, warmMaterial }: {
             setOpen(false);
           }}>
           <div className="bm-top">
-            <Link aria-label="Boardly Home" to={member ? '/dashboard' : '/'} onClick={close}>
+            <Link aria-label="Boardly Home" to={member ? '/dashboard' : '/'} onClick={closeForNavigation}>
               <Logo size="navbar" alt="Boardly" className="h-9 w-auto text-white" />
             </Link>
             <button type="button" aria-label="Close menu" onClick={close}><X size={20} /></button>
           </div>
           <nav aria-label="Mobile navigation">
             {member && <div className="bm-grid">
-              <Link to="/dashboard" onClick={close}>Dashboard</Link>
-              <Link to="/dashboard/practice" onClick={close}>Practice</Link>
-              <Link to="/settings" onClick={close}>Settings</Link>
+              <Link to="/dashboard" onClick={closeForNavigation}>Dashboard</Link>
+              <Link to="/dashboard/practice" onClick={closeForNavigation}>Practice</Link>
+              <Link to="/settings" onClick={closeForNavigation}>Settings</Link>
             </div>}
             {groups.map(([name, links]) => {
               const items = <div className="bm-grid">
                 {links.map(([to, label, Icon]) => (
-                  <NavLink key={to} to={to} onClick={close}
+                  <NavLink key={to} to={to} onClick={closeForNavigation}
                     onPointerDown={to === '/material' ? warmMaterial : undefined}
                     onFocus={to === '/material' ? warmMaterial : undefined}>
                     <Icon size={17} aria-hidden="true" />{label}
@@ -211,8 +218,8 @@ export function MobileMenu({ triggerClass, member = false, warmMaterial }: {
                 : <section key={name}><h3>{name}</h3>{items}</section>;
             })}
             {!member && <div className="bm-actions">
-              <Link to={buildLoginRedirectUrl(location.pathname, location.search, location.hash)} onClick={close}>Sign In</Link>
-              <Link to={buildSignupRedirectUrl(location.pathname, location.search, location.hash)} onClick={close}>Get Started</Link>
+              <Link to={buildLoginRedirectUrl(location.pathname, location.search, location.hash)} onClick={closeForNavigation}>Sign In</Link>
+              <Link to={buildSignupRedirectUrl(location.pathname, location.search, location.hash)} onClick={closeForNavigation}>Get Started</Link>
               <button type="button" onClick={close}>Continue without an account</button>
             </div>}
             {canChangeTheme && <div className="bm-theme" role="group" aria-label="Appearance">
