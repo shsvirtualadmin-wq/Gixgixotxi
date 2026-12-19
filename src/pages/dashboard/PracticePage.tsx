@@ -61,7 +61,6 @@ import {
   getSubjectPoolCollection,
 } from '@/constants/taxonomy';
 import {
-  TARGET_UNIVERSITY_CRITERIA,
   getSectionCriteria,
 } from '@/constants/universityCriteria';
 import {
@@ -71,6 +70,7 @@ import {
 
 import { useLanguage } from '@/contexts/LanguageContext';
 import { PracticePickerLayer } from './PracticePickerLayer';
+import { resolvePracticeMode, selectPracticeModeInSearch, type PracticeMode } from '@/utils/practiceMode';
 import './practicePageLayout.css';
 
 const PKTMidnightCountdown = memo(function PKTMidnightCountdown() {
@@ -118,12 +118,16 @@ export function PracticePage() {
   const [selectedUniversity, setSelectedUniversityState] = useState(
     urlUniversity || university || 'FAST-NUCES'
   );
-  const [trackPickerOpen, setTrackPickerOpen] = useState(false);
+  const { mode: practiceMode, openLegacyDrill } = resolvePracticeMode(searchParams);
+
+  const selectPracticeMode = (mode: PracticeMode) => {
+    if (mode === practiceMode) return;
+    setLaunchError(null);
+    setSearchParams(selectPracticeModeInSearch(searchParams, mode), { replace: true });
+  };
 
   // Targeted Chapter Drill Modal State (4-step flow)
-  const [drillModalOpen, setDrillModalOpen] = useState(
-    Boolean(urlSubject || searchParams.get('mode') === 'drill')
-  );
+  const [drillModalOpen, setDrillModalOpen] = useState(openLegacyDrill);
   const [drillStep, setDrillStep] = useState<1 | 2 | 3 | 4>(urlSubject ? 2 : 1);
   const [drillSubject, setDrillSubject] = useState(urlSubject || 'mathematics');
   const [drillChapters, setDrillChapters] = useState<string[]>([initialChapterSlug]);
@@ -502,7 +506,7 @@ export function PracticePage() {
                 {t('dashboard.startPractice')}
               </h1>
               <p data-boardly-motion-lead className="text-xs sm:text-sm text-[var(--muted)] mt-1">
-                Pick a quick session or practice for a university.
+                Choose a quick session, a full mock, or a focused chapter drill.
               </p>
             </div>
 
@@ -529,6 +533,25 @@ export function PracticePage() {
           </div>
         </header>
 
+        <div className="practice-mode-switch" role="group" aria-label="Practice mode">
+          {([
+            ['quick', t('dashboard.quickPractice'), Zap],
+            ['mock', t('dashboard.fullMock'), BookOpen],
+            ['drill', t('dashboard.chapterDrill'), Target],
+          ] as const).map(([mode, label, Icon]) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={practiceMode === mode}
+              aria-controls="practice-mode-content"
+              onClick={() => selectPracticeMode(mode)}
+            >
+              <Icon size={17} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
         {/* ── Launch Status Bar ── */}
         {launchStatus && (
           <div className="rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
@@ -537,7 +560,7 @@ export function PracticePage() {
         )}
 
         {/* ── Universities Load Error Banner ── */}
-        {universitiesError && (
+        {practiceMode !== 'drill' && universitiesError && (
           <div
             style={{
               backgroundColor: 'var(--accent-soft)',
@@ -599,6 +622,9 @@ export function PracticePage() {
           </div>
         )}
 
+        <div id="practice-mode-content" className="practice-mode-content">
+        {practiceMode === 'quick' && (
+          <>
         <Card id="practice-sprint" className="practice-panel practice-sprint practice-section">
           <div>
             <span className="practice-eyebrow practice-sprint-eyebrow">{t('dashboard.quickPractice')}</span>
@@ -845,15 +871,10 @@ export function PracticePage() {
           </div>
         </section>
 
-        <section className="min-w-0" aria-labelledby="practice-more">
-          <div className="practice-section-heading">
-            <div>
-              <h2 id="practice-more" className="practice-section-title">More ways to practice</h2>
-              <p className="practice-muted">Practice a full exam or focus on one topic.</p>
-            </div>
-          </div>
-          <div className="practice-mode-grid">
-          {/* Card 2: Full Mock Test */}
+          </>
+        )}
+
+        {practiceMode === 'mock' && (
           <Card id="practice-full" className="practice-panel practice-section min-w-0 justify-between flex flex-col">
             <div className="space-y-3.5 text-start">
               <div className="w-12 h-12 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
@@ -871,43 +892,23 @@ export function PracticePage() {
                 </p>
               </div>
 
-              {/* Target Track Picker Trigger */}
-              <div className="pt-1">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                    {t('settings.targetUniversity')}:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setTrackPickerOpen(true)}
-                    className="text-[11px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-                  >
-                    {t('common.edit')}
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setTrackPickerOpen(true)}
-                  className="w-full p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-between gap-2.5 text-start hover:border-[var(--text-muted)] transition-colors cursor-pointer"
+              <div className="space-y-1.5">
+                <label htmlFor="practice-mock-bank" className="text-xs font-semibold text-[var(--text)]">
+                  {t('settings.targetUniversity')}
+                </label>
+                <select
+                  id="practice-mock-bank"
+                  className="practice-bank-select"
+                  value={activeD1Uni?.slug || ''}
+                  onChange={(event) => openBank(event.target.value)}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <UniversityLogoBox
-                      name={activeD1Uni?.name ?? 'University'}
-                      logoUrl={activeD1Uni?.logo_url}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[var(--text)] truncate">
-                        {activeD1Uni?.name ?? 'Choose a university'}
-                      </p>
-                      <p className="text-[10px] text-[var(--muted)] truncate">
-                        {selectedPaper?.label ?? 'Select an entry-test stream'}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight size={14} className="text-[var(--muted)] shrink-0 rtl-mirror" />
-                </button>
+                  <option value="" disabled>{t('settings.targetUniversity')}</option>
+                  {d1Universities.map((bank) => (
+                    <option key={bank.id} value={bank.slug} disabled={bank.mcq_count <= 0}>
+                      {bank.name}{bank.mcq_count <= 0 ? ` · ${t('common.comingSoon')}` : ''}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {activeD1Uni && <UniversityPaperPicker bank={activeD1Uni} value={selectedPaperId} onChange={selectPaper}
@@ -929,7 +930,9 @@ export function PracticePage() {
             </button>
           </Card>
 
-          {/* Card 3: Focused Chapter Drill */}
+        )}
+
+        {practiceMode === 'drill' && (
           <Card id="practice-drill" className="practice-panel practice-section min-w-0 justify-between flex flex-col">
             <div className="space-y-3.5 text-start">
               <div className="w-12 h-12 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
@@ -943,7 +946,7 @@ export function PracticePage() {
                   {t('dashboard.chapterDrill')}
                 </h2>
                 <p className="text-xs text-[var(--muted)] leading-relaxed mt-1">
-                  {t('dashboard.browseBySubject')}
+                  Choose a subject, chapters, question count, and difficulty.
                 </p>
               </div>
 
@@ -990,125 +993,12 @@ export function PracticePage() {
               )}
             </button>
           </Card>
-          </div>
-        </section>
+        )}
+        </div>
 
         {/* Admin-configured MCQ Hub ad slot below Practice options (hidden for Pro/Plus with ad-free ON) */}
         <AdSlot slotId="mcq_hub" instanceKey="practice-hub" wrapperClassName="pt-1" />
 
-        {/* ── TARGET TRACK PICKER BOTTOM-SHEET / POPUP MODAL ── */}
-        {trackPickerOpen && (
-          <PracticePickerLayer
-            labelId="practice-track-picker-title"
-            close={() => setTrackPickerOpen(false)}
-            panelClass="relative w-full max-w-xl max-h-[85dvh] glass-panel rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 text-[var(--text)] overscroll-contain"
-          >
-              {/* Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-[var(--glass-border)]">
-                <div className="text-start">
-                  <h3 id="practice-track-picker-title" className="text-lg font-bold text-[var(--text)] font-heading">
-                    {t('settings.targetUniversity')}
-                  </h3>
-                  <p className="text-xs text-[var(--muted)] mt-0.5">
-                    {t('dashboard.universitiesSubtitle')}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTrackPickerOpen(false)}
-                  aria-label={t('common.close')}
-                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              {/* Tracks List */}
-              <div className="space-y-3 overflow-y-auto max-h-[60vh] pe-1">
-                {TARGET_UNIVERSITY_CRITERIA.map((criteria) => {
-                  const isSelected = selectedUniversity === criteria.name || selectedUniversity === criteria.id;
-                  return (
-                    <div
-                      key={criteria.id}
-                      onClick={() => {
-                        setSelectedUniversity(criteria.name);
-                        setTrackPickerOpen(false);
-                      }}
-                      className={`p-4 rounded-[20px] transition-all cursor-pointer flex flex-col gap-2.5 text-start ${
-                        isSelected
-                          ? 'glass-row border-[var(--accent)] ring-1 ring-[var(--accent)]'
-                          : 'glass-row hover:border-[var(--glass-border-hover)]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <UniversityLogoBox
-                            name={criteria.name}
-                            logoUrl={
-                              (d1Universities || []).find(
-                                (u) =>
-                                  u.name.toLowerCase() === criteria.name.toLowerCase() ||
-                                  u.slug.toLowerCase() === criteria.id.toLowerCase()
-                              )?.logo_url
-                            }
-                            size="sm"
-                          />
-                          <div>
-                            <span className="font-bold text-sm text-[var(--text)]">
-                              {criteria.name}
-                            </span>
-                            <span className="ms-2 text-[10px] tabular-nums px-2 py-0.5 rounded-full glass-pill text-[var(--muted)]">
-                              {criteria.badge}
-                            </span>
-                          </div>
-                        </div>
-
-                        <span
-                          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                            criteria.hasNegativeMarking
-                              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
-                              : 'glass-pill text-[var(--muted)]'
-                          }`}
-                        >
-                          {criteria.negativeMarking}
-                        </span>
-                      </div>
-
-                      <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                        {criteria.description}
-                      </p>
-
-                      {/* Criteria Highlights: MCQs, Time, Split */}
-                      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--glass-border)] text-[10px]">
-                        <span className="px-2 py-0.5 rounded-md glass-pill font-heading font-bold text-[var(--text)] ltr-nums">
-                          {t('dashboard.mcqsCount', { count: formatNumber(criteria.totalQuestions) })}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md glass-pill font-heading font-bold text-[var(--text)] ltr-nums">
-                          {formatNumber(criteria.durationMinutes)} min
-                        </span>
-                        <span className="text-[var(--muted)] truncate max-w-[280px]">
-                          {criteria.subjectsSplit.map((s) => `${s.name}: ${s.count}`).join(' · ')}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Footer */}
-              <div className="pt-2 border-t border-[var(--glass-border)] flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setTrackPickerOpen(false)}
-                  className="btn-secondary px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
-                >
-                  {t('common.close')}
-                </button>
-              </div>
-          </PracticePickerLayer>
-        )}
-
-        {/* ── STEP-BY-STEP TARGETED CHAPTER DRILL POPUP MODAL ── */}
         {drillModalOpen && (
           <PracticePickerLayer
             labelId="practice-drill-picker-title"
