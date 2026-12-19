@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useReducer, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpenCheck, Trophy } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Trophy } from 'lucide-react';
 import { routes } from '@/utils/routes';
 import { formatLiveCountdown, formatPktDateTime, getServerNowMs } from '@/utils/grandLineSchedule';
 import { getUpNextArenaSchedule } from './upNextArenaSchedule';
@@ -26,7 +26,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   onPractice,
   onPracticeTopic,
 }: DashboardCoPilotProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [clockRevision, refreshClock] = useReducer((tick: number) => tick + 1, 0);
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
   const publicTests = useQuery({
@@ -73,41 +73,57 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   }, []);
 
   if (live.length > 0 && !waitingForAttempts) {
-    const shown = expanded ? live : live.slice(0, 2);
+    const index = Math.max(0, live.findIndex(({ test }) => test.id === selectedTestId));
+    const { test, closesAt } = live[index];
+    const showAdjacent = (offset: number) => {
+      setSelectedTestId(live[(index + offset + live.length) % live.length].test.id);
+    };
     return (
-      <section className="db-c db-next-practice db-next-arena" aria-labelledby="db-next-practice-title">
-        <div className="db-next-practice-marker" aria-hidden="true"><Trophy size={21} /></div>
-        <div className="db-next-practice-copy">
-          <span>Up next · Live now</span>
-          <h2 id="db-next-practice-title">Arena mock tests</h2>
-          <p>{live.length} {live.length === 1 ? 'test' : 'tests'} available to join</p>
+      <section className="db-arena-spotlight" aria-labelledby="db-next-practice-title">
+        <header className="db-arena-spotlight-header">
+          <span><Trophy size={15} aria-hidden="true" /> Up next · Arena</span>
+          <span className="db-arena-spotlight-live">Live now</span>
+        </header>
+        <div className="db-arena-spotlight-feature" key={test.id}>
+          <h2 id="db-next-practice-title">{test.title}</h2>
+          <div className="db-arena-spotlight-time">
+            <Clock3 size={21} aria-hidden="true" />
+            <div>
+              {closesAt !== null ? (
+                <>
+                  <span>Time left to join</span>
+                  <time dateTime={new Date(closesAt).toISOString()} title={`Closes ${formatPktDateTime(closesAt)}`}>
+                    {formatLiveCountdown(closesAt, now, true)}
+                  </time>
+                </>
+              ) : (
+                <>
+                  <span>{test.durationMinutes > 0 ? 'Time per attempt' : 'Entry window'}</span>
+                  <strong>{test.durationMinutes > 0 ? `${test.durationMinutes} min` : 'Open now'}</strong>
+                </>
+              )}
+            </div>
+          </div>
+          <p>{closesAt !== null
+            ? `Closes ${formatPktDateTime(closesAt)}${test.durationMinutes > 0 ? ` · ${test.durationMinutes} min per attempt` : ''}`
+            : 'No closing time set'}</p>
         </div>
-        <ul className="db-next-arena-list">
-          {shown.map(({ test, closesAt }) => (
-            <li key={test.id}>
-              <Link to={routes.grandLineTest(test.id, test.title)} className="db-next-arena-link">
-                <div>
-                  <strong>{test.title}</strong>
-                  <small>
-                    {closesAt !== null
-                      ? <time dateTime={new Date(closesAt).toISOString()} title={`Closes ${formatPktDateTime(closesAt)}`}>
-                        {formatLiveCountdown(closesAt, now, true)} left to join
-                      </time>
-                      : 'No closing time set'}
-                    {test.durationMinutes > 0 ? ` · ${test.durationMinutes} min test` : ''}
-                  </small>
-                </div>
-                <ArrowRight size={17} aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {live.length > 2 && (
-          <button type="button" className="db-next-arena-more" aria-expanded={expanded}
-            onClick={() => setExpanded(value => !value)}>
-            {expanded ? 'Show fewer tests' : `Show all ${live.length} live tests`}
-          </button>
-        )}
+        <footer className="db-arena-spotlight-footer">
+          <Link to={routes.grandLineTest(test.id, test.title)} className="db-arena-spotlight-cta">
+            View mock <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+          {live.length > 1 && (
+            <nav aria-label="Live Arena mocks" className="db-arena-spotlight-pager">
+              <button type="button" aria-label="Previous live mock" onClick={() => showAdjacent(-1)}>
+                <ChevronLeft size={18} aria-hidden="true" />
+              </button>
+              <span aria-live="polite">{index + 1} / {live.length}</span>
+              <button type="button" aria-label="Next live mock" onClick={() => showAdjacent(1)}>
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            </nav>
+          )}
+        </footer>
       </section>
     );
   }
