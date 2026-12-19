@@ -1,4 +1,7 @@
 import { useOutlet, useLocation, Navigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { dashboardArenaQuery } from './home/dashboardArenaQuery';
+import { DashboardHomeBoundary } from './home/DashboardHomeBoundary';
 import { useAuth } from '@/contexts/AuthContext';
 import { isUserAuthenticated } from '@/utils/homeUrl';
 import { VerificationBanner } from '@/components/auth/VerificationBanner';
@@ -11,7 +14,7 @@ import { DashboardRightRail } from './DashboardRightRail';
 import { DashboardErrorBoundary } from './DashboardErrorBoundary';
 import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { PageMeta } from '@/components/ui/PageMeta';
-import { BoardlyLoader, BoardlySuspenseBoundary } from '@/components/ui/BoardlyLoader';
+import { BoardlyLoader } from '@/components/ui/BoardlyLoader';
 import { scheduleIdleTabPrefetch } from '@/lib/routePrefetch';
 import { perfMarkEnd } from '@/lib/perfMetrics';
 import React, { Suspense, useEffect, useState } from 'react';
@@ -35,14 +38,10 @@ const GuestUpgradeModal = React.lazy(() =>
   import('@/components/auth/GuestUpgradeModal').then((m) => ({ default: m.GuestUpgradeModal }))
 );
 
-function SingleSuspenseOutlet() {
+function SingleSuspenseOutlet({ isOverview }: { isOverview: boolean }) {
   const currentOutlet = useOutlet();
-  return (
-    <BoardlySuspenseBoundary variant="page">
-      {currentOutlet}
-      <RouteMotionMarker />
-    </BoardlySuspenseBoundary>
-  );
+  const content = <>{currentOutlet}<RouteMotionMarker /></>;
+  return isOverview ? <DashboardHomeBoundary>{content}</DashboardHomeBoundary> : content;
 }
 
 export function DashboardShell() {
@@ -57,6 +56,7 @@ export function DashboardShell() {
     isSigningOut,
   } = useAuth();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const isAuthenticated = isUserAuthenticated(user, profileLoading, authStatus);
   const { showAds } = useShowAds();
   const { config: adsConfig } = useAdsConfig();
@@ -102,6 +102,9 @@ export function DashboardShell() {
     location.pathname === '/dashboard/' ||
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
+  useEffect(() => {
+    if (isOverviewRoute && isAuthenticated) void queryClient.prefetchQuery(dashboardArenaQuery);
+  }, [isOverviewRoute, isAuthenticated, queryClient]);
   const isNotificationsRoute =
     location.pathname === '/dashboard/notifications' ||
     location.pathname === '/notifications';
@@ -252,7 +255,7 @@ export function DashboardShell() {
         {isOverviewRoute && isSessionVerified && !isGuest && user?.email && !user.isAnonymous && (
           <PracticeEmailConsent key={user.uid} uid={user.uid} />
         )}
-        <SingleSuspenseOutlet />
+        <SingleSuspenseOutlet isOverview={isOverviewRoute} />
       </DashboardErrorBoundary>
     </main>
   );

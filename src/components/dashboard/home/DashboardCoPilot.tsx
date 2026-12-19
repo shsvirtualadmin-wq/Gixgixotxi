@@ -5,6 +5,7 @@ import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Trophy } 
 import { routes } from '@/utils/routes';
 import { formatLiveCountdown, formatPktDateTime, getServerNowMs } from '@/utils/grandLineSchedule';
 import { getUpNextArenaSchedule } from './upNextArenaSchedule';
+import { dashboardArenaQuery } from './dashboardArenaQuery';
 import type { D1WeakChapterItem } from '@/services/universityMcqService';
 import { getNextStudyAction } from './nextStudyAction';
 import './dashboardNextPractice.css';
@@ -15,6 +16,7 @@ interface DashboardCoPilotProps {
   weakChapters: readonly D1WeakChapterItem[];
   questionsSolved: number;
   viewerUid?: string | null;
+  viewerReady?: boolean;
   onPractice: () => void;
   onPracticeTopic: (topic: D1WeakChapterItem) => void;
 }
@@ -23,6 +25,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   weakChapters,
   questionsSolved,
   viewerUid,
+  viewerReady = true,
   onPractice,
   onPracticeTopic,
 }: DashboardCoPilotProps) {
@@ -30,12 +33,9 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   const [clockRevision, refreshClock] = useReducer((tick: number) => tick + 1, 0);
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
   const publicTests = useQuery({
-    queryKey: ['dashboard-up-next-arena'],
-    queryFn: async () => (await import('@/services/ambassadorTestService')).getAllPublicGrandLineTests(),
-    staleTime: 30_000,
+    ...dashboardArenaQuery,
     refetchInterval: 45_000,
     refetchOnWindowFocus: true,
-    retry: false,
   });
   const now = getServerNowMs();
   const publicSchedule = getUpNextArenaSchedule(publicTests.data ?? [], NO_COMPLETED_TESTS, now);
@@ -43,7 +43,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   const attempts = useQuery({
     queryKey: ['dashboard-up-next-arena-attempts', viewerUid],
     queryFn: async () => (await import('@/services/ambassadorTestService')).getMyTestAttempts(),
-    enabled: Boolean(viewerUid) && hasPublicLive,
+    enabled: viewerReady && Boolean(viewerUid) && hasPublicLive,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
     retry: false,
@@ -55,7 +55,10 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   const { live, nextUpdateMs } = completed.size > 0
     ? getUpNextArenaSchedule(publicTests.data ?? [], completed, now)
     : publicSchedule;
-  const waitingForAttempts = Boolean(viewerUid && hasPublicLive && attempts.isPending && !attempts.isPaused);
+  const waitingForPublic = publicTests.isPending ||
+    (!hasPublicLive && publicTests.isStale && publicTests.isFetching && !publicTests.isFetchedAfterMount);
+  const waitingForAttempts = hasPublicLive && (!viewerReady ||
+    (Boolean(viewerUid) && attempts.isPending && !attempts.isPaused));
 
   useEffect(() => {
     if (nextUpdateMs === null || !visible) return;
@@ -72,7 +75,17 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
 
-  if (live.length > 0 && !waitingForAttempts) {
+  // A request that has not settled is not evidence that there are no live tests.
+  if (waitingForPublic || waitingForAttempts) {
+    return (
+      <section className="db-c db-next-practice db-next-practice-loading" aria-label="Up next" aria-busy="true" data-boardly-motion-static>
+        <span className="db-next-practice-loading-label">Up next</span>
+        <span role="status">{publicTests.isPaused ? 'Waiting for a connection…' : 'Checking live mocks…'}</span>
+      </section>
+    );
+  }
+
+  if (live.length > 0) {
     const index = Math.max(0, live.findIndex(({ test }) => test.id === selectedTestId));
     const { test, closesAt } = live[index];
     const showAdjacent = (offset: number) => {

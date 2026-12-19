@@ -260,9 +260,8 @@
           }
           var p = window.location.pathname.toLowerCase();
           if (
-            p.startsWith('/commons') ||
-            p.startsWith('/dashboard/commons') ||
-            p === '/dashboard'
+            p === '/commons' || p.startsWith('/commons/') ||
+            p === '/dashboard/commons' || p.startsWith('/dashboard/commons/')
           ) {
             window.__BOARDLY_EARLY_POSTS__ = fetch('/api/posts?limit=20&offset=0&sort=newest', {
               credentials: 'same-origin',

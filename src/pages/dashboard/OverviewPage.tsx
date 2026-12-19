@@ -9,7 +9,7 @@ import { MockRegistrationNudge } from '@/components/grand-line/MockRegistration'
 import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useWallet } from '@/hooks/useWallet';
@@ -168,9 +168,9 @@ export function OverviewPage() {
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
   const { user, profile, loading: profileLoading } = useUserProfile();
-  const { isGuest, user: authenticatedUser } = useAuth();
+  const { authStatus, isGuest, user: authenticatedUser } = useAuth();
   const { t, formatNumber } = useLanguage();
-  const { kobanBalance, balanceLoaded, walletError } = useWallet();
+  const { kobanBalance, balanceLoaded, inventoryLoaded, walletError } = useWallet();
   const effectivePlan = useEffectivePlan();
   const { config: plansConfig, loading: plansLoading } = usePlansConfig();
   const isPro = effectivePlan.isUnlimited;
@@ -1109,10 +1109,11 @@ export function OverviewPage() {
             aria-label="Koban balance"
           >
             <KobanIcon size={20} decorative />
-            <CountUpNumber
-              value={balanceLoaded && !walletError ? kobanBalance : null}
-              placeholder="—"
-            />
+            <span className="tabular-nums">
+              {inventoryLoaded && balanceLoaded && !walletError && kobanBalance !== null
+                ? formatNumber(kobanBalance)
+                : '—'}
+            </span>
           </button>
         </div>
 
@@ -1143,17 +1144,11 @@ export function OverviewPage() {
           weakChapters={visibleWeakChapters}
           questionsSolved={d1Stats.questionsSolved}
           viewerUid={isGuest ? null : authenticatedUser?.uid}
+          viewerReady={authStatus !== 'loading' && (authStatus === 'unauthenticated' || Boolean(authenticatedUser?.uid) || isGuest)}
           onPractice={openPractice}
           onPracticeTopic={handleDrillWeakChapter}
         />
 
-        <button type="button" className="text-sm min-h-11 font-semibold text-[var(--accent-text)]" onClick={() => navigate('/dashboard/history?study=plan')}>
-          Study plan · Progress · Mistake vault →
-        </button>
-        <nav aria-label="More study tools" className="flex flex-wrap gap-2">
-          <Link to="/dashboard/arena?tab=mock-exams" className="btn-outline inline-flex items-center min-h-11 px-3">Boardly Arena</Link>
-          <Link to="/study-material" className="btn-outline inline-flex items-center min-h-11 px-3">Study Material</Link>
-        </nav>
         {/* 5. University Test Banks (Hero Carousel) */}
         <UniversityBanksCarousel
           universities={liveUniversities}

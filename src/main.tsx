@@ -34,26 +34,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   document.documentElement.setAttribute('data-build-id', buildInfo.buildId);
   if (buildInfo.buildTime) document.documentElement.setAttribute('data-build-time', buildInfo.buildTime);
 
-  if (import.meta.env.PROD && buildInfo.buildId && buildInfo.buildId !== 'dev') {
-    let lastVersionCheckMs = 0;
-    const checkForNewerBuild = () => {
-      const now = Date.now();
-      if (Date.now() - lastVersionCheckMs < 30_000) return;
-      lastVersionCheckMs = Date.now();
-      fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store', credentials: 'same-origin' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { buildId?: string } | null) => {
-          if (data?.buildId && data.buildId !== buildInfo.buildId) {
-            console.warn(`[Boardly] Newer build detected (running=${buildInfo.buildId}, deployed=${data.buildId}); reloading fresh bundle.`);
-            performCacheBustingReload(false);
-          }
-        }).catch(() => {});
-    };
-    window.addEventListener('load', () => setTimeout(checkForNewerBuild, 2000));
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') checkForNewerBuild();
-    });
-  }
+  // Don't interrupt an already working screen just because a new release is
+  // available. The error handlers below still recover missing JS/CSS chunks.
 }
 
 function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {

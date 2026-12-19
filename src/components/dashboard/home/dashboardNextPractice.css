@@ -231,3 +231,17 @@
   from { opacity: .75; }
   to { opacity: 1; }
 }
+
+
+.db-next-practice.db-next-practice-loading {
+  grid-template-columns: 1fr;
+  align-content: center;
+  gap: 4px;
+  min-block-size: 132px;
+  font-size: .85rem;
+  color: var(--text-muted);
+}
+.db-next-practice-loading-label {
+  color: var(--text);
+  font-weight: 750;
+}
