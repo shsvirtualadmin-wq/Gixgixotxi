@@ -3,7 +3,8 @@ import { KobanIcon } from '@/components/koban/KobanIcon';
 import { MockRegistrationEditor } from '@/components/grand-line/MockRegistration';
 import { ExaminerWorkspaceOverview } from '@/components/examiner/ExaminerWorkspaceOverview';
 import { getExaminerOverview } from '@/utils/examinerWorkspace';
-import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import './examinerStudio.css';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useBodyScrollLock } from '@/utils/scrollLock';
@@ -17,7 +18,10 @@ import {
   Pencil,
   CheckCircle2,
   AlertCircle,
-  Compass,
+  Radio,
+  LayoutDashboard,
+  ClipboardList,
+  Search,
   Download,
   Award,
   Users,
@@ -37,7 +41,6 @@ import {
 } from 'lucide-react';
 import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
 import { UserBadges } from '@/components/ui/UserBadges';
-import { Logo } from '@/components/ui/Logo';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import {
@@ -71,7 +74,7 @@ import {
   computeGrandLineTestStatus,
   getServerNowMs,
 } from '@/utils/grandLineSchedule';
-import { BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
+import { GRAND_LINE_NAME } from '@/constants/branding';
 import { showApiToast } from '@/lib/api';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import {
@@ -90,7 +93,19 @@ const SUBJECT_OPTIONS = [
   'Full Mock',
 ];
 
-type CaptainTab = 'tests' | 'results' | 'grants';
+type CaptainTab = 'overview' | 'tests' | 'results' | 'grants';
+type TestFilter = 'all' | 'live' | 'scheduled' | 'draft' | 'ended';
+const TEST_FILTERS: ReadonlyArray<{ id: TestFilter; label: string }> = [
+  { id: 'all', label: 'All tests' }, { id: 'live', label: 'Live' },
+  { id: 'scheduled', label: 'Scheduled' }, { id: 'draft', label: 'Drafts' },
+  { id: 'ended', label: 'Ended' },
+];
+const STUDIO_TABS = [
+  { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
+  { id: 'tests', label: 'Tests', Icon: ClipboardList },
+  { id: 'results', label: 'Analytics', Icon: BarChart3 },
+  { id: 'grants', label: 'Rewards', Icon: Award },
+] as const;
 
 function getRankSquareClass(rank: number): string {
   if (rank === 1) return 'ncd-rank-square ncd-rank-square--1';
@@ -174,8 +189,19 @@ export function AmbassadorDashboardPage() {
   const { subscriptionPlan: ownSubscriptionPlan } = useEffectivePlan();
   const nowMs = useServerSyncedClock(1000);
 
-  // Active tab: My Quizzes | Live Results | Grants
-  const [activeTab, setActiveTab] = useState<CaptainTab>('tests');
+  const [activeTab, setActiveTab] = useState<CaptainTab>('overview');
+  const [testFilter, setTestFilter] = useState<TestFilter>('all');
+  const [testSearch, setTestSearch] = useState('');
+  const workspaceNavRef = useRef<HTMLElement>(null);
+  const openSection = (section: CaptainTab, filter?: TestFilter) => {
+    if (filter) {
+      setTestFilter(filter);
+      setTestSearch('');
+    }
+    setOpenOverflowTestId(null);
+    setActiveTab(section);
+    workspaceNavRef.current?.scrollIntoView({ block: 'nearest' });
+  };
 
   // Data state
   const [myTests, setMyTests] = useState<AmbassadorCustomTest[]>([]);
@@ -220,18 +246,6 @@ export function AmbassadorDashboardPage() {
   const [draftOptC, setDraftOptC] = useState('');
   const [draftOptD, setDraftOptD] = useState('');
   const [draftCorrect, setDraftCorrect] = useState<number>(0);
-
-  // Sliding tab bar refs & state
-  const tabTrackRef = useRef<HTMLDivElement | null>(null);
-  const tabBtnRefs = useRef<Record<CaptainTab, HTMLButtonElement | null>>({
-    tests: null,
-    results: null,
-    grants: null,
-  });
-  const [tabPillMetric, setTabPillMetric] = useState<{ x: number; width: number }>({
-    x: 5,
-    width: 110,
-  });
 
   const clampQuestionCount = (raw: string): number => {
     const trimmed = raw.trim();
@@ -447,34 +461,18 @@ export function AmbassadorDashboardPage() {
   const displayedTests = nextMock
     ? [nextMock, ...myTests.filter((test) => test.id !== nextMock.id)]
     : myTests;
+  const testSearchTerm = testSearch.trim().toLowerCase();
+  const visibleTests = activeTab === 'tests' ? displayedTests.filter((test) =>
+    (testFilter === 'all' || computeGrandLineTestStatus(test, nowMs) === testFilter) &&
+    (!testSearchTerm || `${test.title} ${test.subject}`.toLowerCase().includes(testSearchTerm))
+  ) : [];
+  const overviewStatsReady = !loading && !workspaceError;
 
   const handleTestUpdated = (updated: AmbassadorCustomTest) => {
     setMyTests((previous) =>
       previous.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
     );
   };
-
-  // Measure sliding tab indicator position
-  const updateTabIndicator = useCallback(() => {
-    const trackEl = tabTrackRef.current;
-    const btnEl = tabBtnRefs.current[activeTab];
-    if (!trackEl || !btnEl) return;
-    const trackRect = trackEl.getBoundingClientRect();
-    const btnRect = btnEl.getBoundingClientRect();
-    setTabPillMetric({
-      x: Math.round(btnRect.left - trackRect.left),
-      width: Math.round(btnRect.width),
-    });
-  }, [activeTab]);
-
-  useLayoutEffect(() => {
-    updateTabIndicator();
-  }, [updateTabIndicator, testsCreatedCount, totalAttemptsCount, grantsUsedThisMonth]);
-
-  useEffect(() => {
-    window.addEventListener('resize', updateTabIndicator);
-    return () => window.removeEventListener('resize', updateTabIndicator);
-  }, [updateTabIndicator]);
 
   const resetDraftQuestion = () => {
     setDraftQ('');
@@ -713,253 +711,143 @@ export function AmbassadorDashboardPage() {
   };
 
   return (
-    <div className="ncd-root w-full max-w-full min-w-0 overflow-x-hidden space-y-5 pb-[calc(96px+env(safe-area-inset-bottom,0px))]">
-      {/* ── 1. HEADER CARD (28px radius, 24px padding) & 2. STAT TILES ────────── */}
-      <div className="ncd-card">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex items-center gap-3 flex-wrap">
-              <Logo
-                compact
-                height={24}
-                style={{ color: 'var(--cw-text)' }}
-              />
-              <div className="ncd-chip-red w-fit">
-                <Award size={12} aria-hidden="true" />
-                <span>{BOARDLY_EXAMINER_SINGULAR} Panel</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
-              <h1
-                className="font-heading tracking-tight leading-none break-words hyphens-none"
-                style={{
-                  fontSize: 'clamp(28px, 6vw, 38px)',
-                  color: 'var(--cw-text)',
-                }}
-              >
-                Examiner Dashboard
-              </h1>
-              <UserBadges
-                planTier={ownSubscriptionPlan}
-                isAdmin={Boolean(isAdmin || isSuperAdmin)}
-                isExaminer={isCaptain}
-                preferExplicitProps
-                size="md"
-              />
-            </div>
-            <p className="text-xs sm:text-sm break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
-              <span className="font-bold">{captainName}</span> · {GRAND_LINE_NAME} Live Quiz Host · Earn up to{' '}
-              <span className="font-bold" style={{ color: 'var(--cw-text)' }}>
-                5,000 Kobans/month
-              </span>
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              to="/grand-line"
-              title={`Explore ${GRAND_LINE_NAME}`}
-              aria-label={`Explore ${GRAND_LINE_NAME}`}
-              {...getNcdPressHandlers()}
-              className="ncd-btn ncd-glass min-h-[44px] px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap"
-              style={{ color: 'var(--cw-text)' }}
-            >
-              <Compass size={15} style={{ color: 'var(--cw-red-text)' }} className="shrink-0" />
-              <span>{GRAND_LINE_NAME}</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={openCreateModal}
-              {...getNcdPressHandlers()}
-              className="ncd-btn ncd-glass-red min-h-[44px] px-5 py-2.5 text-xs sm:text-sm whitespace-nowrap"
-            >
-              <Plus size={16} />
-              <span>Create Test</span>
-            </button>
+    <div className="ncd-root examiner-studio">
+      <header className="exs-header">
+        <div className="min-w-0">
+          <p className="exs-eyebrow">Boardly Arena</p>
+          <h1 className="font-heading">Examiner Studio</h1>
+          <p className="exs-muted">Manage tests and track student performance.</p>
+          <div className="exs-identity">
+            <strong className="min-w-0 break-words">{captainName}</strong>
+            <UserBadges planTier={ownSubscriptionPlan} isAdmin={Boolean(isAdmin || isSuperAdmin)}
+              isExaminer={isCaptain} preferExplicitProps size="md" />
           </div>
         </div>
-
-        {/* ── 2. STAT TILES (4 in a row on desktop, 2x2 on mobile) ───────────── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6 items-stretch">
-          <div className="ncd-stat-tile min-h-[96px] h-full flex flex-col justify-between min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium truncate"
-                style={{ color: 'var(--cw-muted)' }}
-              >
-                Tests created
-              </span>
-              <span className="ncd-stat-icon-badge shrink-0">
-                <FileSpreadsheet size={15} />
-              </span>
-            </div>
-            <p
-              className="font-heading text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
-              style={{ color: 'var(--cw-text)' }}
-            >
-              {loading ? '—' : testsCreatedCount}
-            </p>
-          </div>
-
-          <div className="ncd-stat-tile min-h-[96px] h-full flex flex-col justify-between min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium truncate"
-                style={{ color: 'var(--cw-muted)' }}
-              >
-                Total attempts
-              </span>
-              <span className="ncd-stat-icon-badge shrink-0">
-                <BarChart3 size={15} />
-              </span>
-            </div>
-            <p
-              className="font-heading text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
-              style={{ color: 'var(--cw-text)' }}
-            >
-              {loading ? '—' : totalAttemptsCount}
-            </p>
-          </div>
-
-          <div className="ncd-stat-tile min-h-[96px] h-full flex flex-col justify-between min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium truncate"
-                style={{ color: 'var(--cw-muted)' }}
-              >
-                Average score
-              </span>
-              <span className="ncd-stat-icon-badge shrink-0">
-                <Trophy size={15} />
-              </span>
-            </div>
-            <p
-              className="font-heading text-2xl sm:text-3xl mt-2 tabular-nums leading-none"
-              style={{ color: 'var(--cw-text)' }}
-            >
-              {loading ? '—' : `${averageScorePct}%`}
-            </p>
-          </div>
-
-          <div className="ncd-stat-tile min-h-[96px] h-full flex flex-col justify-between min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium truncate"
-                style={{ color: 'var(--cw-muted)' }}
-              >
-                Monthly grants
-              </span>
-              <span className="ncd-stat-icon-badge shrink-0">
-                <KobanIcon size={17} decorative />
-              </span>
-            </div>
-            <p
-              className="font-heading text-xl sm:text-2xl mt-2 tabular-nums leading-none"
-              style={{ color: 'var(--cw-text)' }}
-            >
-              {loading ? '—' : `${grantsUsedThisMonth.toLocaleString()}/${grantsMonthlyCap.toLocaleString()}`}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ── 3. TAB BAR: My Quizzes | Live Results | Grants + Refresh Glass Pill ─ */}
-      <div className="flex items-center justify-between gap-2.5 pb-1">
-        <div
-          ref={tabTrackRef}
-          role="tablist"
-          aria-label="Captain workspace sections"
-          className="ncd-tab-track overflow-x-auto no-scrollbar max-w-full"
-        >
-          {/* Sliding Red Glass Pill */}
-          <div
-            aria-hidden="true"
-            className="ncd-tab-pill"
-            style={{
-              width: `${tabPillMetric.width}px`,
-              translate: `${tabPillMetric.x}px 0`,
-            }}
-          />
-
-          {(
-            [
-              { id: 'tests', label: 'My Quizzes', count: testsCreatedCount },
-              { id: 'results', label: 'Live Results', count: totalAttemptsCount },
-              { id: 'grants', label: 'Grants', count: grantSummary?.history.length ?? 0 },
-            ] as const
-          ).map((t) => {
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  tabBtnRefs.current[t.id] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(t.id)}
-                {...getNcdPressHandlers()}
-                className="ncd-btn relative z-10 min-h-[38px] px-3.5 sm:px-4 py-1.5 text-xs sm:text-sm font-bold shrink-0"
-                style={{
-                  color: active ? '#ffffff' : 'var(--cw-muted)',
-                }}
-              >
-                <span>{t.label}</span>
-                <span
-                  className="ncd-tab-count tabular-nums"
-                  style={{
-                    backgroundColor: active
-                      ? 'rgba(0, 0, 0, 0.24)'
-                      : 'var(--cw-card2)',
-                    color: active ? '#ffffff' : 'var(--cw-muted)',
-                  }}
-                >
-                  {t.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={loadCaptainWorkspace}
-          disabled={loading}
-          {...getNcdPressHandlers(loading)}
-          className="ncd-btn ncd-glass min-h-[44px] min-w-[44px] px-4 text-xs font-bold shrink-0"
-          style={{ color: 'var(--cw-text)' }}
-          title="Refresh workspace"
-          aria-label="Refresh workspace"
-        >
-          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+        <button type="button" onClick={loadCaptainWorkspace} disabled={loading}
+          className="ncd-btn ncd-glass exs-refresh" title="Refresh workspace" aria-label="Refresh workspace">
+          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
           <span className="hidden sm:inline">Refresh</span>
         </button>
-      </div>
+      </header>
 
-      {/* ── 4. TAB 1: MY TESTS ───────────────────────────────────────────────── */}
-      {activeTab === 'tests' && (
-        <div className="space-y-3">
-          {!loading && myTests.length > 0 && (
-            <div className="flex items-center justify-between gap-2 px-1">
-              <h2 className="font-heading text-lg font-bold">My Quizzes</h2>
-              <span className="text-sm" style={{ color: 'var(--cw-muted)' }}>
-                {myTests.length} {myTests.length === 1 ? 'test' : 'tests'}
-              </span>
+      <nav className="exs-nav" ref={workspaceNavRef} aria-label="Examiner Studio sections">
+        {STUDIO_TABS.map(({ id, label, Icon }) => (
+          <button type="button" key={id} aria-current={activeTab === id ? 'page' : undefined}
+            onClick={() => openSection(id)}>
+            <Icon size={18} aria-hidden="true" /><span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {workspaceError && activeTab !== 'tests' && (
+        <div className="ncd-card exs-error" role="alert">
+          <AlertCircle size={18} aria-hidden="true" />
+          <p>Could not refresh the workspace. <button type="button" onClick={loadCaptainWorkspace}>Try again</button></p>
+        </div>
+      )}
+
+      {activeTab === 'overview' && (
+        <div className="exs-content">
+          <section className="exs-hero" aria-labelledby="exs-create-title">
+            <div>
+              <p className="exs-hero-kicker">Build a quiz or a timed mock</p>
+              <h2 id="exs-create-title" className="font-heading">Create your next test.</h2>
+              <button type="button" onClick={openCreateModal} className="ncd-btn exs-hero-action">
+                <Plus size={17} aria-hidden="true" /> Create test
+              </button>
+            </div>
+            <ClipboardList className="exs-hero-icon" size={68} strokeWidth={1.4} aria-hidden="true" />
+          </section>
+
+          <section aria-label="Overview statistics">
+            <div className="exs-section-title"><h2>Overview</h2><span>Test activity</span></div>
+            <div className="exs-stat-grid">
+              {[
+                { label: 'Tests created', value: overviewStatsReady ? testsCreatedCount.toLocaleString() : '—', icon: <ClipboardList size={17} /> },
+                { label: 'Total attempts', value: overviewStatsReady ? totalAttemptsCount.toLocaleString() : '—', icon: <Users size={17} /> },
+                { label: 'Average score', value: overviewStatsReady && totalAttemptsCount > 0 ? `${averageScorePct}%` : '—', icon: <BarChart3 size={17} /> },
+                { label: 'Kobans earned this month', value: overviewStatsReady && grantSummary ? grantsUsedThisMonth.toLocaleString() : '—', icon: <KobanIcon size={19} decorative /> },
+              ].map(({ label, value, icon }) => (
+                <div key={label} className="ncd-stat-tile exs-stat">
+                  <span>{label}</span><span className="exs-stat-icon" aria-hidden="true">{icon}</span>
+                  <strong className="font-heading tabular-nums">{value}</strong>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section aria-label="Quick actions">
+            <div className="exs-section-title"><h2>Quick actions</h2></div>
+            <div className="exs-quick">
+              <Link to="/grand-line"><Radio size={21} aria-hidden="true" /><span>Live Arena</span></Link>
+              <button type="button" onClick={() => openSection('tests', 'scheduled')}><Calendar size={21} aria-hidden="true" /><span>Schedule</span></button>
+              <button type="button" onClick={() => openSection('results')}><BarChart3 size={21} aria-hidden="true" /><span>Analytics</span></button>
+            </div>
+          </section>
+
+          <div className="exs-overview-grid">
+            <section aria-label="Your tests">
+              <div className="exs-section-title">
+                <h2>Your tests</h2>
+                <button type="button" onClick={() => openSection('tests', 'all')}>View all</button>
+              </div>
+              <button type="button" className="ncd-card exs-manage" onClick={() => openSection('tests', 'all')}>
+                <ClipboardList size={22} aria-hidden="true" />
+                <span><strong>Manage your tests</strong><small>{overviewStatsReady ? `${testsCreatedCount} ${testsCreatedCount === 1 ? 'test' : 'tests'} created` : 'Find and manage your tests'}</small></span>
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            </section>
+            <section aria-label="Monthly rewards">
+              <div className="exs-section-title"><h2>Monthly rewards</h2></div>
+              <button type="button" className="ncd-card exs-rewards" onClick={() => openSection('grants')}>
+                <span><KobanIcon size={20} decorative /><strong>{overviewStatsReady && grantSummary ? `${grantsUsedThisMonth.toLocaleString()} / ${grantsMonthlyCap.toLocaleString()}` : 'View rewards'}</strong><ChevronRight size={17} aria-hidden="true" /></span>
+                {overviewStatsReady && grantSummary && (
+                  <progress max={Math.max(1, grantsMonthlyCap)} value={Math.max(0, Math.min(grantsUsedThisMonth, grantsMonthlyCap))}
+                    aria-label="Monthly Kobans earned" />
+                )}
+                <small>{overviewStatsReady && !grantSummary ? 'Reward details are currently unavailable.' : `Earn up to ${grantsMonthlyCap.toLocaleString()} Kobans per month.`}</small>
+              </button>
+            </section>
+          </div>
+
+          {!loading && !workspaceError && (
+            <div className="exs-overview-grid">
+              <ExaminerWorkspaceOverview
+                {...overview}
+                nowMs={nowMs}
+                onCreate={openCreateModal}
+                onUpdated={handleTestUpdated}
+                onReview={(testId) => {
+                  setSelectedResultTestId(testId);
+                  openSection('results');
+                }}
+              />
             </div>
           )}
-          {!loading && !workspaceError && (
-            <ExaminerWorkspaceOverview
-              {...overview}
-              nowMs={nowMs}
-              onCreate={openCreateModal}
-              onUpdated={handleTestUpdated}
-              onReview={(testId) => {
-                setSelectedResultTestId(testId);
-                setActiveTab('results');
-              }}
-            />
+        </div>
+      )}
+
+      {activeTab === 'tests' && (
+        <section className="exs-content" aria-label="Your tests">
+          <div className="exs-section-title exs-panel-title">
+            <div><h2>Your tests</h2><p>Find a test, edit it, or manage when it goes live.</p></div>
+            <button type="button" className="ncd-btn ncd-glass-red exs-primary" onClick={openCreateModal}>
+              <Plus size={16} aria-hidden="true" /> Create test
+            </button>
+          </div>
+          {!loading && !workspaceError && myTests.length > 0 && (
+            <div className="exs-test-tools">
+              <div className="exs-filters" role="group" aria-label="Filter tests by status">
+                {TEST_FILTERS.map(({ id, label }) => (
+                  <button key={id} type="button" aria-pressed={testFilter === id}
+                    onClick={() => { setOpenOverflowTestId(null); setTestFilter(id); }}>{label}</button>
+                ))}
+              </div>
+              <label className="exs-search"><Search size={17} aria-hidden="true" />
+                <input type="search" value={testSearch} aria-label="Search tests by title or subject"
+                  placeholder="Search by title or subject" onChange={(event) => setTestSearch(event.target.value)} />
+              </label>
+            </div>
           )}
           {loading ? (
             <LineLoader context="dashboard" variant="section" />
@@ -996,9 +884,14 @@ export function AmbassadorDashboardPage() {
                 <span>Create Your First Test</span>
               </button>
             </div>
+          ) : visibleTests.length === 0 ? (
+            <div className="ncd-card exs-empty">
+              <p>No tests match these filters.</p>
+              <button type="button" onClick={() => openSection('tests', 'all')} className="ncd-btn ncd-glass">Show all tests</button>
+            </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
-              {displayedTests.map((t) => {
+              {visibleTests.map((t) => {
                 const isNextMock = t.id === nextMock?.id && Boolean(t.startAt);
                 const isPublished = t.status === 'published';
                 const isPublic = t.visibility === 'public';
@@ -1103,7 +996,7 @@ export function AmbassadorDashboardPage() {
                                 type="button"
                                 onClick={() => {
                                   setSelectedResultTestId(t.id);
-                                  setActiveTab('results');
+                                  openSection('results');
                                 }}
                                 {...getNcdPressHandlers()}
                                 className="ncd-btn ncd-glass min-h-[38px] px-3.5 py-1.5 text-xs whitespace-nowrap"
@@ -1218,7 +1111,7 @@ export function AmbassadorDashboardPage() {
                                   type="button"
                                   onClick={() => {
                                     setSelectedResultTestId(t.id);
-                                    setActiveTab('results');
+                                    openSection('results');
                                   }}
                                   {...getNcdPressHandlers()}
                                   className="ncd-btn ncd-glass flex-1 min-h-[40px] px-3.5 py-2 text-xs whitespace-nowrap"
@@ -1355,13 +1248,14 @@ export function AmbassadorDashboardPage() {
               })}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* ── 5 & 6. TAB 2: RESULTS & STUDENT SCORES/RANKING ───────────────────── */}
       {activeTab === 'results' && (
-        <div className="space-y-4">
-          {myTests.length === 0 ? (
+        <div className="exs-content">
+          <div className="exs-section-title exs-panel-title"><div><h2>Analytics</h2><p>Review attempts, rankings, and question performance.</p></div></div>
+          {loading && myTests.length === 0 ? <LineLoader context="dashboard" variant="section" /> : myTests.length === 0 ? (
             <div className="ncd-card text-center py-10">
               <Trophy
                 size={32}
@@ -1377,58 +1271,15 @@ export function AmbassadorDashboardPage() {
             </div>
           ) : (
             <>
-              {/* 5. Results test picker card */}
-              <div className="ncd-card space-y-3.5">
-                <label
-                  className="block text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--cw-muted)' }}
-                >
-                  SELECT TEST TO VIEW STUDENT RANKINGS
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-stretch">
-                  {myTests.map((t) => {
-                    const isSelected = selectedResultTestId === t.id;
-                    const aCount = Number(t.attemptsCount) || 0;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setSelectedResultTestId(t.id)}
-                        {...getNcdPressHandlers()}
-                        className={`ncd-picker-btn min-h-[64px] w-full min-w-0 flex items-center justify-between gap-3 ${
-                          isSelected ? 'is-selected' : ''
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p
-                            title={t.title}
-                            className="text-xs sm:text-sm font-bold break-words hyphens-none [word-break:normal] line-clamp-2"
-                            style={{ color: 'var(--cw-text)' }}
-                          >
-                            {t.title}
-                          </p>
-                          <p
-                            className="text-[11px] mt-1 tabular-nums flex items-center gap-1.5 flex-wrap"
-                            style={{ color: 'var(--cw-muted)' }}
-                          >
-                            <span className="whitespace-nowrap">{t.subject}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="whitespace-nowrap">
-                              {aCount} {aCount === 1 ? 'attempt' : 'attempts'}
-                            </span>
-                          </p>
-                        </div>
-                        <ChevronRight
-                          size={16}
-                          className="shrink-0"
-                          style={{
-                            color: isSelected ? 'var(--cw-red-text)' : 'var(--cw-muted)',
-                          }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="ncd-card exs-result-picker">
+                <label htmlFor="exs-result-test">Test to analyze</label>
+                <select id="exs-result-test" className="ncd-input" value={selectedResultTestId}
+                  onChange={(event) => setSelectedResultTestId(event.target.value)}>
+                  {!selectedResultTestId && <option value="">Choose a test</option>}
+                  {myTests.map((test) => (
+                    <option key={test.id} value={test.id}>{test.title} · {test.subject}</option>
+                  ))}
+                </select>
               </div>
 
               {/* 6. Student scores & ranking card */}
@@ -1650,9 +1501,14 @@ export function AmbassadorDashboardPage() {
 
       {/* ── 7. TAB 3: MONTHLY GRANTS (UP TO 5,000 KOBANS/MONTH) ──────────────── */}
       {activeTab === 'grants' && (
-        <div className="space-y-4">
+        <div className="exs-content">
+          <div className="exs-section-title exs-panel-title"><div><h2>Rewards</h2><p>Track monthly Kobans and your grant history.</p></div></div>
           {loading ? (
             <LineLoader context="dashboard" variant="section" />
+          ) : !grantSummary ? (
+            <div className="ncd-card exs-empty"><p>Reward details are currently unavailable.</p>
+              <button type="button" className="ncd-btn ncd-glass" onClick={loadCaptainWorkspace}>Try again</button>
+            </div>
           ) : (
             <>
               <div className="ncd-card space-y-4">
@@ -1682,7 +1538,7 @@ export function AmbassadorDashboardPage() {
                 {/* Progress bar */}
                 <div className="w-full h-2.5 rounded-full overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-amber-500 transition-all"
+                    className="h-full rounded-full exs-rewards-fill"
                     style={{
                       width: `${Math.min(100, Math.round((grantsUsedThisMonth / Math.max(1, grantsMonthlyCap)) * 100))}%`,
                     }}
@@ -1777,6 +1633,7 @@ export function AmbassadorDashboardPage() {
           <div
             role="dialog"
             aria-modal="true"
+            aria-labelledby="exs-editor-heading"
             data-fullscreen-modal="true"
             className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4"
           >
@@ -1787,7 +1644,7 @@ export function AmbassadorDashboardPage() {
               aria-hidden="true"
             />
             <div
-              className="ncd-root relative z-10 w-full h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-[28px] border flex flex-col overflow-hidden"
+              className="ncd-root examiner-studio-panel relative z-10 w-full h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-[28px] border flex flex-col overflow-hidden"
               style={{
                 backgroundColor: 'var(--cw-card)',
                 borderColor: 'var(--cw-line)',
@@ -1802,8 +1659,8 @@ export function AmbassadorDashboardPage() {
                 }}
               >
                 <div>
-                  <h2
-                    className="font-heading text-base sm:text-lg"
+                  <h2 id="exs-editor-heading"
+                    className="font-heading text-lg sm:text-xl"
                     style={{ color: 'var(--cw-text)' }}
                   >
                     {editingTestId ? 'Edit Examiner Test' : 'Create & Publish Test'}
@@ -1814,6 +1671,7 @@ export function AmbassadorDashboardPage() {
                 </div>
                 <button
                   type="button"
+                  aria-label="Close test editor"
                   onClick={() => !savingTest && setModalOpen(false)}
                   {...getNcdPressHandlers()}
                   className="ncd-btn ncd-glass w-9 h-9 rounded-full flex items-center justify-center shrink-0"
@@ -1830,13 +1688,14 @@ export function AmbassadorDashboardPage() {
                 className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-24 sm:pb-24 space-y-4"
               >
                 <div>
-                  <label
+                  <label htmlFor="exs-editor-title"
                     className="block text-xs font-bold mb-1.5"
                     style={{ color: 'var(--cw-text)' }}
                   >
                     Test Title *
                   </label>
                   <input
+                    id="exs-editor-title"
                     type="text"
                     required
                     value={title}
@@ -1848,13 +1707,14 @@ export function AmbassadorDashboardPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label
+                    <label htmlFor="exs-editor-subject"
                       className="block text-xs font-bold mb-1.5"
                       style={{ color: 'var(--cw-text)' }}
                     >
                       Subject
                     </label>
                     <select
+                      id="exs-editor-subject"
                       value={subject}
                       onChange={(e) => setSubject(e.target.value)}
                       className="ncd-input w-full px-4 py-2.5 text-xs sm:text-sm"
@@ -1868,7 +1728,7 @@ export function AmbassadorDashboardPage() {
                   </div>
 
                   <div>
-                    <label
+                    <label htmlFor="exs-editor-duration"
                       className="block text-xs font-bold mb-1.5"
                       style={{ color: 'var(--cw-text)' }}
                     >
@@ -1881,6 +1741,7 @@ export function AmbassadorDashboardPage() {
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]*"
+                      id="exs-editor-duration"
                       value={durationMinutes}
                       onChange={(e) => setDurationMinutes(e.target.value.replace(/\D/g, ''))}
                       onBlur={() => {
@@ -1931,7 +1792,7 @@ export function AmbassadorDashboardPage() {
                   </div>
 
                   <div>
-                    <label
+                    <label htmlFor="exs-editor-count"
                       className="block text-xs font-bold mb-1.5"
                       style={{ color: 'var(--cw-text)' }}
                     >
@@ -1941,6 +1802,7 @@ export function AmbassadorDashboardPage() {
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]*"
+                      id="exs-editor-count"
                       value={targetQuestionCount}
                       onChange={(e) => setTargetQuestionCount(e.target.value.replace(/\D/g, ''))}
                       onBlur={() =>
@@ -1966,6 +1828,7 @@ export function AmbassadorDashboardPage() {
                     >
                       <button
                         type="button"
+                        aria-pressed={visibility === 'public'}
                         onClick={() => setVisibility('public')}
                         {...getNcdPressHandlers()}
                         className={`ncd-btn py-1.5 text-xs ${
@@ -1980,6 +1843,7 @@ export function AmbassadorDashboardPage() {
                       </button>
                       <button
                         type="button"
+                        aria-pressed={visibility === 'private'}
                         onClick={() => setVisibility('private')}
                         {...getNcdPressHandlers()}
                         className={`ncd-btn py-1.5 text-xs ${
@@ -2216,6 +2080,7 @@ export function AmbassadorDashboardPage() {
           <div
             role="dialog"
             aria-modal="true"
+            aria-labelledby="exs-delete-title"
             data-fullscreen-modal="true"
             className="fixed inset-0 z-[200] flex items-center justify-center p-4"
           >
@@ -2224,13 +2089,13 @@ export function AmbassadorDashboardPage() {
               className="fixed inset-0 z-0 bg-black/50 backdrop-blur-md cursor-pointer"
               aria-hidden="true"
             />
-            <div className="ncd-root ncd-card relative z-10 w-full max-w-md space-y-4">
+            <div className="ncd-root examiner-studio-panel ncd-card relative z-10 w-full max-w-md space-y-4">
               <div className="flex items-start gap-3">
                 <div className="ncd-stat-icon-badge !w-10 !h-10 !rounded-xl shrink-0">
                   <ShieldAlert size={20} />
                 </div>
                 <div>
-                  <h3 className="font-heading text-base" style={{ color: 'var(--cw-text)' }}>
+                  <h3 id="exs-delete-title" className="font-heading text-base" style={{ color: 'var(--cw-text)' }}>
                     Delete Test?
                   </h3>
                   <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>
@@ -2255,7 +2120,7 @@ export function AmbassadorDashboardPage() {
                   disabled={Boolean(deletingTestId)}
                   {...getNcdPressHandlers(Boolean(deletingTestId))}
                   onClick={handleConfirmDeleteTest}
-                  className="ncd-btn ncd-glass-red relative overflow-hidden min-h-[42px] px-4 py-2 text-xs"
+                  className="ncd-btn exs-destructive relative overflow-hidden min-h-[42px] px-4 py-2 text-xs"
                 >
                   <Trash2 size={14} />
                   <span>{deletingTestId ? 'Deleting...' : 'Delete Permanently'}</span>

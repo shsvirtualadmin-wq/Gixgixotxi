@@ -25,7 +25,7 @@ export function ExaminerWorkspaceOverview({ nextMock, draft, completed, nowMs, o
         data-examiner-next-mock={nextMock ? true : undefined}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="ncd-font-doto text-lg font-bold">Next up</h2>
+          <h2 className="font-heading text-lg font-bold">Next up</h2>
           <span className="ncd-chip-red w-fit"><Calendar size={12} aria-hidden="true" />Next mock</span>
         </div>
         {nextMock?.startAt ? (
@@ -56,7 +56,7 @@ export function ExaminerWorkspaceOverview({ nextMock, draft, completed, nowMs, o
       </section>
 
       <section aria-label="Needs attention" className="ncd-card min-w-0 space-y-3">
-        <h2 className="ncd-font-doto text-lg font-bold">Needs attention</h2>
+        <h2 className="font-heading text-lg font-bold">Needs attention</h2>
         {draft || completed ? (
           <ul className="grid min-w-0 gap-2 lg:grid-cols-2">
             {draft && (
