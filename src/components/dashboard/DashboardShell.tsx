@@ -1,6 +1,7 @@
 import { useOutlet, useLocation, Navigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { dashboardArenaQuery } from './home/dashboardArenaQuery';
+import { DashboardRouteBoundary } from './DashboardRouteBoundary';
 import { DashboardHomeBoundary } from './home/DashboardHomeBoundary';
 import { useAuth } from '@/contexts/AuthContext';
 import { isUserAuthenticated } from '@/utils/homeUrl';
@@ -38,10 +39,12 @@ const GuestUpgradeModal = React.lazy(() =>
   import('@/components/auth/GuestUpgradeModal').then((m) => ({ default: m.GuestUpgradeModal }))
 );
 
-function SingleSuspenseOutlet({ isOverview }: { isOverview: boolean }) {
+function SingleSuspenseOutlet({ isOverview, pathname, isGuest }: { isOverview: boolean; pathname: string; isGuest: boolean }) {
   const currentOutlet = useOutlet();
   const content = <>{currentOutlet}<RouteMotionMarker /></>;
-  return isOverview ? <DashboardHomeBoundary>{content}</DashboardHomeBoundary> : content;
+  return isOverview
+    ? <DashboardHomeBoundary key={pathname}>{content}</DashboardHomeBoundary>
+    : <DashboardRouteBoundary pathname={pathname} isGuest={isGuest}>{content}</DashboardRouteBoundary>;
 }
 
 export function DashboardShell() {
@@ -255,7 +258,7 @@ export function DashboardShell() {
         {isOverviewRoute && isSessionVerified && !isGuest && user?.email && !user.isAnonymous && (
           <PracticeEmailConsent key={user.uid} uid={user.uid} />
         )}
-        <SingleSuspenseOutlet isOverview={isOverviewRoute} />
+        <SingleSuspenseOutlet isOverview={isOverviewRoute} pathname={location.pathname} isGuest={Boolean(isGuest)} />
       </DashboardErrorBoundary>
     </main>
   );

@@ -64,12 +64,6 @@ import {
 } from '@/utils/userStateSource';
 import { BOARDLY_PLANS, formatPlanLabel } from '@/lib/planTier';
 import { parseNotificationPreferences, type NotificationPreferences } from '@/lib/notificationPreferences';
-import { useAiChatHistoryPreference } from '@/hooks/useAiChatHistoryPreference';
-import { useAiCredits } from '@/hooks/useAiCredits';
-import {
-  deleteAllAiChatsFromFirestore,
-  setSaveChatHistoryPref,
-} from '@/services/aiMentorsService';
 import { SettingsPage } from './SettingsPage';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsProgressRow, SettingsRow } from './SettingsRow';
@@ -80,11 +74,17 @@ import {
   SettingsConfirmSheet,
 } from './SettingsSheet';
 import { CustomizeCapIcon } from './CustomizeCapIcon';
-import {
-  CustomizeHubFlow,
-  isCustomizeHubSection,
-  type CustomizeSubSectionId,
-} from './customize/CustomizeHubFlow';
+import { isCustomizeHubSection, type CustomizeSubSectionId } from './customize/customizeSections';
+
+const LazyCustomizeHubFlow = lazy(() =>
+  import('./customize/CustomizeHubFlow').then((m) => ({ default: m.CustomizeHubFlow }))
+);
+const LazySettingsAiPrivacy = lazy(() =>
+  import('./SettingsAiPrivacy').then((m) => ({ default: m.SettingsAiPrivacy }))
+);
+const LazySettingsAiUsageRow = lazy(() =>
+  import('./SettingsAiUsageRow').then((m) => ({ default: m.SettingsAiUsageRow }))
+);
 
 const LazySecurityCenterPages = lazy(() =>
   import('./SecurityCenterPages').then((m) => ({ default: m.SecurityCenterPages }))
@@ -325,7 +325,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   } = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
   const { kobanBalance, balanceLoaded, equipped: walletEquipped } = useWallet();
-  const aiCredits = useAiCredits();
   const { canChangeTheme, themeSetting, setTheme } = useTheme();
   const { smoothMode, setSmoothMode } = useSmoothMode();
   const {
@@ -458,10 +457,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   // Boardly AI Mentors privacy controls
   const accountUid = user?.uid ?? null;
-  const saveAiChatHistory = useAiChatHistoryPreference(accountUid);
-  const [deleteAiChatsConfirmOpen, setDeleteAiChatsConfirmOpen] = useState(false);
-  const [deletingAiChats, setDeletingAiChats] = useState(false);
-  const [aiDataFeedback, setAiDataFeedback] = useState<string | null>(null);
 
   // Notification preferences (persisted per user)
   const [notifState, setNotifState] = useState<{
@@ -694,81 +689,13 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   }
 
   if (section === 'boardly-ai') {
-    const handleConfirmDeleteAllAiChats = async () => {
-      if (!user?.uid) return;
-      setDeletingAiChats(true);
-      setAiDataFeedback(null);
-      try {
-        const deleted = await deleteAllAiChatsFromFirestore(user.uid);
-        setDeleteAiChatsConfirmOpen(false);
-        setAiDataFeedback(
-          deleted > 0
-            ? `Deleted ${deleted} saved AI chat${deleted === 1 ? '' : 's'}.`
-            : 'No saved AI chats were found.'
-        );
-      } catch (err: any) {
-        setDeleteAiChatsConfirmOpen(false);
-        setAiDataFeedback(err?.message || 'Could not delete AI chats. Try again.');
-      } finally {
-        setDeletingAiChats(false);
-      }
-    };
-
+    const onBack = () => goBackFromSection('privacy');
     return (
-      <SettingsPage
-        title={t('settings.boardlyAi')}
-        onBack={() => goBackFromSection('privacy')}
-        scrollContainer={scrollContainer}
-      >
-        <SettingsGroup label={t('ai.title')}>
-          <SettingsRow
-            icon={<AiMentorIcon />}
-            label={t('nav.aiMentors')}
-            subtitle="Noor, Zain, Sehar, Hamza, Mahnoor & Aisha"
-            onClick={() => navigateTo('/dashboard/ai')}
-          />
-        </SettingsGroup>
-
-        <SettingsGroup
-          label={t('ai.history')}
-          helperText={t('settings.boardlyAiSub')}
-        >
-          <SettingsToggleRow
-            icon={<MessageCircle />}
-            label={t('ai.history')}
-            checked={saveAiChatHistory}
-            onChange={(val) => setSaveChatHistoryPref(accountUid, val)}
-          />
-        </SettingsGroup>
-
-        <SettingsGroup danger>
-          <SettingsRow
-            icon={<Trash2 />}
-            label={t('common.delete')}
-            subtitle={t('ai.history')}
-            tone="danger"
-            chevron="none"
-            onClick={() => setDeleteAiChatsConfirmOpen(true)}
-          />
-        </SettingsGroup>
-
-        {aiDataFeedback && (
-          <p className="px-4 text-[13px] font-medium text-start" style={{ color: 'var(--accent)' }}>
-            {aiDataFeedback}
-          </p>
-        )}
-
-        <SettingsConfirmSheet
-          open={deleteAiChatsConfirmOpen}
-          onClose={() => setDeleteAiChatsConfirmOpen(false)}
-          title={t('common.delete')}
-          description={t('settings.boardlyAiSub')}
-          confirmLabel={t('common.delete')}
-          tone="danger"
-          loading={deletingAiChats}
-          onConfirm={handleConfirmDeleteAllAiChats}
-        />
-      </SettingsPage>
+      <Suspense fallback={<SettingsPage title={t('settings.boardlyAi')} onBack={onBack} scrollContainer={scrollContainer}>
+        <p role="status" className="text-sm text-[var(--text-muted)]">{t('common.loading')}</p>
+      </SettingsPage>}>
+        <LazySettingsAiPrivacy accountUid={accountUid} navigateTo={navigateTo} onBack={onBack} scrollContainer={scrollContainer} />
+      </Suspense>
     );
   }
 
@@ -1103,23 +1030,27 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   if (isCustomizeHubSection(section)) {
     return (
-      <CustomizeHubFlow
-        activeSection={section}
-        onSelectSection={(next) => setSection(next)}
-        onBackToMain={() => goBackFromSection('main')}
-        onNavigate={navigateTo}
-        scrollContainer={scrollContainer}
-        uid={user?.uid}
-        isGuest={isGuest}
-        studentName={currentDisplayName}
-        isPro={isPro}
-        isPlus={isPlus}
-        themeSetting={themeSetting}
-        appearanceLabels={appearanceLabels}
-        onSelectTheme={setTheme}
-        smoothMode={smoothMode}
-        onToggleSmoothMode={setSmoothMode}
-      />
+      <Suspense fallback={<SettingsPage title={t('settings.customize')} onBack={() => goBackFromSection('main')} scrollContainer={scrollContainer}>
+        <p role="status" className="text-sm text-[var(--text-muted)]">{t('common.loading')}</p>
+      </SettingsPage>}>
+        <LazyCustomizeHubFlow
+          activeSection={section}
+          onSelectSection={(next) => setSection(next)}
+          onBackToMain={() => goBackFromSection('main')}
+          onNavigate={navigateTo}
+          scrollContainer={scrollContainer}
+          uid={user?.uid}
+          isGuest={isGuest}
+          studentName={currentDisplayName}
+          isPro={isPro}
+          isPlus={isPlus}
+          themeSetting={themeSetting}
+          appearanceLabels={appearanceLabels}
+          onSelectTheme={setTheme}
+          smoothMode={smoothMode}
+          onToggleSmoothMode={setSmoothMode}
+        />
+      </Suspense>
     );
   }
 
@@ -1279,25 +1210,10 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           label="AI Mentors"
           helperText="Resets monthly on the 1st at 00:00 PKT"
         >
-          {(() => {
-            const monthlyLimit =
-              aiCredits.limit > 0
-                ? aiCredits.limit
-                : plansConfig[planTier]?.aiCreditsPerMonth ??
-                  BOARDLY_PLANS[planTier].limits.aiCreditsPerMonth;
-            const remainingMonthly = Math.max(0, Math.min(aiCredits.remaining, monthlyLimit));
-            return (
-              <SettingsProgressRow
-                label={t('settings.aiCreditsRemaining')}
-                percentRemaining={Math.max(
-                  0,
-                  Math.min(100, Math.round((remainingMonthly / Math.max(1, monthlyLimit)) * 100))
-                )}
-                rightText={`${formatNumber(remainingMonthly)} / ${formatNumber(monthlyLimit)}`}
-                resetsText={t('test.resetsIn', { time: aiCredits.resetCountdown })}
-              />
-            );
-          })()}
+          <Suspense fallback={<p className="px-4 py-3 text-sm text-[var(--text-muted)]" role="status">{t('common.loading')}</p>}>
+            <LazySettingsAiUsageRow fallbackLimit={plansConfig[planTier]?.aiCreditsPerMonth ??
+              BOARDLY_PLANS[planTier].limits.aiCreditsPerMonth} />
+          </Suspense>
           {isPlanKnown && planTier === 'free' && (
             <SettingsRow
               icon={<Crown />}

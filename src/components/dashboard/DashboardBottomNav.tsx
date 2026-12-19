@@ -586,24 +586,18 @@ function DashboardBottomNavComponent() {
       if (!item) return;
 
       const btn = tabBtnRefs.current[tabId];
-      if (btn) showTooltip(btn, item.label);
+      const canHover = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+      if (btn && canHover) showTooltip(btn, item.label);
 
       // Ensure nav stays revealed after tab switch
       document.documentElement.removeAttribute('data-chrome-hidden');
       document.body.classList.remove('nh');
-
-      // Move indicator smoothly (for tabs that remain visible; for AI it slides right before route hides nav)
-      prevPlacedTabRef.current = tabId;
-      placeIndicator(tabId, true);
 
       markNavTapStart(tabId);
       perfMarkStart('tab_switch');
 
       if (item.navStoreId) {
         setOptimisticNavTab(item.navStoreId, false);
-        prefetchTabRouteAndData(item.navStoreId, user?.uid);
-      } else {
-        prefetchTabRouteAndData('ai', user?.uid);
       }
 
       if (item.onClick) {
@@ -616,7 +610,7 @@ function DashboardBottomNavComponent() {
         }
       }
     },
-    [location.pathname, navigate, placeIndicator, showTooltip, user?.uid]
+    [location.pathname, navigate, showTooltip]
   );
 
   // UNTOUCHABLE Hamburger Settings action — identical to original Boardly implementation
@@ -627,14 +621,13 @@ function DashboardBottomNavComponent() {
       markNavTapStart('menu');
       perfMarkStart('menu_open');
       setOptimisticNavTab('menu', false);
-      prefetchTabRouteAndData('menu', user?.uid);
       if (location.pathname !== '/settings') {
         navigate('/settings');
       } else {
         recordNavFirstPaint('menu');
       }
     },
-    [location.pathname, navigate, user?.uid]
+    [location.pathname, navigate]
   );
 
   // Nearest interactive tab helper (strictly ignores hamburger!)
@@ -1022,12 +1015,8 @@ function DashboardBottomNavComponent() {
                 aria-label={item.label}
                 title={item.label}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
-                onTouchStart={(e) => {
-                  e.stopPropagation();
-                  prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
-                }}
-                onMouseEnter={() => {
-                  prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
                 }}
                 onClick={(e) => {
                   e.preventDefault();
@@ -1059,12 +1048,8 @@ function DashboardBottomNavComponent() {
             aria-label={t('nav.menu')}
             title={t('nav.menu')}
             onKeyDown={(e) => handleTabKeyDown(e, INTERACTIVE_TAB_IDS.length)}
-            onTouchStart={(e) => {
-              e.stopPropagation();
-              prefetchTabRouteAndData('menu', user?.uid);
-            }}
-            onMouseEnter={() => {
-              prefetchTabRouteAndData('menu', user?.uid);
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') prefetchTabRouteAndData('menu', user?.uid);
             }}
             onClick={handleHamburgerSettingsClick}
             className="sdn-hb sdn-tab-btn pointer-events-auto"
