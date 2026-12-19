@@ -14,6 +14,7 @@ import { DashboardShell } from './components/dashboard/DashboardShell';
 import { AdminGuard } from './components/admin/AdminGuard';
 import { AdminNavigationStatus } from './components/admin/AdminNavigationStatus';
 import { RouteOpeningStatus } from './components/layout/RouteOpeningStatus';
+import { SafeComponentBoundary } from './components/ui/SafeComponentBoundary';
 import {
   clearChunkReloadGuard,
   isChunkLoadError,
@@ -262,12 +263,33 @@ import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
 import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 
-const StudyAlerts = lazy(() => import('./components/settings/customize/StudyAlerts').then(m=>({default:m.StudyAlerts})));
+const NoStudyAlerts = () => null;
+// Reminders are optional. A stale bundle or blocked download must not unmount the whole app.
+const StudyAlerts = lazy(async () => {
+  try {
+    const mod = await import('./components/settings/customize/StudyAlerts');
+    return { default: mod?.StudyAlerts ?? NoStudyAlerts };
+  } catch {
+    return { default: NoStudyAlerts };
+  }
+});
+
 function StudentTheme() {
   const { user, isGuest } = useThemeAccount();
   const plan = useThemePlan();
   const theme = useThemeController(Boolean(user && !isGuest && plan.status === 'ready' && plan.isMax));
-  return <ThemeContext.Provider value={theme}><AppInner />{user?.uid && <Suspense fallback={null}><StudyAlerts key={user.uid} uid={user.uid} guest={!!isGuest} /></Suspense>}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={theme}>
+      <AppInner />
+      {user?.uid && (
+        <SafeComponentBoundary name="Study alerts" key={user.uid}>
+          <Suspense fallback={null}>
+            <StudyAlerts uid={user.uid} guest={!!isGuest} />
+          </Suspense>
+        </SafeComponentBoundary>
+      )}
+    </ThemeContext.Provider>
+  );
 }
 
 function AppInner() {

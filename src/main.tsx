@@ -9,6 +9,7 @@ import {
   clearChunkRecoveryQueryParam,
   clearChunkReloadGuard,
   isChunkLoadError,
+  isOptionalStudyAlertsChunkError,
   performCacheBustingReload,
 } from '@/utils/chunkRecovery';
 import App from './App';
@@ -61,9 +62,14 @@ function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
+    const cause = (event as Event & { payload?: unknown }).payload;
+    if (isOptionalStudyAlertsChunkError(cause)) return;
     console.error('[Boardly] vite:preloadError:', event);
-    if (performCacheBustingReload(false)) event.preventDefault();
-    else renderFatalFallbackIfRootUnmounted('A newer version of Boardly is available. Please reload.');
+    // Keep Vite's original rejection intact. Cancelling this event resolves
+    // import() with undefined, which breaks lazy loaders that read a named export.
+    if (!performCacheBustingReload(false)) {
+      renderFatalFallbackIfRootUnmounted('A newer version of Boardly is available. Please reload.');
+    }
   });
   window.addEventListener('error', (event) => {
     const target = event.target as HTMLElement | null;
@@ -88,7 +94,7 @@ if (typeof window !== 'undefined') {
         console.error('[Boardly] Primary stylesheet token --bg missing after load; refreshing bundle.');
         performCacheBustingReload(false);
       }
-    } catch {}
+    } catch { /* Reading computed styles is best-effort. */ }
   });
   window.addEventListener('error', (event) => {
     const err = event.error || event.message;

@@ -12,6 +12,12 @@ export function isChunkLoadError(errOrMsg: unknown): boolean {
   );
 }
 
+// Ignore only a network failure that actually names the optional reminder asset.
+export function isOptionalStudyAlertsChunkError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return isChunkLoadError(err) && /\bStudyAlerts-[\w-]+\.js(?:\b|$)/.test(msg);
+}
+
 export function clearChunkReloadGuard(): void {
   try {
     sessionStorage.removeItem(CHUNK_RELOAD_KEY);
