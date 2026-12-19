@@ -1,16 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
 import {
   ArrowLeft,
   BookOpen,
   FileText,
   Filter,
+  Lock,
   Search,
   Sparkles,
   Upload,
   Eye,
-  X,
   RefreshCw,
   AlertCircle,
   Archive,
@@ -23,13 +23,17 @@ import { PageMeta } from '@/components/ui/PageMeta';
 import { useAuth } from '@/contexts/AuthContext';
 import { postingName } from '@/lib/profilePostPresentation';
 import { useWallet } from '@/hooks/useWallet';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { getHourlyPdfLimitForPlan } from '@/constants/limits';
+import { routes, resolveValidMcqSubject } from '@/utils/routes';
+import { listMaterialFilterValues, matchesMaterialFilter, normalizeMaterialBoard, normalizeMaterialClass } from '@/utils/studyMaterialFilters';
 import type { WizardPostType } from '@/components/commons/PostingWizardModal';
 const PostingWizardModal = React.lazy(() => import('@/components/commons/PostingWizardModal').then(m => ({default:m.PostingWizardModal})));
 import { useMaterialFeed } from './useMaterialFeed';
 import { createCommonsPost } from '@/services/commonsService';
 import { uploadCommonsAttachment } from '@/services/commonsUploadService';
 import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind, hasStudyMaterialContent } from '@/utils/studyMaterialAttachments';
-import { buildEntitySlug, maskPublicUserText } from '@/utils/privacy';
+import { buildEntitySlug, maskPublicUserText, sanitizeStudentDisplayName } from '@/utils/privacy';
 import { stripMarkdown } from '@/utils/stripMarkdown';
 import { resolveCreatedAtMs, formatRelativeTimePkt } from '@/utils/dateFormat';
 import type { CommonsFileAttachment, CommonsPostType } from '@/types/commons';
@@ -106,7 +110,9 @@ export const MaterialLibraryPage: React.FC = () => {
   }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, profile, isGuest } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const { user, profile, isGuest, authStatus } = useAuth();
+  const effectivePlan = useEffectivePlan();
   const wallet = useWallet();
 
   const isSignedIn = Boolean(user && !isGuest);
@@ -117,8 +123,21 @@ export const MaterialLibraryPage: React.FC = () => {
 
   const { data, isPending: loading, refetch: loadMaterials, isError } = useMaterialFeed(user?.uid);
   const fetchError = isError && !data ? 'Could not refresh study materials. Please try again.' : null;
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedType, setSelectedType] = useState<string>('all');
+  const searchQuery = params.get('q') || '';
+  const selectedType = params.get('type') || 'all';
+  const selectedBoard = normalizeMaterialBoard(params.get('board') || undefined);
+  const selectedClass = normalizeMaterialClass(params.get('class') || undefined);
+  const updateFilter = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (!value || (key !== 'q' && value === 'all')) next.delete(key);
+    else next.set(key, value);
+    setParams(next, { replace: true });
+  };
+  const resetFilters = () => navigate('/material', { replace: true });
+  const selectSubject = (value: string) => navigate({
+    pathname: value === 'all' ? '/material' : `/material/subject/${value}`,
+    search: params.toString(),
+  });
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
   const materials = useMemo(() => {
@@ -150,9 +169,9 @@ export const MaterialLibraryPage: React.FC = () => {
           type: String(p.type || 'notes'),
           subject: String(p.subject || 'General'),
           tags: Array.isArray(p.tags) ? p.tags : [],
-          board: String(p.board || 'All Boards'),
-          classLevel: String(p.classLevel || p.class_level || 'All Classes'),
-          authorName: p.isAnonymous ? String(p.anonymousAlias || "Anonymous Student") : String(p.authorName || p.author_name || 'Student Contributor'),
+          board: normalizeMaterialBoard(String(p.board || '')),
+          classLevel: normalizeMaterialClass(String(p.classLevel || p.class_level || '')),
+          authorName: p.isAnonymous ? String(p.anonymousAlias || "Anonymous Student") : sanitizeStudentDisplayName(p.authorName || p.author_name, p.authorUid || p.author_uid),
           authorUsername: p.authorUsername || p.author_username || undefined,
           createdAt: createdMs,
           downloadsCount: Number(p.downloadsCount ?? p.downloads_count ?? p.saveCount ?? 0),
@@ -165,10 +184,13 @@ export const MaterialLibraryPage: React.FC = () => {
       return studyItems;
   }, [data?.posts]);
 
-  const hasActiveFilterOrSearch =
-    activeSubjectSlug !== 'all' ||
-    selectedType !== 'all' ||
-    searchQuery.trim().length > 0;
+  const boardOptions = useMemo(() => listMaterialFilterValues(materials.map((item) => item.board)), [materials]);
+  const classOptions = useMemo(() => listMaterialFilterValues(materials.map((item) => item.classLevel)), [materials]);
+  const hasNonSubjectFilters = selectedType !== 'all' || selectedBoard !== 'all' ||
+    selectedClass !== 'all' || Boolean(searchQuery.trim());
+  const hasActiveFilterOrSearch = Boolean(activeSilo || (subject && !['general', 'all'].includes(rawSubjectParam))) || hasNonSubjectFilters;
+  const pdfLocked = isSignedIn && authStatus !== 'loading' && effectivePlan.status === 'ready' &&
+    !effectivePlan.isSuperAdmin && getHourlyPdfLimitForPlan(effectivePlan.plan) <= 0;
 
   const { config: adsConfig } = useAdsConfig();
   const materialFirstAfter = Math.max(1, adsConfig.slots.material_feed?.firstAfter || 4);
@@ -178,7 +200,9 @@ export const MaterialLibraryPage: React.FC = () => {
     return materials.filter((item) => {
       const description = maskPublicUserText(item.description).slice(0, 2000);
       if (!hasStudyMaterialContent(stripMarkdown(item.title) || item.title, stripMarkdown(description) || description, item.files?.length || 0)) return false;
+      if (subject && !activeSilo && !['general', 'all'].includes(rawSubjectParam)) return false;
       if (activeSilo && classifyStudyMaterialSubject(item) !== activeSilo.slug) return false;
+      if (!matchesMaterialFilter(item.board, selectedBoard) || !matchesMaterialFilter(item.classLevel, selectedClass)) return false;
       if (selectedType !== 'all' && item.type !== selectedType) {
         return false;
       }
@@ -188,15 +212,16 @@ export const MaterialLibraryPage: React.FC = () => {
           (item.title || '').toLowerCase().includes(q) ||
           (item.description || '').toLowerCase().includes(q) ||
           (item.subject || '').toLowerCase().includes(q) ||
-          (item.board || '').toLowerCase().includes(q)
+          (item.board !== 'all' && item.board.toLowerCase().includes(q)) ||
+          (item.classLevel !== 'all' && item.classLevel.toLowerCase().includes(q))
         );
       }
       return true;
     });
-  }, [materials, activeSilo, selectedType, query]);
+  }, [materials, activeSilo, selectedType, selectedBoard, selectedClass, query, subject, rawSubjectParam]);
 
   const gridRef = React.useRef<HTMLDivElement>(null);
-  const filterKey = JSON.stringify([activeSubjectSlug,selectedType,query]);
+  const filterKey = JSON.stringify([activeSubjectSlug, selectedType, selectedBoard, selectedClass, query]);
   const [cursor, setCursor] = React.useState({ key: filterKey, page: 0 });
   const pageCount = Math.ceil(filteredMaterials.length / 10);
   const page = cursor.key === filterKey ? Math.min(cursor.page, Math.max(0, pageCount - 1)) : 0;
@@ -216,6 +241,7 @@ export const MaterialLibraryPage: React.FC = () => {
               const firstFile = item.files?.[0];
               const fileTypeLabel = firstFile ? getStudyMaterialFileKind(firstFile) : hasContent ? 'Text note' : 'No notes or files';
               const sizeStr = formatFileSize(firstFile?.size);
+              const hasPdf = item.files.some((file) => getStudyMaterialFileKind(file) === 'PDF');
 
               return (
                 <React.Fragment key={item.id}>
@@ -236,6 +262,13 @@ export const MaterialLibraryPage: React.FC = () => {
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">
                             {typeLabel}
                           </span>
+                          {previewText && <span className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold border border-[var(--success-border)] text-[var(--text)]">Read free</span>}
+                          {hasPdf && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                              {pdfLocked && <Lock size={11} aria-hidden="true" />}
+                              {pdfLocked ? 'PDF locked' : isSignedIn ? 'PDF' : 'PDF · paid plan'}
+                            </span>
+                          )}
                         </div>
 
                         <Link
@@ -247,6 +280,11 @@ export const MaterialLibraryPage: React.FC = () => {
                       </div>
                     </div>
 
+                    {(item.classLevel !== 'all' || item.board !== 'all') && (
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {[item.classLevel, item.board].filter((value) => value !== 'all').join(' · ')}
+                      </p>
+                    )}
                     {hasContent && previewText && (
                       <p className="text-[13px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
                         {previewText}
@@ -274,7 +312,7 @@ export const MaterialLibraryPage: React.FC = () => {
                       className="bg-[var(--surface)] border border-[var(--border)] press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 text-[var(--text)] shrink-0"
                     >
                       <Eye className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                      <span>{firstFile ? 'Open files' : 'Open note'}</span>
+                      <span>{firstFile ? 'Open resource' : 'Open note'}</span>
                     </Link>
                   </div>
                   </article>
@@ -289,7 +327,7 @@ export const MaterialLibraryPage: React.FC = () => {
                   )}
                 </React.Fragment>
               );
-            }), [filteredMaterials, page, materialFirstAfter, materialFeedEveryN]);
+            }), [filteredMaterials, page, materialFirstAfter, materialFeedEveryN, pdfLocked, isSignedIn]);
 
   const handleOpenUpload = () => {
     if (!user) {
@@ -356,11 +394,15 @@ export const MaterialLibraryPage: React.FC = () => {
     ? `Browse ${activeSilo.name} study notes, chapter summaries, formula sheets, and solved past papers for Matric, FSc, O/A Levels, and Entry Tests.`
     : 'Access free Pakistani board & university entry test study notes, formula sheets, solved papers, and revision guides shared by top students and educators.';
 
+  const legacyPath = location.pathname.startsWith('/study-material');
+  const unknownSubject = Boolean(subject && !activeSilo && !['all', 'general'].includes(rawSubjectParam));
+  const practiceSubject = activeSilo ? resolveValidMcqSubject(activeSilo.slug) : null;
   const canonicalPath = activeSilo ? `/material/subject/${activeSilo.slug}` : '/material';
-  const shouldNoindex =
-    Boolean(activeSilo) ||
-    activeSubjectSlug !== 'all' ||
+  const shouldNoindex = legacyPath || unknownSubject || hasNonSubjectFilters ||
+    (Boolean(subject) && !activeSilo) ||
     (!loading && (Boolean(fetchError) || filteredMaterials.length === 0));
+
+  const filterSelectClass = 'min-w-0 w-full min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]';
 
   return (
     <div
@@ -459,97 +501,72 @@ export const MaterialLibraryPage: React.FC = () => {
             </p>
 
             {/* Full-width red "Upload Study Material" pill with glow */}
-            <div className="pt-2">
+            <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
                 onClick={handleOpenUpload}
-                className="boardly-red-pill press-scale w-full min-h-[50px] px-5 rounded-full text-sm font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer"
+                className="boardly-red-pill press-scale w-full sm:w-auto min-h-[44px] px-5 rounded-full text-sm font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
                 <span>Upload Study Material</span>
               </button>
+              {activeSilo && practiceSubject?.subjectSlug && (
+                <Link to={routes.mcqs(activeSilo.slug)} className="btn-outline min-h-11 px-4 inline-flex items-center justify-center text-sm">
+                  Practice {practiceSubject.label} MCQs
+                </Link>
+              )}
             </div>
           </div>
         </section>
 
-        {/* 4. SUBJECT CHIPS IN ONE HORIZONTALLY SCROLLABLE ROW WITH SHARED SLIDING RED PILL */}
-        <div
-          aria-label="Subject Filter"
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
-        >
-          <Link
-            to="/material"
-            className={`press-scale min-h-[48px] px-4 rounded-full inline-flex items-center justify-center text-xs font-bold tracking-wide whitespace-nowrap transition-colors ${
-              activeSubjectSlug === 'all'
-                ? 'boardly-red-pill text-white'
-                : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
-            }`}
-          >
-            All Subjects
-          </Link>
-          {SUBJECT_SILOS.map((s) => {
-            const active = activeSubjectSlug === s.slug;
-            return (
-              <Link
-                key={s.slug}
-                to={`/material/subject/${s.slug}`}
-                className={`press-scale min-h-[48px] px-4 rounded-full inline-flex items-center justify-center text-xs font-bold tracking-wide whitespace-nowrap transition-colors ${
-                  active
-                    ? 'boardly-red-pill text-white'
-                    : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
-                }`}
-              >
-                {s.name}
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* 5. ONE GLASS SEARCH PILL (S1) + RESOURCE-TYPE FILTER AS iOS-STYLE MENU CHIP */}
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="min-w-0 rounded-full bg-[var(--surface)] border border-[var(--border)] flex-1 min-h-[48px] px-4 flex items-center gap-2.5 transition-colors">
-            <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search notes, formula sheets, or chapters..."
-              aria-label="Search study material"
-              className="min-w-0 w-0 flex-1 bg-transparent text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="w-7 h-7 rounded-full bg-[var(--surface-2)] hover:bg-[var(--border)] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
+        <section aria-labelledby="material-filter-title" className="rounded-[24px] border border-[var(--border)] bg-[var(--surface-2)] p-3.5 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="material-filter-title" className="flex items-center gap-2 text-sm font-bold">
+              <Filter size={16} aria-hidden="true" /> Find study material
+            </h2>
+            {hasActiveFilterOrSearch && (
+              <button type="button" onClick={resetFilters} className="min-h-11 px-2 text-xs font-bold text-[var(--accent-text)]">
+                Clear filters
               </button>
             )}
           </div>
-
-          {/* Resource-Type Filter as an iOS-style Menu Chip */}
-          <div className="bg-[var(--surface)] border border-[var(--border)] min-h-[48px] px-4 flex items-center gap-2 shrink-0">
-            <Filter className="w-4 h-4 text-[var(--accent-text)] shrink-0 pointer-events-none" />
-            <select
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              aria-label="Filter by resource type"
-              className="min-w-0 max-w-full bg-transparent text-xs font-bold text-[var(--text)] outline-none cursor-pointer pr-2"
-            >
-              {RESOURCE_TYPE_OPTIONS.map((opt) => (
-                <option
-                  key={opt.id}
-                  value={opt.id}
-                  className="bg-[var(--surface)] text-[var(--text)]"
-                >
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+          <label className="min-w-0 rounded-xl bg-[var(--surface)] border border-[var(--border)] min-h-11 px-3 flex items-center gap-2">
+            <Search size={16} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <input type="search" value={searchQuery} onChange={(event) => updateFilter('q', event.target.value)}
+              placeholder="Search notes, papers or chapters" aria-label="Search study material"
+              className="w-full min-w-0 bg-transparent text-base text-[var(--text)] placeholder:text-[var(--text-muted)]" />
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <label className="min-w-0 space-y-1 text-xs font-semibold">Subject
+              <select aria-label="Subject" value={activeSilo?.slug || 'all'} className={filterSelectClass} onChange={(event) => selectSubject(event.target.value)}>
+                <option value="all">All subjects</option>
+                {SUBJECT_SILOS.map((item) => <option value={item.slug} key={item.slug}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 space-y-1 text-xs font-semibold">Class
+              <select aria-label="Class" value={selectedClass} className={filterSelectClass} onChange={(event) => updateFilter('class', event.target.value)}>
+                <option value="all">All classes</option>
+                {listMaterialFilterValues([...classOptions, selectedClass]).map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 space-y-1 text-xs font-semibold">Board
+              <select aria-label="Board" value={selectedBoard} className={filterSelectClass} onChange={(event) => updateFilter('board', event.target.value)}>
+                <option value="all">All boards</option>
+                {listMaterialFilterValues([...boardOptions, selectedBoard]).map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 space-y-1 text-xs font-semibold">Resource type
+              <select aria-label="Resource type" value={selectedType} className={filterSelectClass} onChange={(event) => updateFilter('type', event.target.value)}>
+                {RESOURCE_TYPE_OPTIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
           </div>
-        </div>
+          {!loading && !fetchError && (
+            <p role="status" className="text-xs text-[var(--text-secondary)]">
+              {filteredMaterials.length} {filteredMaterials.length === 1 ? 'resource' : 'resources'}
+            </p>
+          )}
+        </section>
 
         {/* 6. RESULTS AS GLASS CARDS / SKELETONS / ERROR / EMPTY STATES */}
         {loading ? (
@@ -595,18 +612,11 @@ export const MaterialLibraryPage: React.FC = () => {
                 No study materials match your current filter
               </h2>
               <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto">
-                Try clearing your search or switching to All Subjects and All Resource
-                Types.
+                Try a broader search or clear one of your filters.
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedType('all');
-                  if (activeSubjectSlug !== 'all') {
-                    navigate('/material');
-                  }
-                }}
+                onClick={resetFilters}
                 className="bg-[var(--surface)] border border-[var(--border)] press-scale min-h-[48px] px-5 rounded-full text-xs font-bold text-[var(--text)] cursor-pointer"
               >
                 Reset Filters
