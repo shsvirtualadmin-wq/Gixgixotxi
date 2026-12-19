@@ -91,7 +91,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
             <div>
               {closesAt !== null ? (
                 <>
-                  <span>Time left to join</span>
+                  <span>Mock closes in</span>
                   <time dateTime={new Date(closesAt).toISOString()} title={`Closes ${formatPktDateTime(closesAt)}`}>
                     {formatLiveCountdown(closesAt, now, true)}
                   </time>
@@ -104,9 +104,13 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
               )}
             </div>
           </div>
-          <p>{closesAt !== null
-            ? `Closes ${formatPktDateTime(closesAt)}${test.durationMinutes > 0 ? ` · ${test.durationMinutes} min per attempt` : ''}`
-            : 'No closing time set'}</p>
+          {closesAt !== null ? (
+            <p>
+              Closes {formatPktDateTime(closesAt)}<br />
+              {test.durationMinutes > 0 ? `Up to ${test.durationMinutes} min. ` : ''}
+              Answers lock at closing.
+            </p>
+          ) : <p>No closing time set</p>}
         </div>
         <footer className="db-arena-spotlight-footer">
           <Link to={routes.grandLineTest(test.id, test.title)} className="db-arena-spotlight-cta">
