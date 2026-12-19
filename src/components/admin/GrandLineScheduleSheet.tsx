@@ -194,8 +194,12 @@ export const GrandLineScheduleSheet: React.FC<{
   const initialReason = useMemo(() => (test?.reason ? String(test.reason).trim() : ''), [test?.reason]);
   const initialCloseAll = useMemo(() => Boolean(test?.forceCloseAttemptsAt), [test?.forceCloseAttemptsAt]);
 
-  const parsedStartMs = useMemo(() => pktDatetimeLocalToMs(startLocalPkt), [startLocalPkt]);
-  const parsedEndMs = useMemo(() => pktDatetimeLocalToMs(endLocalPkt), [endLocalPkt]);
+  // An untouched datetime-local control must not round a server timestamp down
+  // to minutes (or turn an unchanged deadline into an edit).
+  const startChanged = startLocalPkt !== msToPktDatetimeLocal(initialStartMs);
+  const endChanged = endLocalPkt !== msToPktDatetimeLocal(initialEndMs);
+  const parsedStartMs = startChanged ? pktDatetimeLocalToMs(startLocalPkt) : initialStartMs;
+  const parsedEndMs = endChanged ? pktDatetimeLocalToMs(endLocalPkt) : initialEndMs;
 
   const validationError = useMemo(() => {
     if (startLocalPkt.trim() && !parsedStartMs) {
@@ -219,17 +223,14 @@ export const GrandLineScheduleSheet: React.FC<{
   }, [parsedEndMs, nowMs, validationError]);
 
   const hasChanges = useMemo(() => {
-    if ((parsedStartMs ?? null) !== (initialStartMs ?? null)) return true;
-    if ((parsedEndMs ?? null) !== (initialEndMs ?? null)) return true;
+    if (startChanged || endChanged) return true;
     if (statusMode !== initialMode) return true;
     if (reason.trim() !== initialReason) return true;
     if (statusMode === 'forceEnded' && closeAllAttemptsNow !== initialCloseAll) return true;
     return false;
   }, [
-    parsedStartMs,
-    initialStartMs,
-    parsedEndMs,
-    initialEndMs,
+    startChanged,
+    endChanged,
     statusMode,
     initialMode,
     reason,
@@ -238,16 +239,24 @@ export const GrandLineScheduleSheet: React.FC<{
     initialCloseAll,
   ]);
 
-  const previewTest: GrandLineScheduleTestLike = useMemo(
-    () => ({
-      status: test?.status ?? 'published',
-      visibility: test?.visibility ?? 'public',
+  const previewTest: GrandLineScheduleTestLike = useMemo(() => {
+    const visibility = test?.visibility ?? 'public';
+    const currentStatus = test?.status ?? 'published';
+    const forceStart = statusMode === 'forceLive' && initialMode !== 'forceLive';
+    const scheduleDraft = statusMode === 'auto' && (startChanged || endChanged) &&
+      (parsedStartMs || parsedEndMs) && visibility === 'public' && currentStatus === 'draft';
+    const status = forceStart || scheduleDraft ? 'published' : currentStatus;
+    return {
+      status,
+      visibility,
       startAt: parsedStartMs,
       endAt: parsedEndMs,
-      statusMode,
-    }),
-    [test?.status, test?.visibility, parsedStartMs, parsedEndMs, statusMode]
-  );
+      statusMode: visibility === 'private' || status === 'draft' || status === 'unpublished' ? 'draft' : statusMode,
+      resultsFinalised: statusMode === 'forceLive' ? false : test?.resultsFinalised,
+      results_finalised: statusMode === 'forceLive' ? false : test?.results_finalised,
+    };
+  }, [test?.status, test?.visibility, test?.resultsFinalised, test?.results_finalised,
+    parsedStartMs, parsedEndMs, statusMode, initialMode, startChanged, endChanged]);
 
   const previewEffectiveStatus = useMemo(
     () => computeGrandLineTestStatus(previewTest, nowMs),
@@ -286,8 +295,8 @@ export const GrandLineScheduleSheet: React.FC<{
       const prevWindow = formatPktWindow(test.startAt, test.endAt) || 'No schedule';
 
       const res = await updateGrandLineScheduleAndStatus(test.id, {
-        startAt: parsedStartMs ?? null,
-        endAt: parsedEndMs ?? null,
+        ...(startChanged ? { startAt: parsedStartMs } : {}),
+        ...(endChanged ? { endAt: parsedEndMs } : {}),
         statusMode,
         reason: reason.trim() ? reason.trim() : null,
         closeAllAttemptsNow: statusMode === 'forceEnded' ? closeAllAttemptsNow : false,
@@ -373,7 +382,7 @@ export const GrandLineScheduleSheet: React.FC<{
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="w-full sm:max-w-lg max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden text-[var(--text-primary)]">
+      <div className="w-full min-w-0 sm:max-w-lg max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden text-[var(--text-primary)]">
         {/* Pinned Header */}
         <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-[var(--border)] shrink-0">
           <div className="min-w-0">
@@ -410,7 +419,7 @@ export const GrandLineScheduleSheet: React.FC<{
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div className="flex-1 min-w-0 overflow-y-auto px-3 sm:px-5 py-4 space-y-5">
           {/* 1. Status Control */}
           <div className="space-y-2">
             <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
@@ -629,7 +638,7 @@ export const GrandLineScheduleSheet: React.FC<{
         </div>
 
         {/* Pinned Footer */}
-        <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 pb-[calc(14px+env(safe-area-inset-bottom,0px))] sm:pb-3.5 border-t border-[var(--border)] bg-[var(--surface)] shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 px-3 sm:px-5 py-3.5 pb-[calc(14px+env(safe-area-inset-bottom,0px))] sm:pb-3.5 border-t border-[var(--border)] bg-[var(--surface)] shrink-0">
           <button
             type="button"
             onClick={onClose}

@@ -8,6 +8,7 @@ import { ARENA_GLOBAL_LEADERBOARD_SQL } from './arenaLeaderboard.js';
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
 import { readArenaScheduleWindow } from './arenaScheduleWindow.js';
+import { readExaminerResultPage, readExaminerResults } from './examinerResults.js';
 import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
 
 const PUBLIC_PREVIEW = true;
@@ -1232,6 +1233,9 @@ export default {
               : Number(body.endAt)
             : existing.endAt ?? null;
 
+        if ([nextStartAt, nextEndAt].some((value) => value !== null && (!Number.isSafeInteger(value) || value <= 0 || value > 8.64e15))) {
+          return errorResponse(request, env, 'Enter a valid opening and closing date and time (PKT).', 'INVALID_SCHEDULE_WINDOW', 400);
+        }
         if (nextStartAt && nextEndAt && nextEndAt <= nextStartAt) {
           return errorResponse(
             request,
@@ -1255,18 +1259,20 @@ export default {
             : existing.reason ?? null;
         const nextForceClose =
           nextMode === 'forceEnded' && body.closeAllAttemptsNow === true
-            ? nowMs
+            ? existing.forceCloseAttemptsAt ?? nowMs
             : nextMode !== 'forceEnded' || body.closeAllAttemptsNow === false
             ? null
             : existing.forceCloseAttemptsAt ?? null;
-        const nextStatus =
-          nextMode === 'forceLive' || nextMode === 'forceEnded' || (nextMode === 'auto' && (nextStartAt || nextEndAt))
-            ? 'published'
-            : existing.status;
-        const nextVisibility =
-          nextMode === 'forceLive' || nextMode === 'forceEnded' || (nextMode === 'auto' && (nextStartAt || nextEndAt))
-            ? 'public'
-            : existing.visibility;
+        const changingSchedule = nextStartAt !== (existing.startAt ?? null) || nextEndAt !== (existing.endAt ?? null);
+        const explicitlyStarting = nextMode === 'forceLive' && (existing.statusMode || 'auto') !== 'forceLive';
+        const schedulingPublicDraft = nextMode === 'auto' && changingSchedule && (nextStartAt || nextEndAt) &&
+          existing.status === 'draft' && existing.visibility === 'public';
+        if ((explicitlyStarting || schedulingPublicDraft) && Number(existing.questionCount) < 1) {
+          return errorResponse(request, env, 'Add at least one question before making this test live.', 'EMPTY_TEST', 400);
+        }
+        // Notes and cutoff edits must never publish or make a private test public.
+        const nextStatus = explicitlyStarting || schedulingPublicDraft ? 'published' : existing.status;
+        const nextVisibility = existing.visibility;
         const nextResultsFinalised =
           nextMode === 'forceEnded'
             ? 1
@@ -1899,7 +1905,7 @@ export default {
         const testId = decodeURIComponent(publishMatch[1]);
         const user = await authenticateRequest(request, env, true);
         const testRow = await db
-          .prepare('SELECT id, captain_uid, status, visibility FROM captain_tests WHERE id = ?1')
+          .prepare('SELECT id, captain_uid, status, visibility, question_count FROM captain_tests WHERE id = ?1')
           .bind(testId)
           .first();
 
@@ -1917,6 +1923,9 @@ export default {
             : testRow.status === 'published'
             ? 'unpublished'
             : 'published';
+        if (nextStatus === 'published' && Number(testRow.question_count) < 1) {
+          return errorResponse(request, env, 'Add at least one question before publishing.', 'EMPTY_TEST', 400);
+        }
         const nextVisibility =
           body.visibility === 'public' || body.visibility === 'private'
             ? body.visibility
@@ -2408,7 +2417,9 @@ export default {
           return errorResponse(request, env, 'Only the test captain or an admin can view full test results.', 'FORBIDDEN', 403);
         }
 
-        const { results } = await db
+        const pageRequest = mode === 'results' ? readExaminerResultPage(url.searchParams) : null;
+        const pageData = pageRequest ? await readExaminerResults(db, testId, pageRequest) : null;
+        const { results } = pageData ? { results: pageData.rows } : await db
           .prepare(
             `SELECT ta.id, ta.test_id AS testId, ta.test_title AS testTitle, ta.subject,
                     ta.user_uid AS userUid, ta.user_name AS userName, ta.user_avatar AS userAvatar,
@@ -2442,11 +2453,17 @@ export default {
             percentage: Number(row.percentage || 0),
             timeTakenSeconds: Number(row.timeTakenSeconds || 0),
             createdAt: row.createdAt,
-            rank: idx + 1,
+            rank: pageData ? row.rank : idx + 1,
+            ...(pageData ? { questionResults: row.questionResults } : {}),
           };
         });
 
-        return jsonResponse(request, env, { results: ranked });
+        const response = jsonResponse(request, env, {
+          results: ranked,
+          ...(pageData ? { total: pageData.total, nextPage: pageData.nextPage, through: pageData.through, questionCatalog: pageData.questionCatalog } : {}),
+        });
+        if (mode === 'results') response.headers.set('Cache-Control', 'private, no-store');
+        return response;
       }
 
       // Global Grand Line Leaderboard: GET /api/leaderboard/grand-line (Edge-cached 2 min)

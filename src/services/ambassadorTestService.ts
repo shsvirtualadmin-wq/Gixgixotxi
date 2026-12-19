@@ -67,7 +67,14 @@ export interface GradedAttemptQuestion {
   explanation?: string;
 }
 
+export interface ExaminerQuestionResult {
+  id: string;
+  position: number;
+  question: string;
+  isCorrect: boolean;
+}
 export interface AmbassadorTestAttempt {
+  questionStats?: ExaminerQuestionResult[];
   id: string;
   testId: string;
   testTitle: string;
@@ -278,147 +285,7 @@ export function computeScorePercentage(
     : 0;
 }
 
-/**
- * Parses CSV text on the frontend into validated JSON question rows.
- * Supported headers:
- *   question, optionA, optionB, optionC, optionD, correctOption (A/B/C/D or 1/2/3/4 or 0/1/2/3), explanation, topic, difficulty
- */
-export function parseAmbassadorQuestionsCsv(csvText: string): {
-  questions: AmbassadorTestQuestion[];
-  errors: string[];
-} {
-  const questions: AmbassadorTestQuestion[] = [];
-  const errors: string[] = [];
-
-  if (!csvText || !csvText.trim()) {
-    return { questions, errors: ['No question data provided.'] };
-  }
-
-  const parseCsvRows = (text: string): string[][] => {
-    const rows: string[][] = [];
-    let currentRow: string[] = [];
-    let currentCell = '';
-    let inQuotes = false;
-
-    for (let i = 0; i < text.length; i++) {
-      const char = text[i];
-      const nextChar = text[i + 1];
-
-      if (inQuotes) {
-        if (char === '"' && nextChar === '"') {
-          currentCell += '"';
-          i++;
-        } else if (char === '"') {
-          inQuotes = false;
-        } else {
-          currentCell += char;
-        }
-      } else {
-        if (char === '"') {
-          inQuotes = true;
-        } else if (char === ',') {
-          currentRow.push(currentCell.trim());
-          currentCell = '';
-        } else if (char === '\n' || (char === '\r' && nextChar === '\n')) {
-          if (char === '\r') i++;
-          currentRow.push(currentCell.trim());
-          if (currentRow.some((c) => c.length > 0)) {
-            rows.push(currentRow);
-          }
-          currentRow = [];
-          currentCell = '';
-        } else {
-          currentCell += char;
-        }
-      }
-    }
-    if (currentCell.length > 0 || currentRow.length > 0) {
-      currentRow.push(currentCell.trim());
-      if (currentRow.some((c) => c.length > 0)) {
-        rows.push(currentRow);
-      }
-    }
-    return rows;
-  };
-
-  const rawRows = parseCsvRows(csvText);
-  if (rawRows.length === 0) {
-    return { questions, errors: ['No valid rows found.'] };
-  }
-
-  const firstRowLower = rawRows[0].map((c) => c.toLowerCase());
-  const hasHeader =
-    firstRowLower.some((c) => c.includes('question') || c === 'q') &&
-    firstRowLower.some((c) => c.includes('option') || c === 'a' || c === 'opt1');
-
-  const startIdx = hasHeader ? 1 : 0;
-
-  for (let i = startIdx; i < rawRows.length; i++) {
-    const row = rawRows[i];
-    const rowNum = i + 1;
-
-    if (row.length < 6) {
-      errors.push(
-        `Row ${rowNum}: Expected at least 6 columns (Question, Option A, Option B, Option C, Option D, Correct Answer), found ${row.length}.`
-      );
-      continue;
-    }
-
-    const [qText, optA, optB, optC, optD, rawCorrect, explanation, topic, rawDifficulty] = row;
-
-    if (!qText) {
-      errors.push(`Row ${rowNum}: Question text is empty.`);
-      continue;
-    }
-    if (!optA || !optB || !optC || !optD) {
-      errors.push(`Row ${rowNum}: All 4 options (A, B, C, D) are required.`);
-      continue;
-    }
-
-    let correctIndex = -1;
-    const cleanCorrect = (rawCorrect || '').trim().toUpperCase();
-    if (cleanCorrect === 'A' || cleanCorrect === 'OPTION A' || cleanCorrect === '1') {
-      correctIndex = 0;
-    } else if (cleanCorrect === 'B' || cleanCorrect === 'OPTION B' || cleanCorrect === '2') {
-      correctIndex = 1;
-    } else if (cleanCorrect === 'C' || cleanCorrect === 'OPTION C' || cleanCorrect === '3') {
-      correctIndex = 2;
-    } else if (cleanCorrect === 'D' || cleanCorrect === 'OPTION D' || cleanCorrect === '4') {
-      correctIndex = 3;
-    } else if (['0', '1', '2', '3'].includes(cleanCorrect)) {
-      correctIndex = Number(cleanCorrect);
-    } else {
-      const matchIdx = [optA, optB, optC, optD].findIndex(
-        (o) => o.trim().toLowerCase() === cleanCorrect.toLowerCase()
-      );
-      if (matchIdx !== -1) correctIndex = matchIdx;
-    }
-
-    if (correctIndex < 0 || correctIndex > 3) {
-      errors.push(`Row ${rowNum}: Invalid correct answer "${rawCorrect}". Use A, B, C, or D.`);
-      continue;
-    }
-
-    let difficulty: 'easy' | 'medium' | 'hard' = 'medium';
-    const dLower = (rawDifficulty || '').trim().toLowerCase();
-    if (dLower === 'easy' || dLower === 'medium' || dLower === 'hard') {
-      difficulty = dLower;
-    }
-
-    questions.push({
-      id: `q_${i}_${Math.random().toString(36).slice(2, 7)}`,
-      position: questions.length,
-      question: qText,
-      options: [optA, optB, optC, optD],
-      correctIndex,
-      explanation: explanation || undefined,
-      topic: topic || undefined,
-      difficulty,
-    });
-  }
-
-  return { questions, errors };
-}
+export { parseAmbassadorQuestionsCsv } from '../utils/examinerCsv';
 
 function formatQuestionPayload(q: AmbassadorTestQuestion, defaultTopic = 'General') {
   const opts = Array.isArray(q.options) ? q.options : [];
@@ -583,8 +450,8 @@ export async function bulkInsertTestQuestions(
   return res;
 }
 
-export async function getTestsByCaptain(captainUid?: string): Promise<AmbassadorCustomTest[]> {
-  const query = captainUid ? `?captainUid=${encodeURIComponent(captainUid)}` : '';
+export async function getTestsByCaptain(captainUid?: string, allForAdmin = false): Promise<AmbassadorCustomTest[]> {
+  const query = allForAdmin ? '?all=1' : captainUid ? `?captainUid=${encodeURIComponent(captainUid)}` : '';
   const data = await api.get<{ tests: any[]; serverTimeMs?: number }>(`/api/tests/mine${query}`, {
     requireAuth: true,
     silentErrorToast: true,
@@ -874,12 +741,38 @@ export async function getMyTestAttempts(): Promise<AmbassadorTestAttempt[]> {
   });
 }
 
-export async function getTestResultsForCaptain(testId: string): Promise<AmbassadorTestAttempt[]> {
-  const data = await api.get<{ results: any[] }>(
-    `/api/tests/${encodeURIComponent(testId)}/results`,
-    { requireAuth: true, silentErrorToast: true }
-  );
-  return (data.results || []).map(normalizeAttemptRow);
+export async function getTestResultsForCaptain(testId: string, page = 1, through?: number): Promise<{
+  rows: AmbassadorTestAttempt[];
+  total: number;
+  nextPage: number | null;
+  through: number | undefined;
+}> {
+  const query = new URLSearchParams({ page: String(page) });
+  if (through !== undefined) query.set('through', String(through));
+  const data = await api.get<{
+    results: any[];
+    total?: number;
+    nextPage?: number | null;
+    through?: number;
+    questionCatalog?: Omit<ExaminerQuestionResult, 'isCorrect'>[];
+  }>(`/api/tests/${encodeURIComponent(testId)}/results?${query}`, {
+    requireAuth: true, silentErrorToast: true,
+  });
+  const catalog = new Map((data.questionCatalog ?? []).map((question) => [question.id, question]));
+  const rows = (data.results || []).map((row): AmbassadorTestAttempt => ({
+    ...normalizeAttemptRow(row),
+    questionStats: Array.isArray(row.questionResults) ? row.questionResults.flatMap((entry: unknown) => {
+      if (!Array.isArray(entry) || typeof entry[1] !== 'boolean') return [];
+      const question = catalog.get(entry[0]);
+      return question ? [{ ...question, isCorrect: entry[1] }] : [];
+    }) : undefined,
+  }));
+  return {
+    rows,
+    total: Number.isSafeInteger(data.total) ? Math.max(rows.length, data.total!) : rows.length,
+    nextPage: Number.isSafeInteger(data.nextPage) && data.nextPage! > page ? data.nextPage! : null,
+    through: Number.isSafeInteger(data.through) ? data.through : undefined,
+  };
 }
 
 export async function getTestLeaderboard(testId: string): Promise<AmbassadorTestAttempt[]> {

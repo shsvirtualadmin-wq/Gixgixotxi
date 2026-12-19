@@ -162,49 +162,61 @@ export async function handleCaptainGrantsRequest(
       );
     }
 
-    await ensureCaptainGrantsTable(db);
-    const rowsRes = await db
-      .prepare(
-        `SELECT id, captain_uid, captain_name, captain_email, month_key, amount, reason, granted_by, created_at
-         FROM captain_koban_grants
-         WHERE captain_uid = ?
-         ORDER BY created_at DESC
-         LIMIT 50`
-      )
-      .bind(requestedUid)
-      .all<Record<string, any>>();
+    try {
+      await ensureCaptainGrantsTable(db);
+      const [historyPage, totalsPage] = await db.batch([
+        db.prepare(
+          `SELECT id, captain_uid, captain_name, captain_email, month_key, amount, reason, granted_by, created_at
+           FROM captain_koban_grants
+           WHERE captain_uid = ?1
+           ORDER BY created_at DESC, id DESC
+           LIMIT 50`
+        ).bind(requestedUid),
+        db.prepare(
+          `SELECT COALESCE(SUM(CASE WHEN month_key = ?1 THEN amount ELSE 0 END), 0) AS usedThisMonth,
+                  COALESCE(SUM(amount), 0) AS totalLifetime
+           FROM captain_koban_grants WHERE captain_uid = ?2`
+        ).bind(monthKey, requestedUid),
+      ]);
+      const totals = totalsPage?.results?.[0];
+      if (!totals || totals.usedThisMonth == null || totals.totalLifetime == null || !Array.isArray(historyPage?.results)) {
+        throw new Error('Examiner grant summary query did not return a snapshot.');
+      }
+      const usedThisMonth = Math.max(0, Math.floor(Number(totals.usedThisMonth)));
+      const totalLifetime = Math.max(0, Math.floor(Number(totals.totalLifetime)));
+      if (!Number.isFinite(usedThisMonth) || !Number.isFinite(totalLifetime)) {
+        throw new Error('Examiner grant summary query returned invalid amounts.');
+      }
+      const history: CaptainGrantRecord[] = historyPage.results.map((r: Record<string, unknown>) => ({
+        id: String(r.id || ''),
+        captain_uid: String(r.captain_uid || ''),
+        captain_name: String(r.captain_name || ''),
+        captain_email: String(r.captain_email || ''),
+        month_key: String(r.month_key || ''),
+        amount: Math.max(0, Math.floor(Number(r.amount || 0))),
+        reason: String(r.reason || ''),
+        granted_by: String(r.granted_by || ''),
+        created_at: Number(r.created_at || 0),
+      }));
 
-    const history: CaptainGrantRecord[] = (rowsRes?.results || []).map((r) => ({
-      id: String(r.id || ''),
-      captain_uid: String(r.captain_uid || ''),
-      captain_name: String(r.captain_name || ''),
-      captain_email: String(r.captain_email || ''),
-      month_key: String(r.month_key || ''),
-      amount: Math.max(0, Math.floor(Number(r.amount || 0))),
-      reason: String(r.reason || ''),
-      granted_by: String(r.granted_by || ''),
-      created_at: Number(r.created_at || 0),
-    }));
-
-    const usedThisMonth = history
-      .filter((h) => h.month_key === monthKey)
-      .reduce((sum, h) => sum + h.amount, 0);
-    const remainingThisMonth = Math.max(0, CAPTAIN_MONTHLY_KOBAN_CAP - usedThisMonth);
-
-    return jsonResponse(
-      {
-        ok: true,
-        captainUid: requestedUid,
-        monthKey,
-        monthLabel,
-        monthlyCap: CAPTAIN_MONTHLY_KOBAN_CAP,
-        usedThisMonth,
-        remainingThisMonth,
-        history,
-      },
-      200,
-      request
-    );
+      return jsonResponse(
+        {
+          ok: true,
+          captainUid: requestedUid,
+          monthKey,
+          monthLabel,
+          monthlyCap: CAPTAIN_MONTHLY_KOBAN_CAP,
+          usedThisMonth,
+          remainingThisMonth: Math.max(0, CAPTAIN_MONTHLY_KOBAN_CAP - usedThisMonth),
+          totalLifetime,
+          history,
+        },
+        200,
+        request
+      );
+    } catch {
+      return jsonResponse({ ok: false, error: 'Examiner reward details are temporarily unavailable.' }, 503, request);
+    }
   }
 
   // POST: Admin-only grant approval with strict server-side 5,000 Koban/month cap

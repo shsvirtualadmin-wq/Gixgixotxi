@@ -108,3 +108,19 @@
 @media (prefers-reduced-motion: reduce) {
   :is(.examiner-studio,.examiner-studio-panel) :is(.ncd-btn, .exs-nav button, .exs-quick > *, .exs-manage, .exs-rewards) { transition: none; }
 }
+
+/* A long question, date input, or 30-day chart must not widen the workspace. */
+.exs-content { grid-template-columns: minmax(0, 1fr); }
+.exs-content > *, .examiner-studio .ncd-card, .examiner-studio-panel .ncd-input {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.exs-chart-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; padding-bottom: 6px; }
+.exs-chart-scroll:focus-visible { outline: 2px solid var(--exs-purple); outline-offset: 2px; }
+.exs-editor-error { order: -1; max-height: min(120px, 22dvh); overflow: auto; }
+@media (max-width: 390px) {
+  .exs-editor-footer > button { flex: 1 1 auto; padding-inline: 9px; }
+  .exs-editor-footer > button[value="publish"] { flex-basis: 100%; }
+  .examiner-studio .ncd-test-row .ncd-btn { padding-inline: 9px; }
+}

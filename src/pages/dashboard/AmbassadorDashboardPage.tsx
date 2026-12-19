@@ -3,6 +3,7 @@ import { KobanIcon } from '@/components/koban/KobanIcon';
 import { MockRegistrationEditor } from '@/components/grand-line/MockRegistration';
 import { ExaminerWorkspaceOverview } from '@/components/examiner/ExaminerWorkspaceOverview';
 import { getExaminerOverview } from '@/utils/examinerWorkspace';
+import { examinerCsvCell } from '@/utils/examinerCsv';
 import './examinerStudio.css';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -49,7 +50,6 @@ import {
   updateAmbassadorTest,
   togglePublishAmbassadorTest,
   getTestsByCaptain,
-  getAllGrandLineTestsForAdmin,
   getAmbassadorTestById,
   deleteAmbassadorTest,
   getTestResultsForCaptain,
@@ -82,6 +82,8 @@ import {
 } from '@/services/publicProfileService';
 import { isAdminAccount } from '@/constants/superAdmin';
 
+const EMPTY_RESULT_ROWS: AmbassadorTestAttempt[] = [];
+
 const SUBJECT_OPTIONS = [
   'Physics',
   'Mathematics',
@@ -100,6 +102,11 @@ const TEST_FILTERS: ReadonlyArray<{ id: TestFilter; label: string }> = [
   { id: 'scheduled', label: 'Scheduled' }, { id: 'draft', label: 'Drafts' },
   { id: 'ended', label: 'Ended' },
 ];
+function getStudioTestStatus(test: AmbassadorCustomTest, nowMs: number) {
+  return test.visibility === 'private' || test.status === 'draft' || test.status === 'unpublished'
+    ? 'draft'
+    : computeGrandLineTestStatus(test, nowMs);
+}
 const STUDIO_TABS = [
   { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
   { id: 'tests', label: 'Tests', Icon: ClipboardList },
@@ -117,9 +124,9 @@ type ExaminerQuestionMetric = { key: string; position: number; question: string;
 function buildExaminerQuestionMetrics(rows: AmbassadorTestAttempt[]): ExaminerQuestionMetric[] {
   const metrics = new Map<string, ExaminerQuestionMetric>();
   rows.forEach((attempt) => {
-    (attempt.gradedQuestions || []).forEach((graded, index) => {
+    (attempt.questionStats ?? attempt.gradedQuestions ?? []).forEach((graded, index) => {
       const key = String(graded.id || `question-${graded.position ?? index + 1}`);
-      const current = metrics.get(key) || { key, position: Math.max(1, Number(graded.position ?? index + 1)), question: String(graded.question || `Question ${index + 1}`), attempts: 0, correct: 0, accuracy: 0 };
+      const current = metrics.get(key) || { key, position: 1 + Math.max(0, Number(graded.position ?? index) || 0), question: String(graded.question || `Question ${index + 1}`), attempts: 0, correct: 0, accuracy: 0 };
       current.attempts += 1;
       if (graded.isCorrect === true) current.correct += 1;
       current.accuracy = Math.round((current.correct / current.attempts) * 100);
@@ -129,12 +136,8 @@ function buildExaminerQuestionMetrics(rows: AmbassadorTestAttempt[]): ExaminerQu
   return Array.from(metrics.values()).sort((a, b) => a.position - b.position);
 }
 
-function csvCell(value: unknown): string {
-  return '"' + String(value ?? '').replace(/"/g, '""') + '"';
-}
-
 function downloadCsv(filename: string, rows: unknown[][]): void {
-  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const csv = rows.map((row) => row.map(examinerCsvCell).join(',')).join('\r\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -208,14 +211,27 @@ export function AmbassadorDashboardPage() {
   const [grantSummary, setGrantSummary] = useState<CaptainGrantSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [workspaceError, setWorkspaceError] = useState(false);
+  const workspaceReadId = useRef(0);
 
   // Results tab state
   const [selectedResultTestId, setSelectedResultTestId] = useState<string>('');
-  const [testResults, setTestResults] = useState<AmbassadorTestAttempt[]>([]);
+  const [resultPage, setResultPage] = useState<{
+    testId: string;
+    rows: AmbassadorTestAttempt[];
+    total: number;
+    nextPage: number | null;
+    through?: number;
+  } | null>(null);
+  const visibleResultPage = resultPage?.testId === selectedResultTestId ? resultPage : null;
+  const testResults = visibleResultPage?.rows ?? EMPTY_RESULT_ROWS;
+  const [loadingMoreResults, setLoadingMoreResults] = useState(false);
+  const [moreResultsError, setMoreResultsError] = useState(false);
   const [profilesByUid] = useState<Record<string, PublicUserProfileSummary>>({});
   const [loadingResults, setLoadingResults] = useState(false);
   const [resultsError, setResultsError] = useState<string | null>(null);
   const resultsRequestIdRef = useRef(0);
+  const resultsPending = useRef<number | null>(null);
+  const resultPageRef = useRef<typeof resultPage>(null);
   const [resultSearch, setResultSearch] = useState('');
   const [resultSort, setResultSort] = useState<'rank' | 'score' | 'name'>('rank');
   const [resultDateRange, setResultDateRange] = useState<'all' | '7' | '30'>('all');
@@ -229,16 +245,30 @@ export function AmbassadorDashboardPage() {
   const [startAtLocalPkt, setStartAtLocalPkt] = useState<string>('');
   const [endAtLocalPkt, setEndAtLocalPkt] = useState('');
   const [canEditWindow, setCanEditWindow] = useState(true);
-  const originalWindow = useRef({ start: '', end: '' });
-  const [targetQuestionCount, setTargetQuestionCount] = useState<string>('20');
+  const originalWindow = useRef<{ start: string; end: string; startMs: number | null; endMs: number | null }>({ start: '', end: '', startMs: null, endMs: null });
+  const [targetQuestionCount, setTargetQuestionCount] = useState<string>('');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [csvText, setCsvText] = useState('');
-  const [parsedQuestions, setParsedQuestions] = useState<AmbassadorTestQuestion[]>([]);
-  const [parseErrors, setParseErrors] = useState<string[]>([]);
+  const [storedQuestions, setStoredQuestions] = useState<AmbassadorTestQuestion[]>([]);
+  const [manualQuestions, setManualQuestions] = useState<AmbassadorTestQuestion[]>([]);
+  const [replaceQuestions, setReplaceQuestions] = useState(false);
+  const [questionLoad, setQuestionLoad] = useState<'ready' | 'loading' | 'error' | 'locked'>('ready');
+  const [fileReading, setFileReading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [savingTest, setSavingTest] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
+  const editorReadId = useRef(0);
+  const fileReadId = useRef(0);
+  const saveInFlight = useRef(false);
+  const { questions: csvQuestions, errors: parseErrors } = React.useMemo(
+    () => csvText.trim() ? parseAmbassadorQuestionsCsv(csvText) : { questions: [], errors: [] },
+    [csvText]
+  );
+  const parsedQuestions = [...(replaceQuestions ? [] : storedQuestions), ...csvQuestions, ...manualQuestions];
+  const questionsChanged = manualQuestions.length > 0 || Boolean(csvText.trim()) || replaceQuestions || Boolean(targetQuestionCount);
+  const questionLimit = targetQuestionCount ? Math.max(1, Math.min(200, Number(targetQuestionCount))) : null;
+  const wouldTrimQuestions = questionLimit !== null && parsedQuestions.length > questionLimit;
+  const questionsReady = questionLoad === 'ready' && !fileReading;
   // Quick inline MCQ builder state
   const [draftQ, setDraftQ] = useState('');
   const [draftOptA, setDraftOptA] = useState('');
@@ -246,14 +276,6 @@ export function AmbassadorDashboardPage() {
   const [draftOptC, setDraftOptC] = useState('');
   const [draftOptD, setDraftOptD] = useState('');
   const [draftCorrect, setDraftCorrect] = useState<number>(0);
-
-  const clampQuestionCount = (raw: string): number => {
-    const trimmed = raw.trim();
-    if (!trimmed) return 20;
-    const parsed = parseInt(trimmed, 10);
-    if (!Number.isFinite(parsed)) return 20;
-    return Math.max(1, Math.min(200, parsed));
-  };
 
   // Delete confirmation modal state & mobile card overflow menu state
   const [deleteConfirmTest, setDeleteConfirmTest] = useState<AmbassadorCustomTest | null>(null);
@@ -284,91 +306,98 @@ export function AmbassadorDashboardPage() {
 
   const loadCaptainWorkspace = useCallback(async () => {
     if (!user?.uid) return;
+    const id = ++workspaceReadId.current;
     setLoading(true);
     setWorkspaceError(false);
     try {
       const [testsList, grants] = await Promise.all([
-        isAdmin ? getAllGrandLineTestsForAdmin() : getTestsByCaptain(user.uid),
+        getTestsByCaptain(user.uid, Boolean(isAdmin || isSuperAdmin)),
         fetchCaptainGrantSummary(user.uid).catch(() => null),
       ]);
+      if (workspaceReadId.current !== id) return;
       setMyTests(testsList);
       setGrantSummary(grants);
-      setSelectedResultTestId((current) => current || testsList[0]?.id || '');
+      setSelectedResultTestId((current) => testsList.some((test) => test.id === current) ? current : testsList[0]?.id || '');
     } catch {
-      setWorkspaceError(true);
+      if (workspaceReadId.current === id) setWorkspaceError(true);
     } finally {
-      setLoading(false);
+      if (workspaceReadId.current === id) setLoading(false);
     }
-  }, [user?.uid, isAdmin]);
+  }, [user?.uid, isAdmin, isSuperAdmin]);
 
   useEffect(() => {
-    loadCaptainWorkspace();
+    setMyTests([]);
+    setGrantSummary(null);
+    setSelectedResultTestId('');
+    void loadCaptainWorkspace();
+    return () => { workspaceReadId.current += 1; };
   }, [loadCaptainWorkspace]);
 
-  // Load per-test student results and live-poll only the currently selected test.
-  // Request IDs prevent a slow response for a previous selection replacing newer rows.
-  const loadResultsForSelected = useCallback(
-    async (testId: string, silent = false) => {
-      if (!testId) return;
-      const requestId = ++resultsRequestIdRef.current;
-      if (!silent) {
-        setLoadingResults(true);
-        setResultsError(null);
+  const loadResultsForSelected = useCallback(async (
+    testId: string, silent = false, more = false,
+  ) => {
+    if (!testId || resultsPending.current !== null) return;
+    const previous = resultPageRef.current;
+    const page = more && previous?.testId === testId ? previous.nextPage : 1;
+    if (!page || (more && !previous?.through)) return;
+    const id = ++resultsRequestIdRef.current;
+    resultsPending.current = id;
+    if (!silent) {
+      setMoreResultsError(false);
+      setResultsError(null);
+      if (more) setLoadingMoreResults(true);
+      else setLoadingResults(true);
+    }
+    try {
+      const result = await getTestResultsForCaptain(testId, page, more ? previous?.through : undefined);
+      if (resultsRequestIdRef.current !== id) return;
+      const combined = more && previous
+        ? [...new Map([...previous.rows, ...result.rows].map((row) => [row.id, row])).values()]
+        : result.rows;
+      const next = { ...result, rows: combined, testId };
+      resultPageRef.current = next;
+      setResultPage(next);
+      setResultsError(null);
+    } catch {
+      if (resultsRequestIdRef.current === id && !silent) {
+        if (more) setMoreResultsError(true);
+        else setResultsError('We could not load submissions for this test. Check your connection and try again.');
       }
-      try {
-        const rows = await getTestResultsForCaptain(testId);
-        if (requestId === resultsRequestIdRef.current) {
-          setTestResults(rows);
-          if (!silent) setResultsError(null);
-        }
-      } catch {
-        if (requestId === resultsRequestIdRef.current && !silent) {
-          setResultsError('We could not load submissions for this test. Check your connection and try again.');
-        }
-      } finally {
-        if (requestId === resultsRequestIdRef.current && !silent) {
-          setLoadingResults(false);
-        }
+    } finally {
+      if (resultsPending.current === id) {
+        resultsPending.current = null;
+        setLoadingResults(false);
+        setLoadingMoreResults(false);
       }
-    },
-    []
-  );
+    }
+  }, []);
 
   useEffect(() => {
     if (activeTab !== 'results' || !selectedResultTestId) return;
-    setTestResults([]);
+    resultPageRef.current = null;
+    setResultPage(null);
     setResultsError(null);
-    void loadResultsForSelected(selectedResultTestId, false);
-    const selectedTest = myTests.find((t) => t.id === selectedResultTestId);
-    const isSelectedLive =
-      selectedTest && computeGrandLineTestStatus(selectedTest, Date.now()) === 'live';
-    const poll = isSelectedLive
-      ? window.setInterval(() => {
-          void loadResultsForSelected(selectedResultTestId, true);
-        }, 15_000)
-      : null;
+    setMoreResultsError(false);
+    setLoadingMoreResults(false);
+    void loadResultsForSelected(selectedResultTestId);
     return () => {
-      if (poll !== null) window.clearInterval(poll);
       resultsRequestIdRef.current += 1;
+      resultsPending.current = null;
     };
-  }, [activeTab, selectedResultTestId, myTests, loadResultsForSelected]);
+  }, [activeTab, selectedResultTestId, user?.uid, loadResultsForSelected]);
 
-  // Re-parse CSV whenever csvText changes
+  const selectedResultTest = myTests.find((test) => test.id === selectedResultTestId);
+  const resultIsLive = Boolean(selectedResultTest && getStudioTestStatus(selectedResultTest, nowMs) === 'live');
   useEffect(() => {
-    if (!csvText.trim()) {
-      if (!editingTestId) {
-        setParsedQuestions([]);
+    if (activeTab !== 'results' || !selectedResultTestId || !resultIsLive) return;
+    const poll = window.setInterval(() => {
+      // Preserve the pagination snapshot after more than one page is opened.
+      if (!document.hidden && (resultPageRef.current?.rows.length ?? 0) <= 50) {
+        void loadResultsForSelected(selectedResultTestId, true);
       }
-      setParseErrors([]);
-      return;
-    }
-    const { questions, errors } = parseAmbassadorQuestionsCsv(csvText);
-    setParsedQuestions(questions);
-    setParseErrors(errors);
-    if (questions.length > 0) {
-      setTargetQuestionCount(String(Math.max(1, Math.min(200, questions.length))));
-    }
-  }, [csvText, editingTestId]);
+    }, 15_000);
+    return () => window.clearInterval(poll);
+  }, [activeTab, selectedResultTestId, resultIsLive, loadResultsForSelected]);
 
   // Lock background scroll while the Create/Edit Test modal or Delete modal is open
   useBodyScrollLock(modalOpen || Boolean(deleteConfirmTest), 'ambassador-dashboard-modal');
@@ -425,12 +454,12 @@ export function AmbassadorDashboardPage() {
     return Array.from(buckets.entries()).map(([key, value]) => ({ key, ...value }));
   }, [filteredTestResults, resultDateRange]);
   const filteredAveragePct = filteredTestResults.length ? Math.round(filteredTestResults.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / filteredTestResults.length) : 0;
-  const resultAveragePct = filteredAveragePct;
+  const resultAveragePct = filteredTestResults.length ? `${filteredAveragePct}%` : '—';
   const resultCompletionPct = (() => {
-    const expected = Number(myTests.find((test) => test.id === selectedResultTestId)?.attemptsCount || 0);
+    const expected = visibleResultPage?.total ?? 0;
     return expected > 0 ? Math.min(100, Math.round((testResults.length / expected) * 100)) : null;
   })();
-  const resultGradedAttemptCount = filteredTestResults.filter((row) => Array.isArray(row.gradedQuestions) && row.gradedQuestions.length > 0).length;
+  const resultGradedAttemptCount = filteredTestResults.filter((row) => (row.questionStats ?? row.gradedQuestions ?? []).length > 0).length;
   const hardestQuestions = resultQuestionMetrics.filter((question) => question.attempts > 0).slice().sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts).slice(0, 5);
 
   const exportStudentResults = () => {
@@ -463,7 +492,7 @@ export function AmbassadorDashboardPage() {
     : myTests;
   const testSearchTerm = testSearch.trim().toLowerCase();
   const visibleTests = activeTab === 'tests' ? displayedTests.filter((test) =>
-    (testFilter === 'all' || computeGrandLineTestStatus(test, nowMs) === testFilter) &&
+    (testFilter === 'all' || getStudioTestStatus(test, nowMs) === testFilter) &&
     (!testSearchTerm || `${test.title} ${test.subject}`.toLowerCase().includes(testSearchTerm))
   ) : [];
   const overviewStatsReady = !loading && !workspaceError;
@@ -488,6 +517,10 @@ export function AmbassadorDashboardPage() {
       showApiToast('Fill the question text and all 4 options before adding.', 'error');
       return;
     }
+    if (parsedQuestions.length >= 200 && !wouldTrimQuestions) {
+      setSubmitError('A test can have up to 200 questions.');
+      return;
+    }
     const next: AmbassadorTestQuestion = {
       id: `q_manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       position: parsedQuestions.length,
@@ -497,15 +530,62 @@ export function AmbassadorDashboardPage() {
       topic: subject,
       difficulty: 'medium',
     };
-    setParsedQuestions((prev) => {
-      const updated = [...prev, next];
-      setTargetQuestionCount(String(Math.max(1, Math.min(200, updated.length))));
-      return updated;
-    });
+    setManualQuestions((prev) => [...prev, next]);
+    setSubmitError(null);
     resetDraftQuestion();
   };
 
+  const resetEditorQuestions = () => {
+    editorReadId.current += 1;
+    fileReadId.current += 1;
+    setQuestionLoad('ready');
+    setFileReading(false);
+    setStoredQuestions([]);
+    setManualQuestions([]);
+    setReplaceQuestions(false);
+    setTargetQuestionCount('');
+    setCsvText('');
+    setSubmitError(null);
+    resetDraftQuestion();
+  };
+
+  const closeEditor = () => {
+    if (saveInFlight.current) return;
+    editorReadId.current += 1;
+    fileReadId.current += 1;
+    setModalOpen(false);
+  };
+
+  useEffect(() => () => {
+    editorReadId.current += 1;
+    fileReadId.current += 1;
+  }, []);
+
+  const loadEditableQuestions = async (testId: string) => {
+    const id = ++editorReadId.current;
+    setQuestionLoad('loading');
+    try {
+      const full = await getAmbassadorTestById(testId, true);
+      if (id !== editorReadId.current) return;
+      if (full && full.attemptsCount > 0) {
+        setQuestionLoad('locked');
+        return;
+      }
+      if (!full || full.questions.length !== full.questionCount ||
+        !full.questions.every((question) => Number.isInteger(question.correctIndex) &&
+          question.correctIndex! >= 0 && question.correctIndex! < question.options.length)) {
+        setQuestionLoad('error');
+        return;
+      }
+      setStoredQuestions(full.questions);
+      setQuestionLoad('ready');
+    } catch {
+      if (id === editorReadId.current) setQuestionLoad('error');
+    }
+  };
+
   const openCreateModal = () => {
+    resetEditorQuestions();
     setEditingTestId(null);
     setTitle('');
     setSubject('Physics');
@@ -513,58 +593,52 @@ export function AmbassadorDashboardPage() {
     setStartAtLocalPkt('');
     setEndAtLocalPkt('');
     setCanEditWindow(true);
-    originalWindow.current = { start: '', end: '' };
-    setTargetQuestionCount('20');
+    originalWindow.current = { start: '', end: '', startMs: null, endMs: null };
     setVisibility('public');
-    setCsvText('');
-    setParsedQuestions([]);
-    setParseErrors([]);
-    setSubmitError(null);
-    resetDraftQuestion();
     setModalOpen(true);
   };
 
-  const openEditModal = async (testItem: AmbassadorCustomTest) => {
+  const openEditModal = (testItem: AmbassadorCustomTest) => {
+    resetEditorQuestions();
     setEditingTestId(testItem.id);
     setTitle(testItem.title);
     setSubject(testItem.subject);
     setDurationMinutes(String(Math.max(5, Math.min(240, testItem.durationMinutes || 20))));
     const start = msToPktDatetimeLocal(testItem.startAt);
     const end = msToPktDatetimeLocal(testItem.endAt);
-    originalWindow.current = { start, end };
+    originalWindow.current = { start, end, startMs: testItem.startAt ?? null, endMs: testItem.endAt ?? null };
     setStartAtLocalPkt(start);
     setEndAtLocalPkt(end);
     setCanEditWindow(Boolean(isSuperAdmin || testItem.captainUid === user?.uid) &&
       (testItem.statusMode ?? 'auto') === 'auto');
-    setTargetQuestionCount(String(Math.max(1, Math.min(200, testItem.questionCount || 20))));
     setVisibility(testItem.visibility || 'public');
-    setCsvText('');
-    setParseErrors([]);
-    setSubmitError(null);
-    resetDraftQuestion();
-    setParsedQuestions(testItem.questions || []);
+    if (testItem.attemptsCount > 0) setQuestionLoad('locked');
+    else void loadEditableQuestions(testItem.id);
     setModalOpen(true);
-
-    try {
-      const fullTest = await getAmbassadorTestById(testItem.id, true);
-      if (fullTest && fullTest.questions.length > 0) {
-        setParsedQuestions(fullTest.questions);
-        setTargetQuestionCount(String(Math.max(1, Math.min(200, fullTest.questions.length))));
-      }
-    } catch {
-      // keep existing metadata
-    }
   };
 
-  const handleCsvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleCsvFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const content = String(ev.target?.result || '');
-      setCsvText(content);
-    };
-    reader.readAsText(file);
+    const id = ++fileReadId.current;
+    if (file.size > 2 * 1024 * 1024) {
+      setFileReading(false);
+      setSubmitError('Choose a CSV file under 2 MB, with up to 200 questions.');
+      return;
+    }
+    setFileReading(true);
+    try {
+      const text = await file.text();
+      if (id === fileReadId.current) {
+        setCsvText(text);
+        setSubmitError(null);
+      }
+    } catch {
+      if (id === fileReadId.current) setSubmitError('Could not read the CSV file. Try again or paste its contents.');
+    } finally {
+      if (id === fileReadId.current) setFileReading(false);
+    }
   };
 
   const handleDownloadSampleCsv = () => {
@@ -579,28 +653,25 @@ export function AmbassadorDashboardPage() {
 
   const handleSaveAndPublishTest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || saveInFlight.current || fileReading) return;
     setSubmitError(null);
+    const draft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft';
+    if (!title.trim()) { setSubmitError('Enter a test title.'); return; }
 
-    if (!title.trim()) {
-      const msg = 'Please enter a test title.';
-      setSubmitError(msg);
-      showApiToast(msg, 'error');
+    const editing = Boolean(editingTestId);
+    const writeQuestions = !editing || questionsChanged;
+    if (writeQuestions && (!questionsReady || parseErrors.length > 0)) {
+      setSubmitError('Resolve the question or CSV issues before saving.');
       return;
     }
-
-    const clampedCount = clampQuestionCount(targetQuestionCount);
-    setTargetQuestionCount(String(clampedCount));
-
-    const questionsToSave =
-      parsedQuestions.length > clampedCount
-        ? parsedQuestions.slice(0, clampedCount)
-        : parsedQuestions.slice(0, 200);
-
-    if (questionsToSave.length === 0) {
-      const msg = 'Please upload or paste at least 1 valid question.';
-      setSubmitError(msg);
-      showApiToast(msg, 'error');
+    const count = questionLimit ?? parsedQuestions.length;
+    if (writeQuestions && count > 200) {
+      setSubmitError('A test can have up to 200 questions. Set a question limit or reduce the import.');
+      return;
+    }
+    const questionsToSave = parsedQuestions.slice(0, count);
+    if (writeQuestions && questionsToSave.length === 0 && (editing || !draft)) {
+      setSubmitError('Add or import at least one valid question, or save a draft.');
       return;
     }
 
@@ -608,8 +679,8 @@ export function AmbassadorDashboardPage() {
     const datesChanged = canEditWindow && (
       startAtLocalPkt !== originalWindow.current.start || endAtLocalPkt !== originalWindow.current.end
     );
-    const startAt = pktDatetimeLocalToMs(startAtLocalPkt);
-    const endAt = pktDatetimeLocalToMs(endAtLocalPkt);
+    const startAt = startAtLocalPkt === originalWindow.current.start ? originalWindow.current.startMs : pktDatetimeLocalToMs(startAtLocalPkt);
+    const endAt = endAtLocalPkt === originalWindow.current.end ? originalWindow.current.endMs : pktDatetimeLocalToMs(endAtLocalPkt);
     if (datesChanged && ((startAtLocalPkt && !startAt) || (endAtLocalPkt && !endAt))) {
       setSubmitError('Enter a valid opening and closing date and time (PKT).');
       return;
@@ -620,6 +691,7 @@ export function AmbassadorDashboardPage() {
       return;
     }
 
+    saveInFlight.current = true;
     setSavingTest(true);
     try {
       if (editingTestId) {
@@ -629,10 +701,9 @@ export function AmbassadorDashboardPage() {
           durationMinutes: parsedDuration,
           scheduleWindow: schedule.window ?? undefined,
           visibility,
-          status: 'published',
-          questions: questionsToSave,
+          ...(writeQuestions ? { questions: questionsToSave } : {}),
         });
-        showApiToast('Quiz updated successfully.', 'success');
+        showApiToast('Test updated.', 'success');
       } else {
         await createAmbassadorTest({
           title: title.trim(),
@@ -640,18 +711,20 @@ export function AmbassadorDashboardPage() {
           durationMinutes: parsedDuration,
           scheduleWindow: schedule.window ?? undefined,
           visibility,
-          status: 'published',
+          status: draft ? 'draft' : 'published',
           questions: questionsToSave,
           captainUid: user.uid,
           captainName,
           crewName: `${GRAND_LINE_NAME} Live Quiz`,
         });
         showApiToast(
-          `Published "${title.trim()}" (${questionsToSave.length} questions)!`,
+          draft ? 'Draft saved.' : `Published "${title.trim()}" (${questionsToSave.length} questions)!`,
           'success'
         );
       }
 
+      editorReadId.current += 1;
+      fileReadId.current += 1;
       setModalOpen(false);
       await loadCaptainWorkspace();
     } catch (err: any) {
@@ -661,6 +734,7 @@ export function AmbassadorDashboardPage() {
           : err?.message || 'Could not save quiz.';
       setSubmitError(errorMsg);
     } finally {
+      saveInFlight.current = false;
       setSavingTest(false);
     }
   };
@@ -668,6 +742,11 @@ export function AmbassadorDashboardPage() {
   const handleTogglePublish = async (testItem: AmbassadorCustomTest) => {
     setTogglingPublishId(testItem.id);
     const nextStatus = testItem.status === 'published' ? 'unpublished' : 'published';
+    if (nextStatus === 'published' && testItem.questionCount < 1) {
+      showApiToast('Add at least one question before publishing.', 'error');
+      setTogglingPublishId(null);
+      return;
+    }
     try {
       await togglePublishAmbassadorTest(testItem.id, { status: nextStatus });
       setMyTests((prev) =>
@@ -766,7 +845,7 @@ export function AmbassadorDashboardPage() {
                 { label: 'Tests created', value: overviewStatsReady ? testsCreatedCount.toLocaleString() : '—', icon: <ClipboardList size={17} /> },
                 { label: 'Total attempts', value: overviewStatsReady ? totalAttemptsCount.toLocaleString() : '—', icon: <Users size={17} /> },
                 { label: 'Average score', value: overviewStatsReady && totalAttemptsCount > 0 ? `${averageScorePct}%` : '—', icon: <BarChart3 size={17} /> },
-                { label: 'Kobans earned this month', value: overviewStatsReady && grantSummary ? grantsUsedThisMonth.toLocaleString() : '—', icon: <KobanIcon size={19} decorative /> },
+                { label: 'Allowance used this month', value: overviewStatsReady && grantSummary ? grantsUsedThisMonth.toLocaleString() : '—', icon: <KobanIcon size={19} decorative /> },
               ].map(({ label, value, icon }) => (
                 <div key={label} className="ncd-stat-tile exs-stat">
                   <span>{label}</span><span className="exs-stat-icon" aria-hidden="true">{icon}</span>
@@ -803,7 +882,7 @@ export function AmbassadorDashboardPage() {
                 <span><KobanIcon size={20} decorative /><strong>{overviewStatsReady && grantSummary ? `${grantsUsedThisMonth.toLocaleString()} / ${grantsMonthlyCap.toLocaleString()}` : 'View rewards'}</strong><ChevronRight size={17} aria-hidden="true" /></span>
                 {overviewStatsReady && grantSummary && (
                   <progress max={Math.max(1, grantsMonthlyCap)} value={Math.max(0, Math.min(grantsUsedThisMonth, grantsMonthlyCap))}
-                    aria-label="Monthly Kobans earned" />
+                    aria-label="Monthly Koban allowance used" />
                 )}
                 <small>{overviewStatsReady && !grantSummary ? 'Reward details are currently unavailable.' : `Earn up to ${grantsMonthlyCap.toLocaleString()} Kobans per month.`}</small>
               </button>
@@ -921,7 +1000,7 @@ export function AmbassadorDashboardPage() {
                         )}
 
                         <GrandLineStatusPills
-                          test={t}
+                          test={getStudioTestStatus(t, nowMs) === 'draft' ? { ...t, statusMode: 'draft' } : t}
                           nowMs={nowMs}
                           showWindow={true}
                           showCountdown={true}
@@ -1297,7 +1376,7 @@ export function AmbassadorDashboardPage() {
                         className="text-xs tabular-nums"
                         style={{ color: 'var(--cw-muted)' }}
                       >
-                        {testResults.length} {testResults.length === 1 ? 'submission' : 'submissions'}
+                        {visibleResultPage?.total ?? 0} {visibleResultPage?.total === 1 ? 'submission' : 'submissions'}
                       </span>
                     )}
                   </div>
@@ -1354,7 +1433,7 @@ export function AmbassadorDashboardPage() {
                     <label className="min-w-0"><span className="sr-only">Sort student results</span><select value={resultSort} onChange={(event) => setResultSort(event.target.value as 'rank' | 'score' | 'name')} className="w-full min-h-[42px] rounded-xl px-3 text-xs bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]"><option value="rank">Sort: Rank</option><option value="score">Sort: Highest score</option><option value="name">Sort: Student name</option></select></label>
                     <label className="min-w-0"><span className="sr-only">Filter result dates</span><select value={resultDateRange} onChange={(event) => setResultDateRange(event.target.value as 'all' | '7' | '30')} className="w-full min-h-[42px] rounded-xl px-3 text-xs bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--cw-text)]"><option value="all">All dates</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
                   </div>
-                  <p className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Showing {filteredTestResults.length} of {testResults.length} submissions. Analytics and exports use this filtered set.</p>
+                  <p className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Showing {filteredTestResults.length} of {testResults.length} loaded submissions ({visibleResultPage?.total ?? testResults.length} total). Analytics and exports use the filtered rows you’ve loaded.</p>
                   {filteredTestResults.length === 0 ? (
                     <div className="ncd-empty-box" role="status"><Users size={24} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} /><p className="text-xs font-semibold" style={{ color: 'var(--cw-text)' }}>No matching submissions</p><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Try a different student name or date range.</p></div>
                   ) : (
@@ -1446,6 +1525,16 @@ export function AmbassadorDashboardPage() {
                   )}
                   </>
                 )}
+                {visibleResultPage?.nextPage && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" className="ncd-btn ncd-glass min-h-[44px] px-4 text-xs"
+                      disabled={loadingMoreResults || loadingResults}
+                      onClick={() => void loadResultsForSelected(selectedResultTestId, false, true)}>
+                      {loadingMoreResults ? 'Loading…' : 'Load more submissions'}
+                    </button>
+                    {moreResultsError && <p role="alert" className="text-xs">Could not load more results. Try again.</p>}
+                  </div>
+                )}
               </div>
 
               {!loadingResults && !resultsError && testResults.length > 0 && (
@@ -1461,25 +1550,27 @@ export function AmbassadorDashboardPage() {
                     </div>
                   </div>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}%</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Average accuracy</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultAveragePct}</p></div>
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Submissions loaded</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{filteredTestResults.length}</p></div>
-                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Recorded / reported attempts</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
+                    <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Loaded share of submissions</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultCompletionPct === null ? '—' : `${resultCompletionPct}%`}</p></div>
                     <div className="ncd-stat-tile min-w-0"><span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Question-level data</span><p className="font-heading text-2xl mt-1 tabular-nums" style={{ color: 'var(--cw-text)' }}>{resultGradedAttemptCount}/{filteredTestResults.length}</p></div>
                   </div>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2"><div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>SUBMISSION TREND</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Daily submissions and average accuracy from recorded timestamps.</p></div><span className="text-[10px] shrink-0" style={{ color: 'var(--cw-muted)' }}>Last {resultDateRange === 'all' ? '14' : resultDateRange} days</span></div>
-                    <div className="flex gap-1.5 items-end min-h-[132px] overflow-x-auto pb-1" style={{ display: 'grid', gridTemplateColumns: `repeat(${resultTrend.length}, minmax(24px, 1fr))`, minWidth: `${resultTrend.length * 34}px` }} role="img" aria-label="Daily submission counts and average accuracy for the selected test">
+                    <div className="exs-chart-scroll" tabIndex={0} role="region" aria-label="Scrollable submission trend">
+                    <div className="grid gap-1.5 items-end min-h-[132px] pb-1" style={{ gridTemplateColumns: `repeat(${resultTrend.length}, minmax(24px, 1fr))`, minWidth: `${resultTrend.length * 34}px` }} role="img" aria-label="Daily submission counts and average accuracy for the selected test">
                       {resultTrend.map((day) => {
                         const maxCount = Math.max(1, ...resultTrend.map((item) => item.count));
                         const height = day.count ? Math.max(8, Math.round((day.count / maxCount) * 78)) : 3;
                         return <div key={day.key} className="min-w-0 flex flex-col items-center justify-end gap-1 h-full"><span className="text-[9px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{day.count || ''}</span><div className="w-full rounded-t-md overflow-hidden flex items-end bg-[var(--surface-raised)]" style={{ height: 82 }}><div className="w-full rounded-t-md bg-[var(--cw-red-text)] transition-[height] duration-300" style={{ height: height }} title={day.count + ' submissions'} /></div><span className="text-[8px] sm:text-[9px] whitespace-nowrap" style={{ color: 'var(--cw-muted)' }}>{day.label}</span>{day.count > 0 && <span className="text-[8px] tabular-nums" style={{ color: 'var(--cw-muted)' }}>{day.average}%</span>}</div>;
                       })}
                     </div>
+                    </div>
                   </div>
                   <div className="space-y-3">
                     <div><h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--cw-muted)' }}>MOST DIFFICULT QUESTIONS</h4><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>Ranked by lowest observed accuracy across graded responses.</p></div>
                     {hardestQuestions.length === 0 ? (
-                      <div className="ncd-empty-box"><BarChart3 size={24} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} /><p className="text-xs font-semibold" style={{ color: 'var(--cw-text)' }}>Question-level analysis is not available yet</p><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>The results API must return graded question details. Student score summaries and CSV export remain available.</p></div>
+                      <div className="ncd-empty-box"><BarChart3 size={24} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} /><p className="text-xs font-semibold" style={{ color: 'var(--cw-text)' }}>Question-level analysis is not available yet</p><p className="text-[11px] mt-1" style={{ color: 'var(--cw-muted)' }}>No graded question records were saved for the submissions shown. Student score summaries are still available.</p></div>
                     ) : (
                       <div className="space-y-3">
                         {hardestQuestions.map((question) => (
@@ -1553,7 +1644,7 @@ export function AmbassadorDashboardPage() {
                     </p>
                   </div>
                   <div className="ncd-stat-tile">
-                    <span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Earned This Month</span>
+                    <span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Allowance Used This Month</span>
                     <p className="font-heading text-lg mt-1 tabular-nums text-[var(--success)]">
                       +{grantsUsedThisMonth.toLocaleString()} Kobans
                     </p>
@@ -1639,7 +1730,7 @@ export function AmbassadorDashboardPage() {
           >
             {/* Sibling dimmed/blurred backdrop */}
             <div
-              onClick={() => !savingTest && setModalOpen(false)}
+              onClick={closeEditor}
               className="fixed inset-0 z-0 bg-black/50 backdrop-blur-md cursor-pointer"
               aria-hidden="true"
             />
@@ -1666,13 +1757,13 @@ export function AmbassadorDashboardPage() {
                     {editingTestId ? 'Edit Examiner Test' : 'Create & Publish Test'}
                   </h2>
                   <p className="text-xs" style={{ color: 'var(--cw-muted)' }}>
-                    Configure test details and import questions
+                    Set the schedule and add questions
                   </p>
                 </div>
                 <button
                   type="button"
                   aria-label="Close test editor"
-                  onClick={() => !savingTest && setModalOpen(false)}
+                  onClick={closeEditor}
                   {...getNcdPressHandlers()}
                   className="ncd-btn ncd-glass w-9 h-9 rounded-full flex items-center justify-center shrink-0"
                   style={{ color: 'var(--cw-text)' }}
@@ -1696,7 +1787,7 @@ export function AmbassadorDashboardPage() {
                   </label>
                   <input
                     id="exs-editor-title"
-                    type="text"
+                    type="text" maxLength={200}
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
@@ -1796,7 +1887,7 @@ export function AmbassadorDashboardPage() {
                       className="block text-xs font-bold mb-1.5"
                       style={{ color: 'var(--cw-text)' }}
                     >
-                      Max Questions
+                      Question limit (optional)
                     </label>
                     <input
                       type="text"
@@ -1805,9 +1896,8 @@ export function AmbassadorDashboardPage() {
                       id="exs-editor-count"
                       value={targetQuestionCount}
                       onChange={(e) => setTargetQuestionCount(e.target.value.replace(/\D/g, ''))}
-                      onBlur={() =>
-                        setTargetQuestionCount(String(clampQuestionCount(targetQuestionCount)))
-                      }
+                      disabled={!questionsReady || savingTest}
+                      placeholder="Up to 200"
                       className="ncd-input w-full px-4 py-2.5 text-xs sm:text-sm tabular-nums"
                     />
                   </div>
@@ -1860,6 +1950,20 @@ export function AmbassadorDashboardPage() {
                   </div>
                 </div>
 
+                {questionLoad === 'loading' && (
+                  <p className="ncd-score-row text-sm" role="status">Loading existing questions… You can still edit the test details.</p>
+                )}
+                {questionLoad === 'locked' && (
+                  <p className="ncd-score-row text-sm">Questions are locked because students have attempted this test. You can still edit the test details.</p>
+                )}
+                {questionLoad === 'error' && (
+                  <div className="ncd-score-row text-sm space-y-2">
+                    <p role="alert">Could not load all existing questions. Test details can still be saved without changing questions.</p>
+                    <button type="button" className="ncd-btn ncd-glass min-h-[44px] px-3" onClick={() => editingTestId && void loadEditableQuestions(editingTestId)}>Retry questions</button>
+                  </div>
+                )}
+                {questionLoad === 'ready' && (
+                  <fieldset disabled={savingTest} className="min-w-0 space-y-4">
                 {/* Quick Add Question inline builder */}
                 <div
                   className="pt-3 border-t space-y-2.5"
@@ -1975,11 +2079,23 @@ export function AmbassadorDashboardPage() {
                   <textarea
                     rows={5}
                     value={csvText}
+                    aria-label="Question CSV"
+                    disabled={fileReading}
                     onChange={(e) => setCsvText(e.target.value)}
                     placeholder={`question,optionA,optionB,optionC,optionD,correctOption,explanation\n"What is the SI unit of force?","Joule","Newton","Watt","Pascal","B","F = ma is measured in Newtons."`}
                     className="ncd-input w-full px-4 py-2.5 text-xs font-mono"
                   />
 
+                  {fileReading && <p role="status" className="text-xs">Reading the CSV file…</p>}
+                  {editingTestId && storedQuestions.length > 0 && (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={replaceQuestions} onChange={(e) => setReplaceQuestions(e.target.checked)} />
+                      Replace the existing questions instead of adding to them
+                    </label>
+                  )}
+                  {wouldTrimQuestions && (
+                    <p role="status" className="text-xs">Only the first {questionLimit} of {parsedQuestions.length} questions will be saved.</p>
+                  )}
                   {/* "X questions parsed" status banner */}
                   <div className="ncd-score-row flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1997,7 +2113,7 @@ export function AmbassadorDashboardPage() {
                         className="text-xs font-bold tabular-nums"
                         style={{ color: 'var(--cw-text)' }}
                       >
-                        {parsedQuestions.length} {parsedQuestions.length === 1 ? 'question' : 'questions'} parsed
+                        {parsedQuestions.length} {parsedQuestions.length === 1 ? 'question' : 'questions'} in this test
                       </span>
                     </div>
                     {parseErrors.length > 0 && (
@@ -2013,27 +2129,21 @@ export function AmbassadorDashboardPage() {
 
                   {parseErrors.length > 0 && (
                     <div className="ncd-score-row text-[11px] space-y-1 max-h-28 overflow-y-auto" style={{ color: 'var(--cw-gold)' }}>
-                      {parseErrors.slice(0, 5).map((err, i) => (
+                      {parseErrors.map((err, i) => (
                         <p key={i}>• {err}</p>
                       ))}
                     </div>
                   )}
 
-                  {submitError && (
-                    <div
-                      className="ncd-score-row ncd-score-row-me text-xs flex items-start gap-2"
-                      style={{ color: 'var(--cw-red-text)' }}
-                    >
-                      <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                      <span className="break-words">{submitError}</span>
-                    </div>
-                  )}
-                </div>
+                  </div>
+                  </fieldset>
+                )}
+
               </form>
 
               {/* Sticky Safe-Area Footer */}
               <div
-                className="sticky bottom-0 z-10 px-4 sm:px-6 pt-3 border-t flex items-center justify-end gap-2.5 shrink-0"
+                className="exs-editor-footer sticky bottom-0 z-10 px-4 sm:px-6 pt-3 border-t flex flex-wrap items-center justify-end gap-2 shrink-0"
                 style={{
                   backgroundColor: 'var(--cw-card)',
                   borderColor: 'var(--cw-line)',
@@ -2044,17 +2154,33 @@ export function AmbassadorDashboardPage() {
                   type="button"
                   disabled={savingTest}
                   {...getNcdPressHandlers(savingTest)}
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeEditor}
                   className="ncd-btn ncd-glass min-h-[44px] px-5 py-2.5 text-xs sm:text-sm"
                   style={{ color: 'var(--cw-text)' }}
                 >
                   Cancel
                 </button>
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="exs-editor-error w-full ncd-score-row ncd-score-row-me text-xs flex items-start gap-2"
+                      style={{ color: 'var(--cw-red-text)' }}
+                    >
+                      <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                      <span className="break-words">{submitError}</span>
+                    </div>
+                  )}
+                {!editingTestId && (
+                  <button type="submit" form="captain-create-test-form" value="draft"
+                    disabled={savingTest || fileReading}
+                    className="ncd-btn ncd-glass min-h-[44px] px-3 text-xs">Save draft</button>
+                )}
                 <button
                   type="submit"
                   form="captain-create-test-form"
-                  disabled={savingTest || parsedQuestions.length === 0}
-                  {...getNcdPressHandlers(savingTest || parsedQuestions.length === 0)}
+                  value="publish"
+                  disabled={savingTest || fileReading}
+                  {...getNcdPressHandlers(savingTest || fileReading)}
                   className="ncd-btn ncd-glass-red relative overflow-hidden min-h-[44px] px-5 py-2.5 text-xs sm:text-sm"
                 >
                   <CheckCircle2 size={15} className="shrink-0" />

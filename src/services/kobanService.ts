@@ -8,6 +8,7 @@ import {
   addDoc,
   query,
   where,
+  orderBy,
   limit,
   runTransaction,
   serverTimestamp,
@@ -995,110 +996,94 @@ export interface CaptainGrantSummary {
   history: CaptainGrantHistoryItem[];
 }
 
-/**
- * Fetches a Nakama Captain's monthly Koban grant summary & history.
- * Reads from the server-enforced /api/admin/captain-grants endpoint first,
- * and merges Firestore wallet ledger captain_allotment entries so legacy grants appear too.
- */
+/** Normalize the read API's historical snake_case rows without relabeling months. */
+export function normalizeCaptainGrantHistoryRow(row: Record<string, unknown>): CaptainGrantHistoryItem | null {
+  const id = String(row.id || '').trim();
+  const captainUid = String(row.captainUid ?? row.captain_uid ?? '').trim();
+  const monthKey = String(row.monthKey ?? row.month_key ?? '').replace('_', '-');
+  const createdAt = Number(row.createdAt ?? row.created_at);
+  const amount = Number(row.amount);
+  if (!id || !captainUid || !/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) ||
+      !Number.isSafeInteger(amount) || amount <= 0 ||
+      !Number.isFinite(createdAt) || createdAt <= 0) return null;
+
+  const captainName = String(row.captainName ?? row.captain_name ?? '').trim();
+  const grantedBy = String(row.grantedBy ?? row.granted_by ?? '').trim();
+  return {
+    id, captainUid, monthKey, createdAt, amount,
+    captainName: captainName || undefined,
+    grantedBy: grantedBy || undefined,
+    reason: String(row.reason || 'Examiner Quiz Grant'),
+  };
+}
+
+/** Obtain the server's complete totals; show only the latest history records. */
 export async function fetchCaptainGrantSummary(captainUid: string): Promise<CaptainGrantSummary> {
-  const { key: monthKey, label: monthLabel } = getCurrentPktMonth();
-  let serverSummary: Partial<CaptainGrantSummary> | null = null;
-
-  try {
-    const token = await auth.currentUser?.getIdToken().catch(() => null);
-    if (token) {
-      const resp = await fetch(
-        `/api/admin/captain-grants?captainUid=${encodeURIComponent(captainUid)}&monthKey=${encodeURIComponent(monthKey)}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      if (resp.ok) {
-        const data = await resp.json().catch(() => null);
-        if (data && data.ok) {
-          serverSummary = data;
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[kobanService] fetchCaptainGrantSummary API fallback:', err);
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Sign in to view your Examiner rewards.');
+  const resp = await fetch(
+    `/api/admin/captain-grants?captainUid=${encodeURIComponent(captainUid)}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }
+  );
+  const data = await resp.json().catch(() => null);
+  const isCount = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  const monthKey = String(data?.monthKey ?? '').replace('_', '-');
+  if (!resp.ok || !data?.ok || data.captainUid !== captainUid ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || !Array.isArray(data.history) ||
+      !isCount(data.monthlyCap) || !isCount(data.usedThisMonth) ||
+      !isCount(data.remainingThisMonth) || !isCount(data.totalLifetime)) {
+    throw new Error('Examiner reward details are temporarily unavailable.');
   }
 
-  // Merge Firestore wallet ledger captain_allotment entries (for legacy grants or when D1 is unavailable)
   const historyById = new Map<string, CaptainGrantHistoryItem>();
-  if (Array.isArray(serverSummary?.history)) {
-    for (const row of serverSummary.history) {
-      if (row && row.id) {
-        historyById.set(String(row.id), {
-          id: String(row.id),
-          captainUid: String(row.captainUid || captainUid),
-          captainName: row.captainName ? String(row.captainName) : undefined,
-          monthKey: String(row.monthKey || monthKey).replace('_', '-'),
-          amount: Math.max(0, Math.floor(Number(row.amount) || 0)),
-          reason: String(row.reason || 'Examiner Quiz Grant'),
-          grantedBy: row.grantedBy ? String(row.grantedBy) : undefined,
-          createdAt: Number(row.createdAt || Date.now()),
-        });
-      }
-    }
+  for (const row of data.history) {
+    if (!row || typeof row !== 'object') continue;
+    const item = normalizeCaptainGrantHistoryRow(row);
+    if (item?.captainUid === captainUid) historyById.set(item.id, item);
   }
 
+  // Display legacy wallet receipts, but never use a bounded legacy list to guess
+  // the aggregate or change the server's remaining allowance.
   try {
-    const ledger = await fetchUserLedger(captainUid, 100);
-    for (const entry of ledger) {
-      if (entry.type !== 'captain_allotment') continue;
-      const entryId = String(entry.id || '');
-      if (!entryId || historyById.has(entryId)) continue;
-      // Avoid duplicating entries already returned by server with same monthKey + amount
-      const entryMonth = String((entry as any).monthKey || monthKey).replace('_', '-');
-      const entryAmount = Math.max(0, Math.floor(Number(entry.amount) || 0));
-      const tsSec = (entry.timestamp as { seconds?: number })?.seconds;
-      const createdAt = tsSec ? tsSec * 1000 : Date.now();
-      const alreadyMatched = Array.from(historyById.values()).some(
-        (h) =>
-          h.monthKey === entryMonth &&
-          h.amount === entryAmount &&
-          Math.abs(h.createdAt - createdAt) < 120_000
-      );
-      if (alreadyMatched) continue;
-      historyById.set(entryId, {
-        id: entryId,
-        captainUid,
-        monthKey: entryMonth,
-        amount: entryAmount,
-        reason: String(entry.reason || `Examiner Monthly Grant (${entryMonth})`),
-        grantedBy: entry.adminEmail ? String(entry.adminEmail) : undefined,
-        createdAt,
+    const ledger = await getDocs(query(
+      collection(db, 'wallets', captainUid, 'ledger'), orderBy('timestamp', 'desc'), limit(100)
+    ));
+    for (const receipt of ledger.docs) {
+      const entry = { ...receipt.data(), id: receipt.id } as WalletLedgerEntry;
+      if (entry.type !== 'captain_allotment' || historyById.has(entry.id)) continue;
+      const timestamp = entry.timestamp;
+      const createdAt = typeof timestamp === 'string' ? Date.parse(timestamp)
+        : timestamp && typeof timestamp === 'object' && 'seconds' in timestamp ? Number(timestamp.seconds) * 1000
+        : NaN;
+      if (!Number.isFinite(createdAt) || createdAt <= 0) continue;
+      const entryMonth = String(entry.monthKey ||
+        new Date(createdAt + 5 * 60 * 60 * 1000).toISOString().slice(0, 7)).replace('_', '-');
+      const historicalFullMonthReceipt =
+        entry.id === `captain_allotment_${captainUid}_${entryMonth}` ||
+        entry.id === `captain_allotment_${captainUid}_${entryMonth.replace('-', '_')}`;
+      if (historicalFullMonthReceipt && Array.from(historyById.values()).some(
+        (row) => row.monthKey === entryMonth && row.amount === Number(entry.amount) &&
+          Math.abs(row.createdAt - createdAt) < 120_000
+      )) continue;
+      const item = normalizeCaptainGrantHistoryRow({
+        ...entry, captainUid, monthKey: entryMonth, createdAt, grantedBy: entry.adminEmail,
       });
+      if (item) historyById.set(item.id, item);
     }
   } catch {
-    // Non-fatal
+    // Optional legacy history cannot invalidate the authoritative balance and cap.
   }
-
-  const history = Array.from(historyById.values()).sort((a, b) => b.createdAt - a.createdAt);
-  const computedMonthUsed = history
-    .filter((h) => h.monthKey === monthKey)
-    .reduce((acc, h) => acc + h.amount, 0);
-  const usedThisMonth = Math.max(
-    Number(serverSummary?.usedThisMonth || 0),
-    computedMonthUsed
-  );
-  const monthlyCap = Number(serverSummary?.monthlyCap || CAPTAIN_MONTHLY_GRANT_CAP);
-  const remainingThisMonth = Math.max(0, monthlyCap - usedThisMonth);
-  const totalLifetime = Math.max(
-    Number(serverSummary?.totalLifetime || 0),
-    history.reduce((acc, h) => acc + h.amount, 0)
-  );
 
   return {
     captainUid,
     monthKey,
-    monthLabel,
-    monthlyCap,
-    usedThisMonth,
-    remainingThisMonth,
-    totalLifetime,
-    history,
+    monthLabel: String(data.monthLabel || monthKey),
+    monthlyCap: data.monthlyCap,
+    usedThisMonth: data.usedThisMonth,
+    remainingThisMonth: data.remainingThisMonth,
+    totalLifetime: data.totalLifetime,
+    history: Array.from(historyById.values()).sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id)),
   };
 }
 

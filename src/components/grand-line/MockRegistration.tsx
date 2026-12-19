@@ -16,7 +16,7 @@ function dismissed(uid: string, id: string) {
   try { return localStorage.getItem(dismissalKey(uid, id)) === '1'; } catch { return false; }
 }
 
-function useMockRegistrationAction(id?: string) {
+function useMockRegistrationAction(id?: string, onRegistered?: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [registered, setRegistered] = useState(false);
@@ -28,6 +28,7 @@ function useMockRegistrationAction(id?: string) {
       const result = await registerForMock(id);
       if (!result.mock?.registered) throw new Error();
       setRegistered(true);
+      onRegistered?.();
     } catch (e) {
       const status = Number((e as { status?: number } | null)?.status);
       setError(status === 409 ? 'Registration has closed. Check the mock for details.' : 'Could not register. Please try again.');
@@ -38,9 +39,11 @@ function useMockRegistrationAction(id?: string) {
   return { busy, error, registered, register };
 }
 
-function RegistrationSheet({ mock, onClose }: { mock: MockRegistration; onClose: () => void }) {
+function RegistrationSheet({ mock, onClose, onRegistered }: {
+  mock: MockRegistration; onClose: () => void; onRegistered: () => void;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const { busy, error, registered, register } = useMockRegistrationAction(mock.id);
+  const { busy, error, registered, register } = useMockRegistrationAction(mock.id, onRegistered);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog?.showModal) { onClose(); return; }
@@ -98,17 +101,40 @@ export function MockRegistrationNudge() {
 function StudentMockRegistrationNudge({ uid }: { uid: string }) {
   const [mock, setMock] = useState<MockRegistration | null>(null);
   const [stopped, setStopped] = useState(false);
+  const retainConfirmation = useCallback(() => setStopped(true), []);
   useEffect(() => {
+    if (stopped) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (!stopped) listOpenMockRegistrations().then((result) => {
-      if (!active) return;
-      const next = result.mocks.find((item) => !dismissed(uid, item.id));
-      if (!next) return;
-      setMock(next);
-      timer = setTimeout(() => setMock(null), Math.min(2_147_483_647, Math.max(0, next.closesAt - result.serverTimeMs)));
-    }).catch(() => { /* Unavailable registration must not block the dashboard. */ });
-    return () => { active = false; clearTimeout(timer); };
+    let pending = false;
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    function refresh() {
+      if (pending || document.visibilityState === 'hidden') return;
+      pending = true;
+      listOpenMockRegistrations().then((result) => {
+        if (!active) return;
+        const next = result.mocks.find((item) => !dismissed(uid, item.id));
+        clearTimeout(expiry);
+        if (!next) { setMock(null); return; }
+        setMock((current) => current && current.id === next.id &&
+          current.opensAt === next.opensAt && current.closesAt === next.closesAt &&
+          current.startsAt === next.startsAt && current.title === next.title &&
+          current.subject === next.subject ? current : next);
+        expiry = setTimeout(() => setMock((current) => current?.id === next.id ? null : current),
+          Math.min(2_147_483_647, Math.max(0, next.closesAt - result.serverTimeMs)));
+      }).catch(() => { /* Retain a still-valid offer during temporary failures. */ })
+        .finally(() => { pending = false; });
+    }
+    refresh();
+    const interval = setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      clearTimeout(expiry);
+      clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [uid, stopped]);
   const close = useCallback(() => {
     if (mock) {
@@ -116,8 +142,8 @@ function StudentMockRegistrationNudge({ uid }: { uid: string }) {
     }
     setStopped(true);
     setMock(null);
-  }, [uid, mock]);
-  return mock ? <RegistrationSheet key={mock.id} mock={mock} onClose={close} /> : null;
+  }, [uid, mock?.id]);
+  return mock ? <RegistrationSheet key={mock.id} mock={mock} onClose={close} onRegistered={retainConfirmation} /> : null;
 }
 
 export function MockRegistrationOnDetails({ testId }: { testId: string }) {
