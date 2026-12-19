@@ -20,6 +20,8 @@ export interface SettingsPageProps {
   };
   /** When embedded inside an overlay/drawer (e.g. More tab), uses its own scroll container */
   scrollContainer?: 'window' | 'self';
+  /** Optional responsive max-width class for a wider content layout. */
+  contentWidthClassName?: string;
   children: React.ReactNode;
 }
 
@@ -30,6 +32,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   rightAction,
   search,
   scrollContainer = 'window',
+  contentWidthClassName = 'max-w-[640px]',
   children,
 }) => {
   const { t } = useLanguage();
@@ -71,7 +74,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           paddingBottom: '4px',
         }}
       >
-        <div className="mx-auto flex h-[52px] w-full max-w-[640px] items-center justify-between gap-3 px-4 pointer-events-none bg-transparent">
+        <div className={`mx-auto flex h-[52px] w-full items-center justify-between gap-3 px-4 pointer-events-none bg-transparent ${contentWidthClassName}`}>
           {onBack ? (
             <button
               type="button"
@@ -119,7 +122,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Centered content column (16px horizontal padding, max-w 640px) */}
       <main
-        className="mx-auto w-full max-w-[640px] px-4 pt-4"
+        className={`mx-auto w-full px-4 pt-4 ${contentWidthClassName}`}
         style={{
           paddingBottom: search
             ? 'calc(56px + 16px + 24px + 16px + env(safe-area-inset-bottom, 0px))'

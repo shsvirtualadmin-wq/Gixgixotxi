@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   FileDown,
   FileText,
@@ -138,7 +139,7 @@ export function PlansBillingPage() {
   const { t, formatPKR, formatNumber } = useLanguage();
   const { kobanBalance, balanceLoaded, refreshWallet } = useWallet();
   const aiCredits = useAiCredits();
-  const { quota: postQuota } = useDailyPostQuota(!isGuest && Boolean(user?.uid));
+  const { quota: postQuota, loading: postQuotaLoading } = useDailyPostQuota(!isGuest && Boolean(user?.uid));
 
   const [testsUsedToday, setTestsUsedToday] = useState<number>(() =>
     getLocalDailyTestsUsed(user?.uid)
@@ -379,17 +380,37 @@ export function PlansBillingPage() {
     trial.status.effectiveTier === currentPersonalTier && !trial.failed
     ? trial.status.entitlementExpiresAtMs : null;
   const shownExpiry = activeTrial?.expiresAt ?? confirmedPaidExpiry ?? planStatus.expiryMs;
-  const paidExpiryLabel = shownExpiry
-    ? `${activeTrial ? 'Trial ends' : 'Active until'} ${formatProExpiryDate(shownExpiry)}`
-    : planStatus.planName?.includes('Examiner')
-      ? 'Active · Included with Boardly Examiner'
-      : 'Active · Expiry date unavailable';
+  // Only show the recorded billing cycle. Resolved plan IDs may infer a duration for
+  // eligibility, so they are not proof that an administrator-granted pass renews.
+  const recordedBilling = profile?.billingCycle?.trim().toLowerCase();
+  const billingLabel = planStatus.isSuperAdmin
+    ? 'Included with administrator access'
+    : activeTrial
+      ? 'Trial pass'
+      : currentPersonalTier === 'free'
+        ? 'No paid pass'
+        : planStatus.planName?.includes('Examiner')
+          ? 'Included with Examiner access'
+          : recordedBilling === 'monthly'
+            ? 'Monthly pass'
+            : recordedBilling === 'annual' || recordedBilling === 'yearly'
+              ? 'Yearly pass'
+              : recordedBilling === 'custom'
+                ? 'Custom pass'
+                : 'Not recorded';
+  const expiryLabel = planStatus.isSuperAdmin || currentPersonalTier === 'free'
+    ? 'Not applicable'
+    : shownExpiry
+      ? formatProExpiryDate(shownExpiry)
+      : planStatus.planName?.includes('Examiner')
+        ? 'Included with Examiner access'
+        : 'Not recorded';
 
   return (
-    <SettingsPage title={t('plans.title')} onBack={handleBack}>
+    <SettingsPage title={t('plans.title')} onBack={handleBack} contentWidthClassName="max-w-[640px] xl:max-w-[1040px]">
       <PageMeta
         title={`${t('plans.title')} — Boardly`}
-        description="Four plans. Every limit is a real number. Free, Plus, Pro, and Max."
+        description="Review your current Boardly plan, remaining usage, and payment options."
       />
 
       {trialTier && <TrialStartSheet key={trialTier} tier={trialTier} onClose={() => setTrialTier(null)} />}
@@ -427,40 +448,8 @@ export function PlansBillingPage() {
         </div>
       )}
 
-      {/* 1. YOUR PLAN */}
-      {isPendingVerification ? (
-        <SettingsGroup label={t('plans.yourPlan')} helperText={t('plans.pendingHelperText')}>
-          <SettingsRow
-            icon={<Clock />}
-            label={t('plans.paymentPendingVerification')}
-            subtitle={
-              planStatus.pendingRequest
-                ? `${planStatus.pendingRequest.planName} · ${formatPKR(planStatus.pendingRequest.amountPkr)}`
-                : pendingProRequest
-                  ? t('plans.amountSubmitted', {
-                      amount: formatPKR(Number(pendingProRequest.amount || 0)),
-                    })
-                  : t('plans.awaitingManualVerification')
-            }
-            value={t('plans.pending')}
-            chevron="none"
-          />
-          {(planStatus.pendingRequest?.tid || pendingProRequest?.TID) && (
-            <SettingsRow
-              label={t('plans.transactionId')}
-              value={planStatus.pendingRequest?.tid || pendingProRequest?.TID || ''}
-              chevron="none"
-            />
-          )}
-          {planStatus.pendingRequest?.submittedFormatted && (
-            <SettingsRow
-              label={t('plans.submitted')}
-              value={planStatus.pendingRequest.submittedFormatted}
-              chevron="none"
-            />
-          )}
-        </SettingsGroup>
-      ) : hasPlanLoadError ? (
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-start" data-testid="billing-account-overview">
+      {hasPlanLoadError ? (
         <section className="mb-6" data-testid="your-plan-error-card">
           <div
             className="rounded-[28px] p-5 flex items-center justify-between gap-3"
@@ -495,13 +484,13 @@ export function PlansBillingPage() {
       ) : !isPlanKnown ? (
         <section className="mb-6" data-testid="your-plan-loading-card">
           <h2
-            className="mb-2 ps-4 text-[14px] font-medium leading-snug"
+            className="mb-2 text-base font-bold leading-snug"
             style={{ color: 'var(--text-muted)' }}
           >
             {t('plans.yourPlan')}
           </h2>
           <div
-            className="rounded-[28px] p-5 animate-pulse space-y-3"
+            className="rounded-[24px] p-4 sm:p-5 motion-safe:animate-pulse space-y-3"
             style={{
               backgroundColor: 'var(--card)',
               border: '1.5px solid var(--border)',
@@ -514,20 +503,20 @@ export function PlansBillingPage() {
               <div className="h-6 w-40 rounded-full bg-[var(--border)]" />
               <div className="h-6 w-20 rounded-full bg-[var(--border)]" />
             </div>
-            <div className="h-4 w-56 rounded-full bg-[var(--border)]" />
+            <div className="h-4 w-56 max-w-full rounded-full bg-[var(--border)]" />
             <div className="h-12 w-full rounded-2xl bg-[var(--border)]" />
           </div>
         </section>
       ) : (
         <section className="mb-6" data-testid="your-plan-card">
           <h2
-            className="mb-2 ps-4 text-[14px] font-medium leading-snug"
+            className="mb-2 text-base font-bold leading-snug"
             style={{ color: 'var(--text-muted)' }}
           >
             {t('plans.yourPlan')}
           </h2>
           <div
-            className="rounded-[28px] p-5"
+            className="rounded-[24px] p-4 sm:p-5"
             style={{
               backgroundColor: 'var(--card)',
               border: `1.5px solid ${TIER_VISUAL[currentPersonalTier].borderColor}`,
@@ -540,7 +529,7 @@ export function PlansBillingPage() {
                   {currentPersonalTier !== 'free' && (
                     <PlanSeal tier={currentPersonalTier} size={26} />
                   )}
-                  <div className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>
+                  <div className="text-[22px] font-bold tracking-tight" style={{ color: 'var(--text)' }}>
                     {planStatus.isSuperAdmin
                       ? 'Boardly Max (Admin)'
                       : formatPlanLabel(currentPersonalTier, { freeLabel: t('plans.freeTier') })}
@@ -550,8 +539,8 @@ export function PlansBillingPage() {
                   {planStatus.isSuperAdmin
                     ? t('plans.superadminSubtitle')
                     : currentPersonalTier !== 'free'
-                      ? `${paidExpiryLabel} · ${formatNumber(currentMonthlyCredits)} AI credits/mo`
-                      : `${formatNumber(plansConfig.free.aiCreditsPerMonth)} AI credits/month · ${BOARDLY_PLANS.free.limits.testsPerDay} tests/day`}
+                      ? `${formatNumber(currentMonthlyCredits)} AI credits/month included`
+                      : 'Your starter plan. Review what you have left below.'}
                 </p>
               </div>
               <span
@@ -562,11 +551,24 @@ export function PlansBillingPage() {
                   color: TIER_VISUAL[currentPersonalTier].accentText,
                 }}
               >
-                {currentPersonalTier === 'free'
-                  ? t('plans.current')
-                  : BOARDLY_PLANS[currentPersonalTier].shortName}
+                {activeTrial && !planStatus.isSuperAdmin ? 'Trial' : t('plans.current')}
               </span>
             </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-2" data-testid="active-billing-details">
+              <div className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
+                <dt className="text-xs text-[var(--text-muted)]">{t('plans.billingCycle')}</dt>
+                <dd className="mt-1 break-words text-sm font-semibold text-[var(--text)]">{billingLabel}</dd>
+              </div>
+              <div className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
+                <dt className="text-xs text-[var(--text-muted)]">{activeTrial ? 'Trial ends' : 'Access expiry'}</dt>
+                <dd className="mt-1 break-words text-sm font-semibold text-[var(--text)]">
+                  {shownExpiry && currentPersonalTier !== 'free' && !planStatus.isSuperAdmin
+                    ? <time dateTime={new Date(shownExpiry).toISOString()}>{expiryLabel}</time>
+                    : expiryLabel}
+                </dd>
+              </div>
+            </dl>
 
             {latestRejectedProRequest && currentPersonalTier === 'free' && (
               <div
@@ -582,27 +584,10 @@ export function PlansBillingPage() {
             )}
 
             {isPersonalMax ? (
-              <div
-                className="mt-4 flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-[13px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: '1px solid var(--seal-max-border)',
-                  color: 'var(--text)',
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-[var(--seal-max-text)] shrink-0" />
-                  <span>
-                    {planStatus.isSuperAdmin
-                      ? `${BOARDLY_PLANS.max.name} (Admin)`
-                      : paidExpiryLabel}
-                  </span>
-                </span>
-                <span className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                  {t('plans.highestTier')}
-                </span>
-              </div>
-            ) : (
+              <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-[var(--seal-max-text)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" /> {t('plans.highestTier')}
+              </p>
+            ) : !isPendingVerification ? (
               <div className="mt-4">
                 <button
                   type="button"
@@ -625,25 +610,25 @@ export function PlansBillingPage() {
                       ? 'Upgrade to Max'
                       : isPersonalProOnly
                         ? 'Upgrade to Pro'
-                        : 'Compare plans'}
+                        : 'View plans'}
                   </span>
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
         </section>
       )}
 
-      {/* 1B. YOUR USAGE CARD (AI credits, tests, posts, messages, PDFs left) */}
+      {/* Remaining activity is shown beside the current plan on wider screens. */}
       {isPlanKnown && <section className="mb-6" data-testid="plans-usage-card">
         <h2
-          className="mb-2 ps-4 text-[14px] font-medium leading-snug"
+          className="mb-2 text-base font-bold leading-snug"
           style={{ color: 'var(--text-muted)' }}
         >
-          Your Usage
+          Remaining usage
         </h2>
         <div
-          className="rounded-[28px] p-5 space-y-4"
+          className="rounded-[24px] p-4 sm:p-5 space-y-3"
           style={{
             backgroundColor: 'var(--card)',
             border: '1px solid var(--border)',
@@ -671,13 +656,13 @@ export function PlansBillingPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2.5">
             {[
               {
                 key: 'credits',
                 label: 'AI Mentor credits',
                 cadence: `This month · Resets ${aiCredits.resetCountdown}`,
-                left: aiCreditsRemaining,
+                left: aiCredits.loading ? null : aiCreditsRemaining,
                 limit: aiCreditsLimit,
                 icon: <AiMentorIcon className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
                 locked: false,
@@ -695,7 +680,7 @@ export function PlansBillingPage() {
                 key: 'posts',
                 label: 'Commons posts',
                 cadence: `Today · Resets ${postQuota.resetTimeLabel}`,
-                left: dailyPostsLeft,
+                left: postQuotaLoading ? null : dailyPostsLeft,
                 limit: dailyPostsLimit,
                 icon: <PenSquare className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
                 locked: false,
@@ -727,13 +712,14 @@ export function PlansBillingPage() {
               return (
                 <div
                   key={item.key}
-                  className={`rounded-2xl p-3.5 ${item.key === 'pdfs' ? 'sm:col-span-2' : ''}`}
+                  className="min-w-0 rounded-2xl p-3"
+                  data-usage-key={item.key}
                   style={{
                     backgroundColor: 'var(--bg)',
                     border: '1px solid var(--border)',
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: 'var(--text)' }}>
                       {item.icon}
                       <span>{item.label}</span>
@@ -755,30 +741,22 @@ export function PlansBillingPage() {
                           color: item.left === 0 ? 'var(--danger)' : 'var(--text)',
                         }}
                       >
-                        {item.left === null ? `— / ${formatNumber(item.limit)} left` : `${formatNumber(item.left)} / ${formatNumber(item.limit)} left`}
+                        {item.left === null ? 'Checking usage…' : `${formatNumber(item.left)} / ${formatNumber(item.limit)} left`}
                       </span>
                     )}
                   </div>
                   <div
                     className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
+                    aria-hidden="true"
                     style={{ backgroundColor: 'var(--card)' }}
                   >
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{
                         width: `${pct}%`,
-                        background:
-                          item.locked
-                            ? 'var(--border)'
-                            : item.left === 0
-                              ? 'var(--danger)'
-                              : currentPersonalTier === 'max'
-                                ? 'linear-gradient(90deg, #5ee7ff, #4f46e5, #a855f7)'
-                                : currentPersonalTier === 'plus'
-                                  ? 'linear-gradient(90deg, #ff6bb0, #b81fd6)'
-                                  : currentPersonalTier === 'pro'
-                                    ? 'linear-gradient(90deg, #34e8b0, #0a8f8a)'
-                                    : 'var(--accent)',
+                        background: item.locked || item.left === null
+                          ? 'var(--border)'
+                          : item.left === 0 ? 'var(--danger)' : 'var(--accent)',
                       }}
                     />
                   </div>
@@ -791,6 +769,44 @@ export function PlansBillingPage() {
           </div>
         </div>
       </section>}
+
+      </div>
+
+      {isPendingVerification && (
+        <div className="mb-6" data-testid="billing-pending-payment">
+        <SettingsGroup label="Payment status" helperText={t('plans.pendingHelperText')}>
+          <SettingsRow
+            icon={<Clock />}
+            label={t('plans.paymentPendingVerification')}
+            subtitle={
+              planStatus.pendingRequest
+                ? `${planStatus.pendingRequest.planName} · ${formatPKR(planStatus.pendingRequest.amountPkr)}`
+                : pendingProRequest
+                  ? t('plans.amountSubmitted', {
+                      amount: formatPKR(Number(pendingProRequest.amount || 0)),
+                    })
+                  : t('plans.awaitingManualVerification')
+            }
+            value={t('plans.pending')}
+            chevron="none"
+          />
+          {(planStatus.pendingRequest?.tid || pendingProRequest?.TID) && (
+            <SettingsRow
+              label={t('plans.transactionId')}
+              value={planStatus.pendingRequest?.tid || pendingProRequest?.TID || ''}
+              chevron="none"
+            />
+          )}
+          {planStatus.pendingRequest?.submittedFormatted && (
+            <SettingsRow
+              label={t('plans.submitted')}
+              value={planStatus.pendingRequest.submittedFormatted}
+              chevron="none"
+            />
+          )}
+        </SettingsGroup>
+        </div>
+      )}
 
       {/* 2. KOBANS */}
       <SettingsGroup label="Kobans">
@@ -832,13 +848,13 @@ export function PlansBillingPage() {
 
       {/* 3. CHOOSE YOUR PLAN — hidden until plan is resolved so paid users never see Get Pro while loading */}
       {!isPendingVerification && isPlanKnown && (
-        <section className="mb-8 space-y-5" data-testid="choose-your-plan-section">
+        <section className="mb-8 space-y-5" id="billing-plan-options" data-testid="choose-your-plan-section">
           <div className="text-center space-y-1 pt-1">
             <h2 className="text-[22px] font-bold tracking-tight" style={{ color: 'var(--text)' }}>
               Choose your plan
             </h2>
             <p className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
-              Four plans. Every limit is a real number.
+              Review upgrade options or compare features below.
             </p>
           </div>
 
@@ -890,7 +906,7 @@ export function PlansBillingPage() {
           </div>
 
           {/* 4-Plan Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 pt-2">
             {/* FREE PLAN CARD */}
             <div
               id="boardly-free-card"
@@ -1094,7 +1110,7 @@ export function PlansBillingPage() {
                     </div>
                   ) : isCurrentTier ? (
                     <p className="mb-5 flex min-h-[48px] items-center justify-center rounded-[14px] border border-[var(--border)] px-3 text-sm font-semibold">
-                      {activeTrial?.tier === tier ? paidExpiryLabel : 'Current plan'}
+                      {activeTrial?.tier === tier ? `Trial ends ${expiryLabel}` : 'Current plan'}
                     </p>
                   ) : (
                     <div className="mb-5 space-y-1.5">
@@ -1140,16 +1156,15 @@ export function PlansBillingPage() {
         </section>
       )}
 
-      {/* 4. COMPARE PLANS — Free, Pro, Plus, Max */}
+      {/* Detailed comparison stays below the account overview and purchase controls. */}
       <section className="mb-6" data-testid="compare-plans-section">
-        <h2
-          className="mb-2 ps-4 text-[14px] font-medium leading-snug"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {t('plans.comparePlans')}
-        </h2>
+        <details className="rounded-[24px] border border-[var(--border)] bg-[var(--card)]">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 text-base font-bold text-[var(--text)] [&::-webkit-details-marker]:hidden">
+            {t('plans.comparePlans')}
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+          </summary>
         <div
-          className="overflow-hidden rounded-[28px]"
+          className="overflow-hidden rounded-b-[24px]"
           style={{
             backgroundColor: 'var(--card)',
             border: '1px solid var(--border)',
@@ -1169,7 +1184,7 @@ export function PlansBillingPage() {
               <div className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
                 {row.feature}
               </div>
-              <div className="mt-2.5 grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div
                   className="rounded-2xl px-3 py-2"
                   style={{
@@ -1237,7 +1252,12 @@ export function PlansBillingPage() {
           ))}
         </div>
 
-        <p className="mt-3 px-4 text-[13px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+        </details>
+      </section>
+
+      <section className="mb-6 rounded-[24px] border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5" aria-labelledby="billing-payment-info">
+        <h2 id="billing-payment-info" className="text-base font-bold text-[var(--text)]">Payment information</h2>
+        <p className="mt-2 text-[13px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           {t('plans.refundPolicy')} {t('plans.manualVerificationNote')}{' '}
           <Link to="/terms" className="underline" style={{ color: 'var(--accent)' }}>
             {t('settings.termsOfService')}
