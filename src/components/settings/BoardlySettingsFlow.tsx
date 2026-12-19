@@ -1521,6 +1521,10 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     </span>
   );
 
+  const showArenaShortcut = matchesSearch(
+    t('nav.grandLine'), 'boardly arena', 'grand line', 'mock tests', 'mock exams', 'mcqs'
+  );
+
   // Build visible rows for live search filtering
   const card1Rows = [
     matchesSearch(t('settings.account'), 'account', 'email', 'display name', 'username', 'profile', currentDisplayName) && (
@@ -1739,14 +1743,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         onClick={() => navigateTo('/bookmarks')}
       />
     ),
-    matchesSearch(t('nav.grandLine'), 'Boardly Arena mock tests', 'mock tests', 'exams', 'mcqs') && (
-      <SettingsRow
-        key="grand-line"
-        icon={<Compass />}
-        label={t('nav.grandLine')}
-        onClick={() => navigateTo('/grand-line')}
-      />
-    ),
     matchesSearch(t('grandLine.leaderboard'), 'leaderboard', 'rank', 'top students') && (
       <SettingsRow
         key="leaderboard"
@@ -1798,6 +1794,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   const showSignOut = matchesSearch(t('settings.logOut'), 'sign out', 'log out', 'logout', 'version');
   const hasAnyResults =
+    showArenaShortcut ||
     card1Rows.length > 0 ||
     showAdFreeSection ||
     card2Rows.length > 0 ||
@@ -1838,6 +1835,15 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         </div>
       ) : (
         <>
+          {showArenaShortcut && (
+            <SettingsGroup>
+              <SettingsRow
+                icon={<Compass />}
+                label={t('nav.grandLine')}
+                onClick={() => navigateTo(isGuest || !user?.uid ? '/grand-line' : '/dashboard/arena?tab=mock-exams')}
+              />
+            </SettingsGroup>
+          )}
           {card1Rows.length > 0 && <SettingsGroup>{card1Rows}</SettingsGroup>}
           {showAdFreeSection && (
             <SettingsGroup label={t('plans.adFree')}>

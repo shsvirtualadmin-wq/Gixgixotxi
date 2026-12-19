@@ -60,6 +60,7 @@ function runTests() {
   for (const [pathname, search, hash] of [
     ['/test/sample-attempt/result', '?review=mistakes', '#question-1'],
     ['/grand-line/test/sample-exam/result', '?view=result', '#review'],
+    ['/dashboard/arena', '?tab=mock-exams', ''],
     ['/profile/edit', '', ''],
     ['/settings/privacy', '?source=shared', '#controls'],
   ]) {
@@ -452,6 +453,15 @@ function runTests() {
     settingsFlowSrc.includes("navigateTo('/bookmarks')"),
     'Settings menu (BoardlySettingsFlow) must include a Bookmarks entry navigating to /bookmarks'
   );
+
+  const arenaMenuRow = settingsFlowSrc.indexOf('{showArenaShortcut && (');
+  assert.ok(arenaMenuRow >= 0 &&
+    arenaMenuRow < settingsFlowSrc.indexOf('{card1Rows.length > 0 &&'),
+    'Boardly Arena must be the first shortcut in the bottom hamburger menu');
+  const arenaMarkup = settingsFlowSrc.slice(arenaMenuRow, settingsFlowSrc.indexOf('{card1Rows.length > 0 &&'));
+  assert.ok(arenaMarkup.includes("label={t('nav.grandLine')}") &&
+    arenaMarkup.includes("isGuest || !user?.uid ? '/grand-line' : '/dashboard/arena?tab=mock-exams'"),
+    'Arena opens Mock exams for members and retains the public route for guests');
 
   const menuSheetSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/dashboard/HamburgerMenuSheet.tsx'),
