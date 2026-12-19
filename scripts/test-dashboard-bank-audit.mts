@@ -47,3 +47,22 @@ test('TCAT remains Taxila even with legacy ECAT id and uses practice points, not
   assert.equal(result.maxScore, 2);
   assert.equal(findUniversityCriteria({ id: 'uni_uet_ecat', slug: 'uet-ecat' })?.id, 'ECAT');
 });
+
+test('ACCA and CA paper scopes include known alternative import labels without mixing papers', () => {
+  const fixtures = [
+    ['acca', 'bt', 'BT Business and Technology', 'Business and Technology (BT)', 'FA Financial Accounting', 187],
+    ['acca', 'ma', 'MA Management Accounting', 'Management Accounting (MA)', 'FA Financial Accounting', 221],
+    ['acca', 'fa', 'FA Financial Accounting', 'Financial Accounting (FA)', 'BT Business and Technology', 187],
+    ['ca', 'prc-01', 'PRC-1 Fundamentals of Accounting', 'PRC-01 - Fundamentals of Accounting', 'CAF-1 Financial Accounting and Reporting', 344],
+    ['ca', 'prc-02', 'CA Pakistan PRC-2: Quantitative Methods', 'PRC-02 - Quantitative Analysis for Business', 'CAF-1 Financial Accounting and Reporting', 193],
+    ['ca', 'prc-03', 'PRC-3 Business and Economic Insights', 'PRC-03 – Business and Economic Insights', 'CAF-1 Financial Accounting and Reporting', 200],
+  ] as const;
+  for (const [bank, id, newerLabel, olderLabel, otherPaper, expected] of fixtures) {
+    const newerCount = bank === 'acca' ? 180 : id === 'prc-02' ? 100 : 144;
+    const scope = resolveUniversityPaper(bank, id)!;
+    const rows = [{ subject: newerLabel, total: newerCount }, { subject: olderLabel, total: expected - newerCount },
+      { subject: otherPaper, total: 999 }];
+    const matching = restrictPaperTopics(scope, rows);
+    assert.equal(matching.reduce((sum, row) => sum + row.total, 0), expected, id);
+  }
+});

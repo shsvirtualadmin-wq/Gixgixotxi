@@ -171,14 +171,14 @@ export const UNIVERSITY_PAPERS: Readonly<Record<string, readonly UniversityPaper
       [subject('Reading', ['Academic Reading', 'IELTS Academic Reading'])()], { evidence: 'partial-practice', minutes: 60, note: 'MCQ reading practice only, not a band-scored full IELTS exam.' }),
   ],
   acca: [
-    paper('bt', 'Applied Knowledge: Business and Technology', 'https://www.accaglobal.com/pk/en/student/getting-started/acca-qualification-structure.html', [subject('Business and Technology (BT)', ['Business and Technology', 'BT'])()], { evidence: 'partial-practice' }),
-    paper('ma', 'Applied Knowledge: Management Accounting', 'https://www.accaglobal.com/pk/en/student/getting-started/acca-qualification-structure.html', [subject('Management Accounting (MA)', ['Management Accounting', 'MA'])()], { evidence: 'partial-practice' }),
-    paper('fa', 'Applied Knowledge: Financial Accounting', 'https://www.accaglobal.com/pk/en/student/getting-started/acca-qualification-structure.html', [subject('Financial Accounting (FA)', ['Financial Accounting', 'FA'])()], { evidence: 'partial-practice' }),
+    paper('bt', 'Applied Knowledge: Business and Technology', 'https://www.accaglobal.com/pk/en/student/getting-started/acca-qualification-structure.html', [subject('Business and Technology (BT)', ['Business and Technology', 'BT', 'BT Business and Technology'])()], { evidence: 'partial-practice' }),
+    paper('ma', 'Applied Knowledge: Management Accounting', 'https://www.accaglobal.com/pk/en/student/getting-started/acca-qualification-structure.html', [subject('Management Accounting (MA)', ['Management Accounting', 'MA', 'MA Management Accounting'])()], { evidence: 'partial-practice' }),
+    paper('fa', 'Applied Knowledge: Financial Accounting', 'https://www.accaglobal.com/pk/en/student/getting-started/acca-qualification-structure.html', [subject('Financial Accounting (FA)', ['Financial Accounting', 'FA', 'FA Financial Accounting'])()], { evidence: 'partial-practice' }),
   ],
   ca: [
-    paper('prc-01', 'PRC-01 Fundamentals of Accounting', 'https://icap.org.pk/students/study-resources/education-scheme-2025/study-resources/', [subject('PRC-01 - Fundamentals of Accounting', ['Fundamentals of Accounting'])()], { evidence: 'partial-practice' }),
-    paper('prc-02', 'PRC-02 Quantitative Analysis for Business', 'https://icap.org.pk/students/study-resources/education-scheme-2025/study-resources/', [subject('PRC-02 - Quantitative Analysis for Business', ['Quantitative Analysis for Business'])()], { evidence: 'partial-practice' }),
-    paper('prc-03', 'PRC-03 Business and Economic Insights', 'https://icap.org.pk/students/study-resources/education-scheme-2025/study-resources/', [subject('PRC-03 – Business and Economic Insights', ['Business and Economic Insights'])()], { evidence: 'partial-practice' }),
+    paper('prc-01', 'PRC-01 Fundamentals of Accounting', 'https://icap.org.pk/students/study-resources/education-scheme-2025/study-resources/', [subject('PRC-01 - Fundamentals of Accounting', ['Fundamentals of Accounting', 'PRC-1 Fundamentals of Accounting'])()], { evidence: 'partial-practice' }),
+    paper('prc-02', 'PRC-02 Quantitative Analysis for Business', 'https://icap.org.pk/students/study-resources/education-scheme-2025/study-resources/', [subject('PRC-02 - Quantitative Analysis for Business', ['Quantitative Analysis for Business', 'PRC-2 Quantitative Analysis for Business', 'CA Pakistan PRC-2: Quantitative Methods'])()], { evidence: 'partial-practice' }),
+    paper('prc-03', 'PRC-03 Business and Economic Insights', 'https://icap.org.pk/students/study-resources/education-scheme-2025/study-resources/', [subject('PRC-03 – Business and Economic Insights', ['Business and Economic Insights', 'PRC-3 Business and Economic Insights'])()], { evidence: 'partial-practice' }),
   ],
 };
 
