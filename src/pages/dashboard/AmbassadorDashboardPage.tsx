@@ -1,3 +1,4 @@
+import { KobanIcon } from '@/components/koban/KobanIcon';
 import { MockRegistrationEditor } from '@/components/grand-line/MockRegistration';
 import { ExaminerWorkspaceOverview } from '@/components/examiner/ExaminerWorkspaceOverview';
 import { getExaminerOverview } from '@/utils/examinerWorkspace';
@@ -28,7 +29,6 @@ import {
   RefreshCw,
   ChevronRight,
   Clock,
-  Coins,
   Calendar,
   MoreHorizontal,
   Square,
@@ -831,7 +831,7 @@ export function AmbassadorDashboardPage() {
                 Monthly grants
               </span>
               <span className="ncd-stat-icon-badge shrink-0">
-                <Coins size={15} />
+                <KobanIcon size={17} decorative />
               </span>
             </div>
             <p
@@ -1639,7 +1639,7 @@ export function AmbassadorDashboardPage() {
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="ncd-chip-red w-fit mb-2">
-                      <Coins size={12} />
+                      <KobanIcon size={15} decorative />
                       <span>Monthly Koban Grants</span>
                     </div>
                     <h3 className="font-heading text-lg sm:text-xl break-words hyphens-none" style={{ color: 'var(--cw-text)' }}>
@@ -1706,7 +1706,7 @@ export function AmbassadorDashboardPage() {
 
                 {!grantSummary || grantSummary.history.length === 0 ? (
                   <div className="ncd-empty-box">
-                    <Coins size={28} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} />
+                    <KobanIcon size={28} decorative className="mb-2" />
                     <p className="text-xs sm:text-sm font-bold" style={{ color: 'var(--cw-text)' }}>
                       No Koban grants issued yet
                     </p>

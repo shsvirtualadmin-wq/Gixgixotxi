@@ -73,6 +73,8 @@ const PIXEL_K_COORDS = new Set([
   '6,7',
 ]);
 
+export const KOBAN_MARK_PATH = '/koban-mark.svg';
+
 const K_GLYPH_PATH = 'M27 20v24M27 32l12-12M30 30.5l10.5 13.5';
 
 function usePrefersReducedMotion(): boolean {
@@ -208,6 +210,10 @@ export const KobanIcon: React.FC<KobanIconProps> = React.memo(({
   const { light, mid, midDeep, deep, ink, kcolor, pixelOutline, pixelMidDeep, glowRgb } = colors;
   const crystalSideLight = mix(light, mid, 50);
 
+  const useBrandMark = design === 'chip' &&
+    mainColor.toLowerCase() === DEFAULT_KOBAN_STYLE.mainColor &&
+    accentColor.toLowerCase() === DEFAULT_KOBAN_STYLE.accentColor;
+
   // Per-instance unique gradient & clip IDs
   const g1Id = `kb-g1-${rawUid}`;
   const orbRadId = `kb-orb-${rawUid}`;
@@ -222,7 +228,7 @@ export const KobanIcon: React.FC<KobanIconProps> = React.memo(({
   const showSparkles = showShineAndSparkle && size >= 40;
 
   // Glow drop-shadow calculation: static lightweight single shadow in lists, full dual shadow only on animated primary icons, off in smoothMode
-  const rawStrength = smoothMode ? 0 : Math.max(0, Math.min(100, glow)) / 100;
+  const rawStrength = smoothMode || (useBrandMark && !animated) ? 0 : Math.max(0, Math.min(100, glow)) / 100;
   const s = rawStrength * (isLightMode ? 0.55 : 1);
   const blur1 = (size * 0.1).toFixed(2);
   const blur2 = (size * 0.24).toFixed(2);
@@ -256,6 +262,7 @@ export const KobanIcon: React.FC<KobanIconProps> = React.memo(({
         height: size,
         filter: filterShadow,
       }}
+      data-koban-mark={useBrandMark ? 'brand' : design}
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : ariaLabel}
       aria-hidden={decorative ? 'true' : undefined}
@@ -521,7 +528,8 @@ export const KobanIcon: React.FC<KobanIconProps> = React.memo(({
         )}
 
         {/* ─── DESIGN F: "chip" (Neon K Chip) ───────────────────────────────── */}
-        {design === 'chip' && (
+        {useBrandMark && <image href={KOBAN_MARK_PATH} width="64" height="64" />}
+        {design === 'chip' && !useBrandMark && (
           <g>
             <path
               d="M20 4H44C56 4 60 8 60 20V44C60 56 56 60 44 60H20C8 60 4 56 4 44V20C4 8 8 4 20 4Z"

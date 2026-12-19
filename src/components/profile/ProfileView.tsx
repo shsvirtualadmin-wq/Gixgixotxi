@@ -1,3 +1,4 @@
+import { KobanIcon } from '@/components/koban/KobanIcon';
 import { knownCounter } from '@/utils/studentDashboardState';
 import { tagBodi, rememberPortrait } from './bodiSource';
 import type { Look as BodiLook } from './BodiArt';
@@ -2978,7 +2979,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               </button>
               <div>
-                <strong>{kobanDisplayCount === null ? '—' : formatNumber(kobanDisplayCount)}</strong>
+                <strong className="inline-flex items-center justify-center gap-1">
+                  <KobanIcon size={16} decorative />
+                  {kobanDisplayCount === null ? '—' : formatNumber(kobanDisplayCount)}
+                </strong>
                 <small>Kobans</small>
               </div>
             </div>

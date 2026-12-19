@@ -1,3 +1,4 @@
+import { KobanIcon } from '@/components/koban/KobanIcon';
 import { DirectLinkAccessDenied } from '@/components/layout/DirectLink';
 import { Logo } from '@/components/ui/Logo';
 import { RouteMotionMarker } from '../layout/RouteMotion';
@@ -34,7 +35,6 @@ import {
   X,
   Sun,
   Moon,
-  Wallet,
   Radio,
   Search,
 } from 'lucide-react';
@@ -121,7 +121,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     to: '/admin/kobans',
     label: 'Wallets',
     group: 'Business',
-    icon: Wallet,
+    icon: ({ size, className }) => <KobanIcon size={typeof size === 'number' ? size : 17} className={className} decorative />,
     permission: 'coupons.grant',
     superAdminOnly: true,
   },

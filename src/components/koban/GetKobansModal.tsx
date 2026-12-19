@@ -11,7 +11,7 @@ import {
 import { collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { KobanIcon, KobanStack } from './KobanIcon';
+import { KobanIcon } from './KobanIcon';
 import {
   PAYMENT_METHODS,
   PAYMENT_METHODS_LIST,
@@ -250,7 +250,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
               {/* Custom Input & Live Calculation */}
               <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--surface-2)] border border-[rgba(232,163,23,0.35)]">
                 <div className="shrink-0 flex items-center justify-center ps-1">
-                  {amount >= 1000 ? <KobanStack size={28} /> : <KobanIcon size={28} />}
+                  <KobanIcon size={28} decorative />
                 </div>
 
                 <div className="flex-1 min-w-0">

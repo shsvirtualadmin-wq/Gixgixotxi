@@ -9,7 +9,6 @@ import {
   ChevronUp,
   Palette,
   Wand2,
-  Coins,
 } from 'lucide-react';
 import { KobanIcon, KobanChip } from '@/components/koban/KobanIcon';
 import { useKobanStyle } from '@/contexts/KobanStyleContext';
@@ -243,7 +242,7 @@ export const KobanStyleCustomizer: React.FC<KobanStyleCustomizerProps> = ({
           >
             <div className="stg-row-left">
               <span className="stg-row-icon">
-                <Coins className="w-4 h-4" />
+                <KobanIcon size={16} decorative />
               </span>
               <span className="stg-row-label font-semibold">Icon Design</span>
             </div>

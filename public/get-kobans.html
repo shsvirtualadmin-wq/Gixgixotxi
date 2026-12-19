@@ -202,17 +202,9 @@
       min-height: 48px;
     }
 
-    .koban-dot {
+    .koban-mark {
       width: 22px;
       height: 22px;
-      border-radius: 50%;
-      background: var(--gold);
-      color: #161208;
-      font-size: 12px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
       align-self: center;
       flex-shrink: 0;
     }
@@ -668,7 +660,7 @@
       <section class="amount-panel" aria-live="polite">
         <span class="amount-eyebrow">Amount</span>
         <div class="amount-display">
-          <span class="koban-dot" aria-hidden="true">K</span>
+          <img class="koban-mark" src="/koban-mark.svg" width="22" height="22" alt="" />
           <span class="amount-number" id="amountDisplay">1,000</span>
           <span class="amount-unit">Kobans</span>
         </div>

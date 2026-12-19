@@ -1,3 +1,4 @@
+import { KobanIcon } from '@/components/koban/KobanIcon';
 import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
@@ -17,7 +18,6 @@ import {
   CheckCircle2,
   Calculator,
   Link2,
-  Coins,
 } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { useAuth } from '@/contexts/AuthContext';
@@ -462,9 +462,10 @@ export const MaterialLibraryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/dashboard/plan')}
-              className="ml-auto press-scale min-h-11 px-3 rounded-full bg-amber-500/15 border border-amber-400/40 inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-200 font-inter-num cursor-pointer"
+              aria-label="Kobans balance"
+              className="ml-auto press-scale min-h-11 px-3 rounded-full bg-[var(--surface)] border border-[var(--border)] inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text)] font-inter-num cursor-pointer"
             >
-              <Coins className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300 shrink-0" />
+              <KobanIcon size={16} decorative />
               <span>{Number(wallet.balance || 0).toLocaleString()}</span>
             </button>
           )}

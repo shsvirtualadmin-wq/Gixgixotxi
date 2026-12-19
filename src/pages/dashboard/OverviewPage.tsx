@@ -1,3 +1,4 @@
+import { KobanIcon } from '@/components/koban/KobanIcon';
 import { mockBooklet } from '@/components/test/mockBooklet';
 import { QuickReview } from '@/components/dashboard/StudyReview';
 import { remember, type Run } from '@/utils/studyReview';
@@ -1107,9 +1108,7 @@ export function OverviewPage() {
             onClick={() => navigate('/dashboard/plan')}
             aria-label="Koban balance"
           >
-            <span className="db-kb db-d" aria-hidden="true">
-              K
-            </span>
+            <KobanIcon size={20} decorative />
             <CountUpNumber
               value={balanceLoaded && !walletError ? kobanBalance : null}
               placeholder="—"

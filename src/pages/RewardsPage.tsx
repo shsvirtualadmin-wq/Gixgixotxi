@@ -695,15 +695,7 @@ export function RewardsPage() {
 
           {/* Coin Icon + Kobans Amount in Doto */}
           <div className="flex items-center justify-center gap-3">
-            <div
-              className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full border shrink-0"
-              style={{
-                backgroundColor: 'var(--rw-bg)',
-                borderColor: 'var(--rw-gold)',
-              }}
-            >
-              <KobanCoinSvg size={28} />
-            </div>
+            <KobanCoinSvg size={40} />
             <div className="text-start">
               <span
                 ref={balanceNumberRef}
