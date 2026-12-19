@@ -1,3 +1,5 @@
+import { latestCompletedPractice, practiceMissedCount, practiceReviewUrl } from '@/utils/resultsStudyFocus';
+import { practiceRun, summarize } from '@/utils/studyReview';
 import { StudyReview } from '@/components/dashboard/StudyReview';
 import { isScoredPracticeAttempt } from '@/utils/practiceAttemptLifecycle';
 import { useEffect, useState, useCallback, useRef } from 'react';
@@ -9,7 +11,7 @@ import { LineLoader } from '@/components/ui/LineLoader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
-import { BookOpen, CheckCircle, Clock, ArrowRight, RefreshCw, BarChart2, Trophy } from 'lucide-react';
+import { BookOpen, CheckCircle, Clock, ArrowRight, RefreshCw, BarChart2, Trophy, Target, RotateCcw } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { AttemptDoc } from '@/types/index';
 import { getMyTestAttempts, type AmbassadorTestAttempt } from '@/services/ambassadorTestService';
@@ -175,25 +177,33 @@ export function ResultsListPage() {
   const exam = view === 'grand' ? '' : params.get('exam') || '';
   const filteredAttempts = exam ? attempts.filter(a => a.university === exam) : attempts;
   const practice = view === 'grand' ? [] : review
-    ? filteredAttempts.filter(a => a.status === 'completed' && (a.wrongAnswers ?? 0) + (a.unanswered ?? 0) > 0)
+    ? filteredAttempts.filter(a => a.status === 'completed' && practiceMissedCount(a) > 0)
     : filteredAttempts;
   const grand = exam || review || view === 'practice' ? [] : grandLineAttempts;
-  const waiting = (view !== 'grand' && loading) || (view !== 'practice' && !review && grandLoading);
+  const showGrand = !exam && !review && view !== 'practice';
+  const waiting = (view !== 'grand' && loading) || (showGrand && grandLoading);
   const canLoad = view !== 'grand' && hasMore;
-  const resultUrl = (id: string) => '/test/' + id + '/result' + (review ? '?review=mistakes' : '');
-  const failed = (view !== 'grand' && error) || (view !== 'practice' && !review && grandError);
+  const resultUrl = (id: string) => practiceReviewUrl(id, review ? 'mistakes' : undefined);
+  const failed = (view !== 'grand' && error) || (showGrand && grandError);
   const scoredAttempts = practice.filter(isScoredPracticeAttempt);
+  const latest = view !== 'grand' && !loading && !error
+    ? latestCompletedPractice(review ? practice : filteredAttempts) : null;
+  const focusTopics = latest ? summarize(practiceRun(latest).items) : [];
+  const focusTopic = focusTopics.find(({ name, total, right }) => name !== 'General' && right < total);
+  const focusLabel = focusTopic?.name || (latest?.chapter !== 'all' ? latest?.chapter : undefined) ||
+    (latest?.subject !== 'Any' ? latest?.subject : undefined);
+  const missed = latest ? Math.max(practiceMissedCount(latest), focusTopics.reduce((sum, t) => sum + t.total - t.right, 0)) : 0;
   const totalTests = scoredAttempts.length + grand.length;
   const sumPercentages =
     scoredAttempts.reduce((sum, a) => sum + (a.percentage ?? 0), 0) +
     grand.reduce((sum, a) => sum + (a.percentage ?? 0), 0);
-  const avgAccuracy = totalTests > 0 ? Math.round(sumPercentages / totalTests) : 0;
+  const avgScorePercentage = totalTests > 0 ? Math.round(sumPercentages / totalTests) : 0;
   const totalQuestionsSolved =
     scoredAttempts.reduce((sum, a) => sum + (a.correctAnswers ?? 0), 0) +
     grand.reduce((sum, a) => sum + (a.score ?? 0), 0);
 
   return (
-    <div className="study-results" style={{ maxWidth: 960, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div className="study-results w-full min-w-0" style={{ maxWidth: 960, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div className="text-start">
@@ -201,7 +211,7 @@ export function ResultsListPage() {
             {t('test.resultsTitle')}
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>
-            {t('dashboard.recentAttempts')}
+            See your scores, review missed questions, and decide what to practise next.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -217,6 +227,36 @@ export function ResultsListPage() {
         </div>
       </div>
 
+      {latest && (
+        <section aria-labelledby="practice-focus-title" className="min-w-0 rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-3 [overflow-wrap:anywhere]">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-[var(--accent-text)]">
+            <Target size={17} aria-hidden="true" />
+            <h2 id="practice-focus-title" className="font-heading text-base font-bold">What to practise next</h2>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div>
+              <p className="font-semibold text-[var(--text)]">
+                {missed > 0 ? (focusLabel ? `Review ${focusLabel}` : 'Review your missed questions') : 'Review your latest practice result'}
+              </p>
+              <p className="text-sm text-[var(--text-muted)]">
+                {[latest.university, latest.title || latest.subject].filter(Boolean).join(' · ') || t('nav.practice')}
+                {typeof latest.percentage === 'number' && Number.isFinite(latest.percentage) ? ` · ${formatNumber(latest.percentage)}%` : ''}
+                {missed > 0 ? ` · ${formatNumber(missed)} missed or skipped` : ''}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {missed > 0 && (
+                <Button variant="primary" size="sm" onClick={() => navigate(practiceReviewUrl(latest.id, 'retry'))}>
+                  <RotateCcw size={14} aria-hidden="true" /> Retry missed questions
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" onClick={() => navigate(practiceReviewUrl(latest.id, missed ? 'mistakes' : undefined))}>
+                {missed ? 'Review mistakes' : 'View result'}
+              </Button>
+            </div>
+          </div>
+        </section>
+      )}
       {user && <details className="glass rounded-2xl p-4 sm:p-5 space-y-3 text-sm min-w-0 [overflow-wrap:anywhere]" open={params.has('study')}
         onToggle={e => {
           const open = e.currentTarget.open;
@@ -268,24 +308,24 @@ export function ResultsListPage() {
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('dashboard.testsCompleted')}</span>
           </div>
           <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 'clamp(20px, 5vw, 32px)', fontWeight: 800, color: 'var(--text)' }}>
-            {formatNumber(totalTests)}
+            {waiting || (failed && !totalTests) ? '—' : formatNumber(totalTests)}
           </span>
         </GlassCard>
 
         <GlassCard style={{ padding: 'clamp(6px, 2vw, 20px)', overflowWrap: 'anywhere' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', color: 'var(--text-muted)', marginBottom: 8 }}>
             <CheckCircle size={16} />
-            <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('dashboard.accuracy')}</span>
+            <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{view === 'grand' ? t('dashboard.accuracy') : 'Avg. score'}</span>
           </div>
           <span
             className="font-display tabular-nums ltr-nums"
             style={{
               fontSize: 'clamp(20px, 5vw, 32px)',
               fontWeight: 800,
-              color: avgAccuracy >= 70 ? 'var(--success)' : avgAccuracy >= 40 ? 'var(--warning)' : 'var(--danger)',
+              color: avgScorePercentage >= 70 ? 'var(--success)' : avgScorePercentage >= 40 ? 'var(--warning)' : 'var(--danger)',
             }}
           >
-            {formatNumber(avgAccuracy)}%
+            {totalTests ? `${formatNumber(avgScorePercentage)}%` : '—'}
           </span>
         </GlassCard>
 
@@ -295,10 +335,12 @@ export function ResultsListPage() {
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('test.correct')}</span>
           </div>
           <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 'clamp(20px, 5vw, 32px)', fontWeight: 800, color: 'var(--danger)' }}>
-            {formatNumber(totalQuestionsSolved)}
+            {waiting || !totalTests ? '—' : formatNumber(totalQuestionsSolved)}
           </span>
         </GlassCard>
       </div>
+
+      {canLoad && <p className="-mt-2 text-xs text-[var(--text-muted)]">Totals reflect the results loaded below.</p>}
 
       {/* Attempts List */}
       {practice.length + grand.length === 0 && !canLoad ? waiting || failed ? null : (
@@ -540,7 +582,7 @@ export function ResultsListPage() {
                           {formatNumber(pct)}%
                         </div>
                         <span className="ltr-nums" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {formatNumber(score)} / {formatNumber(total)}
+                          {formatNumber(score)} / {formatNumber(att.maxMarks ?? total)}
                         </span>
                       </div>
 

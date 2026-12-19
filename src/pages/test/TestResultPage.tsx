@@ -1,3 +1,5 @@
+import { RetryMissedPractice } from '@/components/dashboard/RetryMissedPractice';
+import { missedPracticeItems } from '@/utils/resultsStudyFocus';
 import { QuickReview } from '@/components/dashboard/StudyReview';
 import { practiceRun, remember, type Run } from '@/utils/studyReview';
 import { useEffect, useState } from 'react';
@@ -47,14 +49,22 @@ export function TestResultPage() {
   const [loading, setLoading] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
-  const directReview = new URLSearchParams(location.search).get('review') === 'mistakes';
+  const reviewMode = new URLSearchParams(location.search).get('review');
+  const directReview = reviewMode === 'mistakes';
+  const retryMissed = reviewMode === 'retry';
+  const openReview = (view: 'retry' | 'mistakes') => {
+    const next = new URLSearchParams(location.search);
+    next.set('review', view);
+    navigate({ pathname: location.pathname, search: next.toString() }, { preventScrollReset: true });
+  };
   const [filter, setFilter] = useState<ReviewFilter>(directReview ? 'mistakes' : 'all');
   useEffect(() => {
     setFilter(directReview ? 'mistakes' : 'all');
-    if (directReview && attempt?.id === attemptId && !loading) {
-      document.getElementById('answer-review')?.scrollIntoView({behavior:'instant'});
+    if ((directReview || retryMissed) && attempt?.id === attemptId && !loading) {
+      const region = retryMissed ? 'retry-missed-practice' : 'answer-review';
+      document.getElementById(region)?.scrollIntoView({ block: 'start' });
     }
-  }, [directReview, attempt, attemptId, loading]);
+  }, [directReview, retryMissed, attempt, attemptId, loading]);
 
   // Report modal state
   const [reportingQuestionId, setReportingQuestionId] = useState<string | null>(null);
@@ -134,6 +144,7 @@ export function TestResultPage() {
   const userAnswers = attempt.userAnswers ?? {};
   const flagged = attempt.flagged ?? [];
   const accuracy = attemptedAccuracy(correctCount, wrongCount);
+  const missedItems = review?.run.id === `practice:${attempt.id}` ? missedPracticeItems(review.run.items) : [];
 
   const formatTime = (secs?: number) => {
     if (!secs) return '—';
@@ -268,6 +279,11 @@ export function TestResultPage() {
 
         {/* Action CTAs: stacked full-width on mobile */}
         <div className="flex flex-col sm:flex-row flex-wrap justify-center w-full sm:w-auto gap-3 mt-3">
+          {missedItems.length > 0 && !retryMissed && (
+            <Button variant="primary" size="md" onClick={() => openReview('retry')} className="w-full sm:w-auto justify-center">
+              <RotateCcw size={16} aria-hidden="true" /> Retry missed questions
+            </Button>
+          )}
           <PdfDownloadButton
             label={`${t('test.resultsTitle')} (PDF)`}
             variant="primary"
@@ -355,6 +371,10 @@ export function TestResultPage() {
           </Button>
         </div>
       </div>
+
+      {retryMissed && (
+        <RetryMissedPractice key={attempt.id} items={missedItems} onReview={() => openReview('mistakes')} />
+      )}
 
       {/* Ad Slot below score summary */}
       <AdSlot slotId={AD_SLOTS.result_below} wrapperClassName="my-6 sm:my-8" />
