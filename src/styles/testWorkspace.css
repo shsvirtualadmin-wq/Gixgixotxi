@@ -1,11 +1,11 @@
 /* Boardly exam workspace. Scope the design to the two practice runners. */
 .nt-quiz-shell.nt-workspace {
   background-image: none;
-  --workspace-watermark: .095;
+  --workspace-watermark: .16;
 }
 :is(.dark, [data-theme="dark"]) .nt-quiz-shell.nt-workspace,
 .nt-quiz-shell.nt-workspace:is(.dark, [data-theme="dark"]) {
-  --workspace-watermark: .15;
+  --workspace-watermark: .22;
 }
 .nt-workspace .nt-topbar {
   gap: 6px;
@@ -62,8 +62,9 @@
   transform: translateY(-50%);
   width: clamp(74px, 24vw, 108px);
   aspect-ratio: 1;
-  mask: url('/favicon.svg') center / contain no-repeat;
-  background: var(--nt-text);
+  /* The app icon has a solid tile. Use the transparent Bodi artwork so the
+     watermark shows the actual logo and disappears if the image is unavailable. */
+  background: url('/bodi-proud.webp') center / contain no-repeat;
   opacity: var(--workspace-watermark);
   z-index: -1;
   pointer-events: none;

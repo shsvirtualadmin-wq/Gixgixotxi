@@ -42,3 +42,16 @@ test('PDF marks are embedded and email uses the official high-resolution Bodi PN
     assert.match(await fs.readFile(file, 'utf8'), /BODI_PDF_MARK/);
   }
 });
+
+test('the test workspace watermark uses transparent artwork, never an opaque favicon mask', async () => {
+  const css = await fs.readFile('src/styles/testWorkspace.css', 'utf8');
+  const pseudo = css.match(/\.nt-workspace \.nt-qcard::before\s*\{([^}]*)\}/)?.[1];
+  assert.ok(pseudo);
+  const asset = pseudo.match(/background:\s*url\('\/([^']+)'\)\s*center \/ contain no-repeat/)?.[1];
+  assert.equal(asset, 'bodi-proud.webp');
+  assert.doesNotMatch(pseudo, /\bmask(?:-image)?\s*:|\bbackground-color\s*:/);
+  const {data, info} = await sharp(`public/${asset}`).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const alpha = (x, y) => data[(y * info.width + x) * info.channels + 3];
+  for (const x of [0, info.width - 1]) for (const y of [0, info.height - 1]) assert.equal(alpha(x,y), 0);
+  assert.ok(alpha(Math.floor(info.width / 2), Math.floor(info.height / 2)) > 100);
+});
