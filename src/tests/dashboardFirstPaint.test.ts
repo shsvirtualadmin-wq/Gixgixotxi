@@ -6,11 +6,11 @@ const read = (path: string) => fs.readFileSync(path, 'utf8');
 
 test('dashboard keeps the shell mounted and shares one prefetch key with Up Next', () => {
   const shell = read('src/components/dashboard/DashboardShell.tsx');
-  const boundary = read('src/components/dashboard/home/DashboardHomeBoundary.tsx');
+  const boundary = read('src/components/layout/PageRouteBoundary.tsx');
   const next = read('src/components/dashboard/home/DashboardCoPilot.tsx');
   assert.match(shell, /prefetchQuery\(dashboardArenaQuery\)/);
-  assert.match(shell, /<DashboardHomeBoundary>\{content\}<\/DashboardHomeBoundary>/);
-  assert.match(boundary, /<Suspense fallback=\{<DashboardHomeLoading \/>}\>/);
+  assert.match(shell, /<DashboardRouteBoundary>\{currentOutlet\}/);
+  assert.match(boundary, /<Suspense fallback=\{<DelayedRoutePlaceholder \/>\}>/);
   assert.match(next, /\.\.\.dashboardArenaQuery/);
   assert.ok(next.indexOf('if (waitingForPublic || waitingForAttempts)') < next.indexOf('Continue practice'));
 });

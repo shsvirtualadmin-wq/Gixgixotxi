@@ -157,9 +157,11 @@ export function AppLayout({ children }: AppLayoutProps) {
             <LegalUpdateNoticeBanner />
           </SafeComponentBoundary>
         )}
-        {canShowDesktopSidebar ? (
-          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
-            {mainElement}
+        <div className={canShowDesktopSidebar
+          ? 'w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0'
+          : 'contents'}>
+          {mainElement}
+          {canShowDesktopSidebar && (
             <aside
               aria-label="Sponsored sidebar"
               className="hidden lg:block w-[290px] xl:w-[300px] shrink-0 pt-3 pr-4 xl:pr-6 pb-8"
@@ -168,10 +170,8 @@ export function AppLayout({ children }: AppLayoutProps) {
                 <AdSlot slotId="sidebar_desktop" compact />
               </div>
             </aside>
-          </div>
-        ) : (
-          mainElement
-        )}
+          )}
+        </div>
       </div>
 
       <SafeComponentBoundary name="DashboardBottomNav" resetKey={pathname}>

@@ -1,3 +1,4 @@
+import { DelayedRoutePlaceholder } from '@/components/layout/DelayedRoutePlaceholder';
 import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -666,7 +667,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   if (section === 'security') {
     return (
       <Suspense fallback={<SettingsPage title={t('settings.security')} onBack={() => goBackFromSection('main')} scrollContainer={scrollContainer}>
-        <p role="status" className="text-sm text-[var(--text-muted)]">{t('common.loading')}</p>
+        <DelayedRoutePlaceholder />
       </SettingsPage>}>
         <LazySecurityCenterPages
           onBack={() => goBackFromSection('main')}
@@ -680,7 +681,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   if (section === 'privacy') {
     return (
       <Suspense fallback={<SettingsPage title={t('settings.privacy')} onBack={() => goBackFromSection('main')} scrollContainer={scrollContainer}>
-        <p role="status" className="text-sm text-[var(--text-muted)]">{t('common.loading')}</p>
+        <DelayedRoutePlaceholder />
       </SettingsPage>}>
         <LazyPrivacyCenterPage
           onBack={() => goBackFromSection('main')}
@@ -696,7 +697,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     const onBack = () => goBackFromSection('privacy');
     return (
       <Suspense fallback={<SettingsPage title={t('settings.boardlyAi')} onBack={onBack} scrollContainer={scrollContainer}>
-        <p role="status" className="text-sm text-[var(--text-muted)]">{t('common.loading')}</p>
+        <DelayedRoutePlaceholder />
       </SettingsPage>}>
         <LazySettingsAiPrivacy accountUid={accountUid} navigateTo={navigateTo} onBack={onBack} scrollContainer={scrollContainer} />
       </Suspense>

@@ -2,7 +2,6 @@ import { useOutlet, useLocation, Navigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { dashboardArenaQuery } from './home/dashboardArenaQuery';
 import { DashboardRouteBoundary } from './DashboardRouteBoundary';
-import { DashboardHomeBoundary } from './home/DashboardHomeBoundary';
 import { useAuth } from '@/contexts/AuthContext';
 import { isUserAuthenticated } from '@/utils/homeUrl';
 import { VerificationBanner } from '@/components/auth/VerificationBanner';
@@ -39,12 +38,9 @@ const GuestUpgradeModal = React.lazy(() =>
   import('@/components/auth/GuestUpgradeModal').then((m) => ({ default: m.GuestUpgradeModal }))
 );
 
-function SingleSuspenseOutlet({ isOverview, pathname, isGuest }: { isOverview: boolean; pathname: string; isGuest: boolean }) {
+function SingleSuspenseOutlet() {
   const currentOutlet = useOutlet();
-  const content = <>{currentOutlet}<RouteMotionMarker /></>;
-  return isOverview
-    ? <DashboardHomeBoundary key={pathname}>{content}</DashboardHomeBoundary>
-    : <DashboardRouteBoundary pathname={pathname} isGuest={isGuest}>{content}</DashboardRouteBoundary>;
+  return <DashboardRouteBoundary>{currentOutlet}<RouteMotionMarker /></DashboardRouteBoundary>;
 }
 
 export function DashboardShell() {
@@ -258,7 +254,7 @@ export function DashboardShell() {
         {isOverviewRoute && isSessionVerified && !isGuest && user?.email && !user.isAnonymous && (
           <PracticeEmailConsent key={user.uid} uid={user.uid} />
         )}
-        <SingleSuspenseOutlet isOverview={isOverviewRoute} pathname={location.pathname} isGuest={Boolean(isGuest)} />
+        <SingleSuspenseOutlet />
       </DashboardErrorBoundary>
     </main>
   );
@@ -309,9 +305,12 @@ export function DashboardShell() {
           </SafeComponentBoundary>
         )}
         {guestNoticeBanner}
-        {canShowDesktopSidebar ? (
-          <div className="w-full max-w-[1680px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
-            {mainElement}
+        {/* Changing rails should not remount the route under the user's finger. */}
+        <div className={canShowDesktopSidebar || showDesktopRightRail
+          ? `w-full max-w-[1680px] mx-auto flex-1 flex items-start min-w-0 ${canShowDesktopSidebar ? 'justify-center lg:gap-6' : ''}`
+          : 'contents'}>
+          {mainElement}
+          {canShowDesktopSidebar ? (
             <aside
               aria-label="Sponsored sidebar"
               className="hidden lg:block w-[290px] xl:w-[300px] shrink-0 pt-3 pr-4 xl:pr-6 pb-8"
@@ -320,17 +319,12 @@ export function DashboardShell() {
                 <AdSlot slotId="sidebar_desktop" compact />
               </div>
             </aside>
-          </div>
-        ) : showDesktopRightRail ? (
-          <div className="w-full max-w-[1680px] mx-auto flex-1 flex items-start min-w-0">
-            {mainElement}
+          ) : showDesktopRightRail ? (
             <SafeComponentBoundary name="DashboardRightRail" resetKey={location.pathname}>
               <DashboardRightRail />
             </SafeComponentBoundary>
-          </div>
-        ) : (
-          mainElement
-        )}
+          ) : null}
+        </div>
       </div>
 
       {/* Unified Student Pill Navigation — visible on mobile/tablet (<1024px), hidden on desktop (>=1024px) and Settings */}

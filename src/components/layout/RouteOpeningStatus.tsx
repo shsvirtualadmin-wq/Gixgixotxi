@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { NAVIGATION_FEEDBACK_DELAY_MS } from './DelayedRoutePlaceholder';
 
 /**
  * React keeps the old screen visible while a lazy route suspends. The browser
@@ -8,6 +10,7 @@ import { useLocation } from 'react-router-dom';
  */
 export function RouteOpeningStatus() {
   const location = useLocation();
+  const { t } = useLanguage();
   const committed = useRef(location);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
 
@@ -39,7 +42,7 @@ export function RouteOpeningStatus() {
         reset = window.setTimeout(() => {
           setPendingKey(current => current === key ? null : current);
         }, 12_000);
-      }, 120);
+      }, NAVIGATION_FEEDBACK_DELAY_MS);
     };
     // Older browsers still use the normal router; don't intercept their links
     // or monkey-patch history to provide a cosmetic status.
@@ -56,10 +59,11 @@ export function RouteOpeningStatus() {
     <div
       data-route-opening
       role="status"
-      className="pointer-events-none fixed inset-x-0 z-[90] mx-auto w-fit rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-medium text-[var(--text)] shadow-sm"
+      className="pointer-events-none fixed end-3 z-[90] flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
       style={{ top: 'calc(env(safe-area-inset-top, 0px) + var(--ad-h, 0px) + 10px)' }}
     >
-      Opening page…
+      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-current opacity-50 motion-safe:animate-pulse" />
+      <span className="sr-only">{t('common.loading')}</span>
     </div>
   );
 }

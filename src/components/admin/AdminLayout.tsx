@@ -56,6 +56,7 @@ import {
 import { clearGenericErrorToasts } from '@/lib/api';
 import type { PermissionKey } from '@/constants/permissions';
 import { AdminNavigationStatus } from './AdminNavigationStatus';
+import { DelayedRoutePlaceholder } from '@/components/layout/DelayedRoutePlaceholder';
 import { AdminThemeProvider, useAdminTheme } from '@/components/admin/AdminThemeContext';
 import '@/styles/adminGlass.css';
 import '@/styles/adminWorkspace.css';
@@ -599,12 +600,8 @@ function AdminLayoutInner() {
             </div>
           ) : (
             <div className="w-full min-w-0">
-              {/* Reset only the content boundary so slow tools don't leave stale
-                  content on screen while the menu remains interactive. */}
-              <Suspense
-                key={location.pathname}
-                fallback={<AdminNavigationStatus message={`Opening ${mobilePageLabel}…`} />}
-              >
+              {/* Keep the current tool visible during a chunk load; the workspace stays interactive. */}
+              <Suspense fallback={<DelayedRoutePlaceholder />}>
                 <Outlet />
                 <RouteMotionMarker />
               </Suspense>
