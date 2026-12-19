@@ -476,6 +476,7 @@ export async function createAmbassadorTest(params: {
   description?: string;
   subject: string;
   durationMinutes?: number;
+  scheduleWindow?: { startAt: number | null; endAt: number | null };
   questions: AmbassadorTestQuestion[];
   captainUid?: string;
   captainName?: string;
@@ -500,6 +501,7 @@ export async function createAmbassadorTest(params: {
       description: (params.description || '').trim(),
       visibility,
       status,
+      scheduleWindow: params.scheduleWindow,
       durationMinutes:
         params.durationMinutes || Math.max(10, Math.round(formattedQuestions.length * 1.5)),
       questions: formattedQuestions,
@@ -518,6 +520,7 @@ export async function updateAmbassadorTest(
     description?: string;
     subject?: string;
     durationMinutes?: number;
+    scheduleWindow?: { startAt: number | null; endAt: number | null };
     visibility?: 'public' | 'private';
     status?: 'draft' | 'published' | 'unpublished';
     questions?: AmbassadorTestQuestion[];
@@ -532,6 +535,7 @@ export async function updateAmbassadorTest(
       description: params.description,
       visibility: params.visibility,
       status: params.status,
+      scheduleWindow: params.scheduleWindow,
       durationMinutes: params.durationMinutes,
       ...(params.questions
         ? {

@@ -1,3 +1,4 @@
+import { readArenaScheduleWindow } from '../../../cloudflare/arenaScheduleWindow.js';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { MockRegistrationEditor } from '@/components/grand-line/MockRegistration';
 import { ExaminerWorkspaceOverview } from '@/components/examiner/ExaminerWorkspaceOverview';
@@ -43,7 +44,6 @@ import {
   parseAmbassadorQuestionsCsv,
   createAmbassadorTest,
   updateAmbassadorTest,
-  updateGrandLineScheduleAndStatus,
   togglePublishAmbassadorTest,
   getTestsByCaptain,
   getAllGrandLineTestsForAdmin,
@@ -69,6 +69,7 @@ import {
   pktDatetimeLocalToMs,
   msToPktDatetimeLocal,
   computeGrandLineTestStatus,
+  getServerNowMs,
 } from '@/utils/grandLineSchedule';
 import { BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
 import { showApiToast } from '@/lib/api';
@@ -200,6 +201,9 @@ export function AmbassadorDashboardPage() {
   const [subject, setSubject] = useState('Physics');
   const [durationMinutes, setDurationMinutes] = useState<string>('20');
   const [startAtLocalPkt, setStartAtLocalPkt] = useState<string>('');
+  const [endAtLocalPkt, setEndAtLocalPkt] = useState('');
+  const [canEditWindow, setCanEditWindow] = useState(true);
+  const originalWindow = useRef({ start: '', end: '' });
   const [targetQuestionCount, setTargetQuestionCount] = useState<string>('20');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [csvText, setCsvText] = useState('');
@@ -509,6 +513,9 @@ export function AmbassadorDashboardPage() {
     setSubject('Physics');
     setDurationMinutes('20');
     setStartAtLocalPkt('');
+    setEndAtLocalPkt('');
+    setCanEditWindow(true);
+    originalWindow.current = { start: '', end: '' };
     setTargetQuestionCount('20');
     setVisibility('public');
     setCsvText('');
@@ -524,7 +531,13 @@ export function AmbassadorDashboardPage() {
     setTitle(testItem.title);
     setSubject(testItem.subject);
     setDurationMinutes(String(Math.max(5, Math.min(240, testItem.durationMinutes || 20))));
-    setStartAtLocalPkt(msToPktDatetimeLocal(testItem.startAt));
+    const start = msToPktDatetimeLocal(testItem.startAt);
+    const end = msToPktDatetimeLocal(testItem.endAt);
+    originalWindow.current = { start, end };
+    setStartAtLocalPkt(start);
+    setEndAtLocalPkt(end);
+    setCanEditWindow(Boolean(isSuperAdmin || testItem.captainUid === user?.uid) &&
+      (testItem.statusMode ?? 'auto') === 'auto');
     setTargetQuestionCount(String(Math.max(1, Math.min(200, testItem.questionCount || 20))));
     setVisibility(testItem.visibility || 'public');
     setCsvText('');
@@ -594,26 +607,40 @@ export function AmbassadorDashboardPage() {
     }
 
     const parsedDuration = Math.max(5, Math.min(240, parseInt(durationMinutes, 10) || 20));
-    const parsedStartMs = startAtLocalPkt.trim() ? pktDatetimeLocalToMs(startAtLocalPkt) : null;
+    const datesChanged = canEditWindow && (
+      startAtLocalPkt !== originalWindow.current.start || endAtLocalPkt !== originalWindow.current.end
+    );
+    const startAt = pktDatetimeLocalToMs(startAtLocalPkt);
+    const endAt = pktDatetimeLocalToMs(endAtLocalPkt);
+    if (datesChanged && ((startAtLocalPkt && !startAt) || (endAtLocalPkt && !endAt))) {
+      setSubmitError('Enter a valid opening and closing date and time (PKT).');
+      return;
+    }
+    const schedule = readArenaScheduleWindow(datesChanged ? { startAt, endAt } : undefined, getServerNowMs());
+    if (!schedule.ok) {
+      setSubmitError(schedule.error);
+      return;
+    }
 
     setSavingTest(true);
     try {
-      let savedTestId = editingTestId || '';
       if (editingTestId) {
         await updateAmbassadorTest(editingTestId, {
           title: title.trim(),
           subject,
           durationMinutes: parsedDuration,
+          scheduleWindow: schedule.window ?? undefined,
           visibility,
           status: 'published',
           questions: questionsToSave,
         });
         showApiToast('Quiz updated successfully.', 'success');
       } else {
-        savedTestId = await createAmbassadorTest({
+        await createAmbassadorTest({
           title: title.trim(),
           subject,
           durationMinutes: parsedDuration,
+          scheduleWindow: schedule.window ?? undefined,
           visibility,
           status: 'published',
           questions: questionsToSave,
@@ -625,13 +652,6 @@ export function AmbassadorDashboardPage() {
           `Published "${title.trim()}" (${questionsToSave.length} questions)!`,
           'success'
         );
-      }
-
-      if (savedTestId && parsedStartMs) {
-        await updateGrandLineScheduleAndStatus(savedTestId, {
-          startAt: parsedStartMs,
-          statusMode: 'auto',
-        }).catch(() => {});
       }
 
       setModalOpen(false);
@@ -1854,7 +1874,7 @@ export function AmbassadorDashboardPage() {
                     >
                       <span className="inline-flex items-center gap-1">
                         <Clock size={12} />
-                        Timer (minutes)
+                        Time per attempt (minutes)
                       </span>
                     </label>
                     <input
@@ -1872,7 +1892,7 @@ export function AmbassadorDashboardPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label
                       className="block text-xs font-bold mb-1.5"
@@ -1880,15 +1900,34 @@ export function AmbassadorDashboardPage() {
                     >
                       <span className="inline-flex items-center gap-1">
                         <Calendar size={12} />
-                        Start Time (PKT, optional)
+                        Opens at (PKT, optional)
                       </span>
                     </label>
                     <input
                       type="datetime-local"
+                      aria-label="Opens at (PKT, optional)"
+                      disabled={savingTest || !canEditWindow}
                       value={startAtLocalPkt}
                       onChange={(e) => setStartAtLocalPkt(e.target.value)}
                       className="ncd-input w-full px-3 py-2.5 text-xs"
                     />
+                  </div>
+                  <div>
+                    <label htmlFor="arena-editor-close-pkt" className="block text-xs font-bold mb-1.5"
+                      style={{ color: 'var(--cw-text)' }}>
+                      Closes at (PKT, optional)
+                    </label>
+                    <input id="arena-editor-close-pkt" type="datetime-local" value={endAtLocalPkt}
+                      disabled={savingTest || !canEditWindow}
+                      aria-describedby="arena-editor-close-help"
+                      onChange={(e) => setEndAtLocalPkt(e.target.value)}
+                      className="ncd-input w-full px-3 py-2.5 text-xs"
+                    />
+                    <p id="arena-editor-close-help" className="mt-1 text-xs text-[var(--text-muted)]">
+                      {canEditWindow
+                        ? 'Stops new attempts and locks answers at this time, even if the attempt timer has time left.'
+                        : 'Use Schedule & Status to edit an overridden schedule, with the required access.'}
+                    </p>
                   </div>
 
                   <div>

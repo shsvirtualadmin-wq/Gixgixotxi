@@ -7,6 +7,7 @@ import { isOfficialArenaAnswerKeyAllowed } from './arenaAnswerKey.js';
 import { ARENA_GLOBAL_LEADERBOARD_SQL } from './arenaLeaderboard.js';
 import { handleDailyUsage } from './dailyUsage.js';
 import { grandLineRegistration } from './grandLineRegistration.js';
+import { readArenaScheduleWindow } from './arenaScheduleWindow.js';
 import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
 
 const PUBLIC_PREVIEW = true;
@@ -1332,6 +1333,11 @@ export default {
         const visibility = body.visibility === 'private' ? 'private' : 'public';
         const status = body.status === 'draft' || body.status === 'unpublished' ? body.status : 'published';
         const durationMinutes = Math.max(1, Math.min(240, Number(body.durationMinutes) || 20));
+        const schedule = readArenaScheduleWindow(body.scheduleWindow);
+        if (!schedule.ok) {
+          return errorResponse(request, env, schedule.error, 'INVALID_SCHEDULE_WINDOW', 400);
+        }
+        await ensureCaptainScheduleColumns(db);
         const questions = Array.isArray(body.questions) ? body.questions : [];
 
         if (!title) {
@@ -1364,8 +1370,8 @@ export default {
               `INSERT INTO captain_tests (
                 id, title, description, subject, question_count, duration_minutes,
                 visibility, status, captain_uid, captain_name, crew_id, crew_name,
-                attempts_count, avg_score, created_at, updated_at
-              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, 0, ?13, ?13)`
+                attempts_count, avg_score, created_at, updated_at, start_at, end_at
+              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, 0, ?13, ?13, ?14, ?15)`
             )
             .bind(
               testId,
@@ -1380,7 +1386,9 @@ export default {
               captainName,
               crewId,
               crewName,
-              now
+              now,
+              schedule.window?.startAt ?? null,
+              schedule.window?.endAt ?? null
             ),
         ];
 
@@ -1433,6 +1441,8 @@ export default {
             subject,
             questionCount: questions.length,
             durationMinutes,
+            startAt: schedule.window?.startAt ?? null,
+            endAt: schedule.window?.endAt ?? null,
             visibility,
             status,
             captainUid: user.uid,
@@ -1770,6 +1780,16 @@ export default {
           }
           await ensureCaptainScheduleColumns(db);
           const body = await request.json();
+          if (body.scheduleWindow !== undefined && testRow.captainUid !== user.uid && !user.isSuperAdmin) {
+            return errorResponse(request, env, 'Only the test owner or a super admin can change this schedule.', 'PERMISSION_DENIED', 403);
+          }
+          const schedule = readArenaScheduleWindow(body.scheduleWindow);
+          if (!schedule.ok) {
+            return errorResponse(request, env, schedule.error, 'INVALID_SCHEDULE_WINDOW', 400);
+          }
+          if (schedule.window && (testRow.statusMode || 'auto') !== 'auto') {
+            return errorResponse(request, env, 'Switch this mock to Automatic in Schedule & Status before changing its opening or closing time.', 'MANUAL_SCHEDULE_MODE', 409);
+          }
           if (Array.isArray(body.questions)) {
             await ensureArenaSessionTable(db);
             const [startedSession, completedAttempt] = await Promise.all([
@@ -1794,9 +1814,11 @@ export default {
                 `UPDATE captain_tests
                  SET title = ?1, description = ?2, subject = ?3, visibility = ?4,
                      status = ?5, duration_minutes = ?6, updated_at = ?7
+                     ${schedule.window ? ', start_at = ?9, end_at = ?10' : ''}
                  WHERE id = ?8`
               )
-              .bind(title, description, subject, visibility, status, durationMinutes, now, testId),
+              .bind(title, description, subject, visibility, status, durationMinutes, now, testId,
+                ...(schedule.window ? [schedule.window.startAt, schedule.window.endAt] : [])),
           ];
 
           if (Array.isArray(body.questions)) {

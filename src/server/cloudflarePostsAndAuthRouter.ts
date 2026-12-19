@@ -78,6 +78,7 @@ import {
   serializePublicUserAuthor,
 } from '../lib/userAvatarSerializer';
 import { registerFormulaVaultRoutes } from './formulaVaultRouter';
+import { readArenaScheduleWindow } from '../../cloudflare/arenaScheduleWindow.js';
 import { setCachedUserProStatusAndBadge } from '../../functions/api/pro-badge';
 import {
   computeGrandLineTestStatus,
@@ -8516,6 +8517,10 @@ ${postSitemaps}
     }
     const questions = Array.isArray(body.questions) ? body.questions.slice(0, 200) : [];
     const now = Date.now();
+    const schedule = readArenaScheduleWindow(body.scheduleWindow, now);
+    if (!schedule.ok) {
+      return res.status(400).json({ error: schedule.error, code: 'INVALID_SCHEDULE_WINDOW' });
+    }
     const crew = store.crews.find((c: any) => c.captainUid === user.uid);
     const nextMockNumber = store.captainTests.length + 1;
     const newTest = {
@@ -8524,6 +8529,9 @@ ${postSitemaps}
       description: String(body.description || '').trim(),
       subject: String(body.subject || 'Physics').trim(),
       durationMinutes: Number(body.durationMinutes || Math.max(10, questions.length * 1.5)),
+      startAt: schedule.window?.startAt ?? null,
+      endAt: schedule.window?.endAt ?? null,
+      statusMode: 'auto',
       visibility: body.visibility === 'private' ? 'private' : 'public',
       status: body.status || 'published',
       captainUid: user.uid,
@@ -9016,6 +9024,17 @@ ${postSitemaps}
     }
 
     const nowMs = Date.now();
+    if (body.scheduleWindow !== undefined && existing.captainUid !== user.uid && !user.superAdmin) {
+      return res.status(403).json({ error: 'Only the test owner or a super admin can change this schedule.', code: 'PERMISSION_DENIED' });
+    }
+    const schedule = readArenaScheduleWindow(body.scheduleWindow, nowMs);
+    if (!schedule.ok) return res.status(400).json({ error: schedule.error, code: 'INVALID_SCHEDULE_WINDOW' });
+    if (schedule.window && (touchesScheduleOrStatusMode || (existing.statusMode || 'auto') !== 'auto')) {
+      return res.status(409).json({
+        error: 'Switch this mock to Automatic in Schedule & Status before changing its opening or closing time.',
+        code: 'MANUAL_SCHEDULE_MODE',
+      });
+    }
     if (touchesScheduleOrStatusMode && hasPerm) {
       const schedResult = applyAdminScheduleAndStatusUpdate(store, existing, body, user, nowMs);
       if (!schedResult.ok) {
@@ -9023,6 +9042,13 @@ ${postSitemaps}
       }
     }
 
+    if (schedule.window) {
+      existing.startAt = schedule.window.startAt;
+      existing.endAt = schedule.window.endAt;
+    }
+    if (body.durationMinutes !== undefined) {
+      existing.durationMinutes = Math.max(1, Math.min(240, Number(body.durationMinutes) || 20));
+    }
     if (body.title !== undefined) existing.title = String(body.title).trim();
     if (body.description !== undefined) existing.description = String(body.description).trim();
     if (body.subject !== undefined) existing.subject = String(body.subject).trim();

@@ -552,7 +552,7 @@ export const GrandLineScheduleSheet: React.FC<{
                     htmlFor="gl-end-pkt"
                     className="text-xs font-semibold text-[var(--text-secondary)]"
                   >
-                    End Date &amp; Time (PKT)
+                    Closing Date &amp; Time (PKT)
                   </label>
                   {endLocalPkt && (
                     <button
@@ -566,11 +566,17 @@ export const GrandLineScheduleSheet: React.FC<{
                 </div>
                 <input
                   id="gl-end-pkt"
+                  aria-describedby="gl-end-pkt-help"
                   type="datetime-local"
                   value={endLocalPkt}
                   onChange={(e) => setEndLocalPkt(e.target.value)}
                   className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] focus:outline-none"
                 />
+                <p id="gl-end-pkt-help" className="text-[11px] text-[var(--text-muted)]">
+                  {statusMode === 'auto'
+                    ? 'Optional. At this time, new attempts stop and answers lock.'
+                    : 'This closing time is only enforced in Automatic mode.'}
+                </p>
                 {parsedEndMs && (
                   <p className="text-[11px] text-[var(--text-muted)]">
                     {formatPktDateTime(parsedEndMs)}
