@@ -5,7 +5,8 @@ import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { PlanSeal } from '@/components/ui/PlanSeal';
-import { Check, X, Shield } from 'lucide-react';
+import './PricingPage.css';
+import { BookOpen, ChevronDown, Check, X, Shield } from 'lucide-react';
 import { PlanTrialCardAction, TrialStartSheet, parseTrialSelection, useTrialStatus } from '@/components/plans/PlanTrial';
 import { ProLockedStateCard } from '@/components/plans/ProLockedStateCard';
 import { PAYMENT_METHODS as OFFICIAL_PAYMENT_METHODS } from '@/constants/branding';
@@ -67,6 +68,7 @@ export function PricingPage() {
   const trial = useTrialStatus();
   const { config: plansConfig, loading: loadingPlans } = usePlansConfig();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [selected, setSelected] = useState<'free' | PaidPlanTier | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
@@ -156,6 +158,7 @@ export function PricingPage() {
   const resolvedTier = planRank(knownTier) > planRank(planStatus.planTier) ? knownTier : planStatus.planTier;
   const activeTier = user ? planStatus.isSuperAdmin ? 'max' : activeTrial?.tier ?? resolvedTier : null;
 
+  const visibleTier = selected ?? activeTier ?? 'free';
   const isPurchaseLocked = Boolean(
     user && (planStatus.state === 'pending' || planStatus.isPersonalMax)
   );
@@ -171,25 +174,25 @@ export function PricingPage() {
 
       <div
         data-student-page="pricing"
-        className="pt-6 sm:pt-10 pb-20 boardly-container page-enter space-y-12 sm:space-y-16"
+        className="pricing-page pt-5 sm:pt-10 pb-28 boardly-container page-enter space-y-10 sm:space-y-14"
       >
         {/* Header */}
-        <div className="section-header max-w-3xl mx-auto text-center space-y-4">
+        <div className="pricing-intro max-w-3xl mx-auto text-center">
           <h1
             className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight font-heading"
-            style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.01em' }}
+            style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.04em' }}
           >
             Choose your plan
           </h1>
-          <p data-boardly-motion-lead className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
-            Compare monthly limits and choose how much practice you need.
+          <p data-boardly-motion-lead className="mt-2 text-sm sm:text-base text-[var(--muted)] leading-relaxed">
+            All prices in PKR. Compare plans below.
           </p>
 
           {/* Monthly / Yearly Toggle */}
           <div
             role="tablist"
             aria-label="Billing cycle"
-            className="mx-auto inline-grid max-w-full grid-cols-2 gap-1.5 rounded-full p-1.5"
+            className="pricing-cycle mt-5 mx-auto inline-grid max-w-full grid-cols-2 gap-1.5 rounded-full p-1.5"
             style={{
               backgroundColor: 'var(--card)',
               border: '1.5px solid var(--border)',
@@ -243,10 +246,24 @@ export function PricingPage() {
             <ProLockedStateCard planStatus={planStatus} />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 max-w-7xl mx-auto items-stretch">
+          <section aria-label="Plans" className="pricing-options max-w-7xl mx-auto">
+            <div role="group" aria-label="View plan details" className="pricing-picker">
+              {(['free', 'pro', 'plus', 'max'] as const).map(tier => {
+                const price = tier === 'free' ? 0 : catalog[`${tier}_${billingCycle}`].price_pkr;
+                return (
+                  <button key={tier} type="button" aria-pressed={tier === visibleTier}
+                    onClick={() => setSelected(tier)}>
+                    {BOARDLY_PLANS[tier].shortName}
+                    <span>{price.toLocaleString('en-PK')}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="pricing-deck grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-start">
             {/* Free Tier Card */}
             <div
-              className="relative rounded-[22px] p-6 flex flex-col text-center"
+              data-visible={visibleTier === 'free'}
+              className="price-card"
               style={{
                 backgroundColor: 'var(--card)',
                 border:
@@ -264,30 +281,22 @@ export function PricingPage() {
                 </span>
               )}
               <div className="flex-1 flex flex-col">
-                <div className="h-[96px] flex items-center justify-center mb-1.5">
-                  <span
-                    className="text-xs font-sans uppercase tracking-widest"
-                    style={{ color: 'var(--muted)' }}
-                  >
-                    Starter
-                  </span>
-                </div>
-                <h2 className="text-[26px] font-bold text-[var(--text)]">{basePlans.free.name}</h2>
-                <div className="mt-1.5 text-[16px] font-bold text-[var(--text)]">
-                  {basePlans.free.tagline}
-                </div>
-                <p className="mt-0.5 mb-4 text-[14px] text-[var(--muted)]">
-                  {basePlans.free.description}
-                </p>
-
-                <div className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] sm:text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap">
+                <div className="price-heading">
+                      <div className="price-icon"><BookOpen size={26} /></div>
+                      <div>
+                        <h2>{basePlans.free.name}</h2>
+                        <span>{basePlans.free.tagline}</span>
+                      </div>
+                    </div>
+                    <p className="price-description">{basePlans.free.description}</p>
+                    <div className="price-amount flex flex-wrap items-baseline gap-x-1 text-[13.5px] sm:text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap">
                   <span>PKR</span>
                   <strong className="text-[36px] sm:text-[42px] font-bold tracking-tight text-[var(--text)]">
                     0
                   </strong>
                   <span>{billingCycle === 'annual' ? '/yr' : '/mo'}</span>
                 </div>
-                <div className="mt-0.5 mb-4 text-[13px] text-[var(--muted)]">&nbsp;</div>
+                <div className="mt-0.5 mb-4 text-[13px] text-[var(--muted)]">No payment required</div>
 
                 <Link
                   to={user ? '/dashboard/plan' : '/signup'}
@@ -330,9 +339,9 @@ export function PricingPage() {
                   ))}
                 </ul>
                 <button type="button" aria-expanded={!!expanded['free']}
-                  className="min-h-11 w-full text-sm font-semibold underline underline-offset-4"
+                  className="price-expand"
                   onClick={() => setExpanded(old => ({ ...old, ['free']: !old['free'] }))}>
-                  {expanded['free'] ? 'Show fewer features' : 'Show all features'}
+                  {expanded['free'] ? 'Show fewer features' : 'Show all features'} <ChevronDown size={16} />
                 </button>
               </div>
             </div>
@@ -359,7 +368,8 @@ export function PricingPage() {
               return (
                 <div
                   key={tier}
-                  className="relative rounded-[22px] p-6 flex flex-col text-center"
+                  data-visible={visibleTier === tier}
+                  className="price-card"
                   style={{
                     backgroundColor: 'var(--card)',
                     border: `${isCurrent ? '2px' : '1.5px'} solid ${borderColor}`,
@@ -375,18 +385,15 @@ export function PricingPage() {
                   )}
 
                   <div className="flex-1 flex flex-col">
-                    <div className="h-[96px] flex items-center justify-center mb-1.5">
-                      <PlanSeal tier={tier} size={76} />
+                    <div className="price-heading">
+                      <div className="price-icon"><PlanSeal tier={tier} size={52} /></div>
+                      <div>
+                        <h2>{spec.shortName}</h2>
+                        <span>{spec.tagline}</span>
+                      </div>
                     </div>
-                    <h2 className="text-[26px] font-bold text-[var(--text)]">{spec.shortName}</h2>
-                    <div className="mt-1.5 text-[16px] font-bold text-[var(--text)]">
-                      {spec.tagline}
-                    </div>
-                    <p className="mt-0.5 mb-4 text-[14px] text-[var(--muted)]">
-                      {spec.description}
-                    </p>
-
-                    <div className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] sm:text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap">
+                    <p className="price-description">{spec.description}</p>
+                    <div className="price-amount flex flex-wrap items-baseline gap-x-1 text-[13.5px] sm:text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap">
                       <span>PKR</span>
                       <strong className="text-[36px] sm:text-[42px] font-bold tracking-tight text-[var(--text)]">
                         {activeOption.price_pkr.toLocaleString()}
@@ -443,19 +450,20 @@ export function PricingPage() {
                       ))}
                     </ul>
                 <button type="button" aria-expanded={!!expanded[tier]}
-                  className="min-h-11 w-full text-sm font-semibold underline underline-offset-4"
+                  className="price-expand"
                   onClick={() => setExpanded(old => ({ ...old, [tier]: !old[tier] }))}>
-                  {expanded[tier] ? 'Show fewer features' : 'Show all features'}
+                  {expanded[tier] ? 'Show fewer features' : 'Show all features'} <ChevronDown size={16} />
                 </button>
                   </div>
                 </div>
               );
             })}
-          </div>
+            </div>
+          </section>
         )}
 
         {/* Feature Comparison Table — 4 columns */}
-        <div className="space-y-6 max-w-5xl mx-auto">
+        <div id="plan-comparison" className="pricing-comparison space-y-6 max-w-5xl mx-auto">
           <div className="section-header text-center">
             <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--text)]">
               Compare every limit
@@ -469,7 +477,7 @@ export function PricingPage() {
               border: '1px solid var(--border)',
             }}
           >
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Plan limits, scroll horizontally to compare">
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-[var(--border)]">
@@ -504,7 +512,7 @@ export function PricingPage() {
                 <tbody className="divide-y divide-[var(--border)]">
                   {comparisonRows.map((row) => (
                     <tr key={row.feature} className="hover:bg-[var(--surface-hover)] transition-colors">
-                      <td className="p-4 sm:p-5 text-[var(--text)] font-medium">{row.feature}</td>
+                      <th scope="row" className="p-4 sm:p-5 text-[var(--text)] font-medium">{row.feature}</th>
                       <td className="p-4 sm:p-5 text-center text-[var(--muted)] tabular-nums">
                         {loadingPlans && row.feature === 'AI Credits / Month' ? '…' : row.free}
                       </td>
