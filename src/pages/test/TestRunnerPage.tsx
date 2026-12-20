@@ -165,10 +165,15 @@ export function TestRunnerPage() {
     };
   }, [isSubjectToDailyLimit, submitting, loading, attempt]);
 
+  // Profile refreshes must not restart an active exam or cancel pending saves.
+  const runnerUid = user?.uid;
+  const runnerName = useRef(user?.displayName);
+  useEffect(() => { runnerName.current = user?.displayName; }, [user?.displayName]);
+
   // 1. Initial Load & Start
   useEffect(() => {
-    if (!attemptId || !user) return;
-    const uid = user.uid;
+    if (!attemptId || !runnerUid) return;
+    const uid = runnerUid;
     let isMounted = true;
     setLoadingSlow(false);
     const slowTimer = window.setTimeout(() => setLoadingSlow(true), 5000);
@@ -204,7 +209,7 @@ export function TestRunnerPage() {
         }
         if (!isMounted) return;
 
-        if (currentAttempt.userId !== user?.uid && currentAttempt.uid !== user?.uid) {
+        if (currentAttempt.userId !== uid && currentAttempt.uid !== uid) {
           throw new Error('Attempt not found');
         }
 
@@ -248,10 +253,10 @@ export function TestRunnerPage() {
           currentAttempt.status = 'in_progress';
           currentAttempt.questions = testQuestions;
 
-          if (!isGuest && user && !user.uid.startsWith('guest_')) {
+          if (!isGuest && !uid.startsWith('guest_')) {
             notifyTestStarted({
               attemptId: attemptId!,
-              studentName: user.displayName || undefined,
+              studentName: runnerName.current || undefined,
               testName:
                 currentAttempt.title ||
                 [currentAttempt.subject, currentAttempt.university].filter(Boolean).join(' — ') ||
@@ -309,7 +314,7 @@ export function TestRunnerPage() {
       window.clearTimeout(slowTimer);
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
-  }, [attemptId, user, isGuest, navigate, location.state, retryCount]);
+  }, [attemptId, runnerUid, isGuest, navigate, location.state, retryCount]);
 
   // 2. Submission Handler
   const handleFinalSubmit = useCallback(async () => {
@@ -323,9 +328,15 @@ export function TestRunnerPage() {
         Math.floor(((deadline === null ? Date.now() : Math.min(Date.now(), deadline)) - startTimeRef.current) / 1000)
       );
       const latest = progressRef.current;
-      const resultMetrics = await submitAttempt(
+      const submission = submitAttempt(
         attemptId, { ...attempt, flagged: latest.flagged }, latest.answers, timeTakenSeconds, user.uid
       );
+      // Download only the view. Navigation still waits for a successful submission.
+      const network = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+      if (navigator.onLine && !network?.saveData) {
+        void import('./TestResultPage').catch(() => {});
+      }
+      const resultMetrics = await submission;
       clearExamDraft(user.uid, attemptId);
       if (isGuest || user.uid.startsWith('guest_')) {
         const solvedDelta = resultMetrics.correctAnswers + resultMetrics.wrongAnswers;
@@ -405,13 +416,14 @@ export function TestRunnerPage() {
 
   const handleSelectAnswer = useCallback((optionIdx: number) => {
     if (!canEditQuestion() || !questions[currentIndex]?.options[optionIdx]) return;
+    if (progressRef.current.answers[currentIndex] === optionIdx) return;
     const next = { ...progressRef.current, answers: { ...progressRef.current.answers, [currentIndex]: optionIdx } };
     setUserAnswers(next.answers);
     saveProgress(next, true);
   }, [canEditQuestion, currentIndex, questions, saveProgress]);
 
   const handleClearAnswer = useCallback(() => {
-    if (!canEditQuestion()) return;
+    if (!canEditQuestion() || progressRef.current.answers[currentIndex] === undefined) return;
     const answers = { ...progressRef.current.answers };
     delete answers[currentIndex];
     const next = { ...progressRef.current, answers };
