@@ -26,9 +26,9 @@ function ArenaStartReminder({ startedAt }: { startedAt: number }) {
     return () => window.clearTimeout(next);
   }, [now, seconds]);
 
-  return <div>
-    <span>Start reminder · not a deadline</span>
-    <strong>{seconds ? countdown : 'Start when ready'}</strong>
+  return <div className="db-arena-toast-timing" title="No closing time set">
+    <span>Reminder<span className="sr-only">, not a deadline</span></span>
+    <strong>{seconds ? countdown : 'Ready'}</strong>
   </div>;
 }
 
@@ -54,7 +54,7 @@ function FloatingArenaNotice({ children, onDismiss }: { children: ReactNode; onD
       if (!last.current) return;
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
         document.documentElement.matches('.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"]');
-      const timeout = window.setTimeout(finishExit, reduced ? 0 : 580);
+      const timeout = window.setTimeout(finishExit, reduced ? 0 : 860);
       return () => window.clearTimeout(timeout);
     }
     let second = 0;
@@ -181,35 +181,37 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
     };
     notice = (
       <>
-            <header className="db-arena-spotlight-header">
-              <span className="db-arena-spotlight-brand"><Trophy size={17} aria-hidden="true" /> Boardly Arena</span>
-              <span className="db-arena-spotlight-live">Live now</span>
-              <button type="button" className="db-arena-spotlight-close" aria-label="Dismiss Arena alert" onClick={dismiss}><X size={19} aria-hidden="true" /></button>
-            </header>
-            <div className="db-arena-spotlight-feature" key={test.id}>
-              <h2 id="db-arena-notice-title">{test.title}</h2>
-              <div className="db-arena-spotlight-time">
-                <Clock3 size={20} aria-hidden="true" />
-                {closesAt !== null ? (
-                  <div>
-                    <span>Mock closes in</span>
-                    <time dateTime={new Date(closesAt).toISOString()} title={`Closes ${formatPktDateTime(closesAt)}`}>
-                      {formatLiveCountdown(closesAt, now, true)}
-                    </time>
-                  </div>
-                ) : reminderStart !== null ? <ArenaStartReminder startedAt={reminderStart} /> : (
-                  <div><span>Start reminder · not a deadline</span><strong>15:00</strong></div>
-                )}
-              </div>
-              <p>
-                {closesAt !== null ? `Closes ${formatPktDateTime(closesAt)} · Answers lock at closing.` : 'No closing time set.'}
-                {test.durationMinutes > 0 ? ` ${test.durationMinutes} min per attempt.` : ''}
-              </p>
-            </div>
-            <footer className="db-arena-spotlight-footer">
-              <Link to={routes.grandLineTest(test.id, test.title)} className="db-arena-spotlight-cta">
-                View mock <ArrowRight size={17} aria-hidden="true" />
+        <div className="db-arena-toast-primary">
+          <span className="db-arena-toast-icon" aria-hidden="true"><Trophy size={19} /></span>
+          <div className="db-arena-toast-copy" key={test.id}>
+            <div className="db-arena-toast-eyebrow"><span className="db-arena-toast-dot" /> LIVE · BOARDLY ARENA</div>
+            <h2 id="db-arena-notice-title">
+              <Link to={routes.grandLineTest(test.id, test.title)} className="db-arena-toast-link" title={test.title}>
+                <span>{test.title}</span><ArrowRight size={15} aria-hidden="true" />
               </Link>
+            </h2>
+          </div>
+          <button type="button" className="db-arena-spotlight-close" aria-label="Dismiss Arena alert" onClick={dismiss}>
+            <X size={19} aria-hidden="true" />
+          </button>
+        </div>
+        <footer className="db-arena-spotlight-footer">
+          <div className="db-arena-spotlight-time">
+            <Clock3 size={15} aria-hidden="true" />
+            {closesAt !== null ? (
+              <div className="db-arena-toast-timing">
+                <span>Closes in</span>
+                <time dateTime={new Date(closesAt).toISOString()} title={`Closes ${formatPktDateTime(closesAt)}. Answers lock at closing.`}>
+                  {formatLiveCountdown(closesAt, now, true)}
+                </time>
+              </div>
+            ) : reminderStart !== null ? <ArenaStartReminder startedAt={reminderStart} /> : (
+              <div className="db-arena-toast-timing" title="No closing time set">
+                <span>Reminder<span className="sr-only">, not a deadline</span></span><strong>15:00</strong>
+              </div>
+            )}
+            {test.durationMinutes > 0 && <span className="sr-only">{test.durationMinutes} minutes per attempt.</span>}
+          </div>
               {live.length > 1 && (
                 <nav aria-label="Live Arena mocks" className="db-arena-spotlight-pager">
                   <button type="button" aria-label="Previous live mock" onClick={() => showAdjacent(-1)}>
