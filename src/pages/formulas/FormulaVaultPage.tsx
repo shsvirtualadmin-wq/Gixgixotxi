@@ -1,3 +1,4 @@
+import './vaultCards.css';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, useParams, Link } from 'react-router-dom';
@@ -280,6 +281,8 @@ const VISIBLE_CHUNK_SIZE = 30;
 type DownloadScope = 'topic' | 'chapter' | 'subject' | 'all';
 
 interface FormulaCardItemProps {
+  recall: boolean;
+  onTag: (tag: string) => void;
   record: NormalizedFormulaRecord;
   isSaved: boolean;
   pendingSave: PendingFormulaBookmark | null;
@@ -289,6 +292,8 @@ interface FormulaCardItemProps {
 }
 
 const FormulaCardItem = React.memo(function FormulaCardItem({
+  recall,
+  onTag,
   record,
   isSaved,
   pendingSave,
@@ -296,13 +301,15 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
   onToggleSave,
   onEnlarge,
 }: FormulaCardItemProps) {
+  const [revealed, setRevealed] = useState(false);
+  const concealed = recall && !revealed;
   const accent = getFormulaTopicAccent(record.topic);
   const gridTint = hexToRgba(accent, 0.13);
   const saveButton = formulaBookmarkButtonState(record.id, record.title, isSaved, pendingSave);
 
   return (
     <section
-      className="fl-card"
+      className="fl-card vault-card"
       style={
         {
           '--ac': accent,
@@ -317,6 +324,7 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
           </h3>
           <button
             type="button"
+            disabled={concealed}
             onClick={(event) => onEnlarge(record, event.currentTarget)}
             aria-label={`Enlarge ${record.title}`}
             className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-[var(--fl-mut)] hover:text-[var(--fl-ink)] hover:bg-[var(--fl-bg)] transition-colors"
@@ -330,7 +338,11 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
         </div>
       </div>
 
-      {/* Graph-paper KaTeX math box */}
+      {concealed ? (
+        <button type="button" className="vault-reveal" onClick={() => setRevealed(true)}
+          aria-label={`Reveal formula for ${record.title}`}>Reveal formula</button>
+      ) : (
+      <>
       <div
         role="button"
         tabIndex={0}
@@ -352,15 +364,19 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
       </div>
 
       {record.note && (
-        <p className="text-[13.5px] leading-relaxed text-[var(--fl-mut)] m-0">
-          {record.note}
-        </p>
+        <details className="vault-note">
+          <summary>Explanation</summary>
+          <p>{record.note}</p>
+        </details>
+      )}
+      {recall && <button type="button" className="vault-hide" onClick={() => setRevealed(false)}>Hide formula</button>}
+      </>
       )}
 
       {record.tags.length > 0 && (
         <div className="fl-tags" aria-label="Search tags">
           {record.tags.map((tag) => (
-            <span key={tag}>#{tag}</span>
+            <button type="button" key={tag} onClick={() => onTag(tag)} aria-label={`Search for ${tag}`}>#{tag}</button>
           ))}
         </div>
       )}
@@ -369,6 +385,7 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
         <button
           type="button"
           className="fl-pl"
+          disabled={concealed}
           onClick={() => onCopyLatex(record)}
         >
           <Copy className="w-3.5 h-3.5" />
@@ -494,6 +511,12 @@ const AccountFormulaVault: React.FC = () => {
   const enlargedCloseRef = useRef<HTMLButtonElement>(null);
   const enlargedTriggerRef = useRef<HTMLElement | null>(null);
   const formulaSearchRef = useRef<HTMLInputElement>(null);
+  const [recall, setRecall] = useState(false);
+  const searchTag = useCallback((tag: string) => {
+    setSearchQuery(tag);
+    setSearchInCurrentSection(false);
+    formulaSearchRef.current?.scrollIntoView({ block: 'center' });
+  }, []);
   const enlargePoolRequestSeqRef = useRef(0);
   const chapterPoolCacheRef = useRef<Map<string, D1FormulaItemRow[]>>(new Map());
 
@@ -721,7 +744,7 @@ const AccountFormulaVault: React.FC = () => {
     setVisibleCount(VISIBLE_CHUNK_SIZE);
   }, [selectedSubject, selectedTopic, selectedSubtopic, searchQuery, searchInCurrentSection, showSavedOnly]);
 
-  const coveredChapters = useMemo(() => groupFormulaChapters(scopedFormulas).length, [scopedFormulas]);
+  const coveredChapters = useMemo(() => isSearching ? chapterGroups.length : groupFormulaChapters(displayedFormulas).length, [isSearching, chapterGroups, displayedFormulas]);
 
   const visibleFormulas = useMemo(
     () => displayedFormulas.slice(0, visibleCount),
@@ -1217,8 +1240,8 @@ const AccountFormulaVault: React.FC = () => {
                 <span className="fl-dot" />
                 <span>BOARDLY</span>
               </div>
-              <h1 className="fl-doto text-[32px] sm:text-[36px] text-[var(--fl-ink)] m-0">
-                Formulas
+              <h1 className="font-heading text-[24px] sm:text-[32px] font-bold leading-tight text-[var(--fl-ink)] m-0">
+                Formula Vault
               </h1>
             </div>
           </div>
@@ -1384,9 +1407,9 @@ const AccountFormulaVault: React.FC = () => {
                     {isSearching ? 'Search results' : activeScopeName}
                   </h2>
                   <div className="fl-muted mt-1" role={isSearching ? 'status' : undefined}>
-                    {(isSearching ? displayedFormulas.length : scopedFormulas.length)} formula{(isSearching ? displayedFormulas.length : scopedFormulas.length) === 1 ? '' : 's'}
-                    {isSearching
-                      ? ` across ${chapterGroups.length} chapter${chapterGroups.length === 1 ? '' : 's'}`
+                    {displayedFormulas.length} formula{displayedFormulas.length === 1 ? '' : 's'}
+                    {isSearching || showSavedOnly
+                      ? ` across ${coveredChapters} chapter${coveredChapters === 1 ? '' : 's'}`
                       : selectedTopic
                       ? ` · ${subtopicsInTopic.length} subtopic${subtopicsInTopic.length === 1 ? '' : 's'}`
                       : ` · ${coveredChapters} published chapter${coveredChapters === 1 ? '' : 's'}`}
@@ -1454,7 +1477,11 @@ const AccountFormulaVault: React.FC = () => {
               </div>
             </section>
 
-            {/* Formula Cards Grid (1-col mobile, 2-col desktop) */}
+            <div className="vault-mode">
+            <span>{recall ? 'Recall each formula before revealing it.' : 'Hide formulas to test yourself.'}</span>
+            <button type="button" aria-pressed={recall} onClick={() => setRecall(value => !value)}>Recall mode</button>
+          </div>
+          {/* Formula Cards Grid (1-col mobile, 2-col desktop) */}
             {visibleFormulas.length > 0 ? (
               <>
                 {isSearching ? (
@@ -1472,7 +1499,7 @@ const AccountFormulaVault: React.FC = () => {
                           {group.records.map((record, index) => (
                             <React.Fragment key={record.id}>
                               <FormulaCardItem
-                                record={record}
+                                record={record} recall={recall} onTag={searchTag} key={recall ? 'recall' : 'read'}
                                 isSaved={bookmarkedIds.has(record.id)}
                                 pendingSave={pendingSave}
                                 onCopyLatex={handleCopyCardLatex}
@@ -1496,7 +1523,7 @@ const AccountFormulaVault: React.FC = () => {
                   {visibleFormulas.map((record, idx) => (
                     <React.Fragment key={record.id}>
                       <FormulaCardItem
-                        record={record}
+                        record={record} recall={recall} onTag={searchTag} key={recall ? 'recall' : 'read'}
                         isSaved={bookmarkedIds.has(record.id)}
                         pendingSave={pendingSave}
                         onCopyLatex={handleCopyCardLatex}
