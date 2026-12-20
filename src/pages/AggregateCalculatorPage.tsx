@@ -251,25 +251,18 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
   );
 }
 
-// Small versions of the default first six crests; the originals are also used in PDFs.
-const compactCrests = new Set([
-  'fast-nuces', 'nust-net', 'giki', 'comsats', 'uet-ecat', 'tcat',
-]);
-
 function AdmissionTrackLogo({
   id,
   compact,
-  eager = false,
-  priority = false,
+  fetchPriority = 'high',
 }: {
   id: string;
   compact?: boolean;
-  eager?: boolean;
-  priority?: boolean;
+  fetchPriority?: 'high' | 'auto' | 'low';
 }) {
   const [loaded, setLoaded] = useState(false);
   const [useOriginal, setUseOriginal] = useState(false);
-  const optimized = compact && compactCrests.has(id) && !useOriginal;
+  const optimized = compact && !useOriginal;
   const src = `/pdf-bank-logos/${id}${optimized ? '-list.webp' : '.png'}`;
 
   return (
@@ -292,8 +285,8 @@ function AdmissionTrackLogo({
         width={176}
         height={176}
         decoding="async"
-        loading={!compact || eager ? 'eager' : 'lazy'}
-        fetchPriority={!compact || priority ? 'high' : 'auto'}
+        loading="eager"
+        fetchPriority={fetchPriority}
         className={`relative h-full w-full object-contain ${loaded ? '' : 'opacity-0'}`}
         onLoad={() => setLoaded(true)}
         onError={() => {
@@ -425,8 +418,11 @@ export default function AggregateCalculatorPage() {
                       <AdmissionTrackLogo
                         compact
                         id={key}
-                        eager={index < 6 && (!exams || !hasUniversityResults)}
-                        priority={index < 3 && (!exams || !hasUniversityResults)}
+                        fetchPriority={
+                          exams && hasUniversityResults ? 'low'
+                            : index < 3 ? 'high'
+                              : index < 6 ? 'auto' : 'low'
+                        }
                       />
                       <span className="min-w-0 flex-1 border-s border-[var(--border)] ps-3 [overflow-wrap:anywhere]">
                         <strong className="block text-lg">
