@@ -49,6 +49,7 @@ export interface UserAvatarProps {
   isGuest?: boolean;
   fallbackMode?: 'initial' | 'matrix';
   fallbackInitials?: string | null;
+  unframed?: boolean;
 }
 
 /**
@@ -76,6 +77,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = React.memo(({
   isGuest,
   fallbackMode = 'matrix',
   fallbackInitials,
+  unframed = false,
 }) => {
   const safeUser = user && typeof user === 'object' ? user : null;
   const anon = Boolean(isAnonymous ?? safeUser?.isAnonymous);
@@ -133,6 +135,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = React.memo(({
       isGuest={isGuest}
       fallbackMode={fallbackMode}
       fallbackInitials={fallbackInitials}
+      unframed={unframed}
     />
   );
 });

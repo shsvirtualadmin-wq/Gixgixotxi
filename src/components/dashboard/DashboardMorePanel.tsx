@@ -2,13 +2,15 @@ import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen, Bookmark, ChevronDown, Compass, Gift, GraduationCap, LibraryBig, Settings,
-  Trophy, UserRound,
+  Trophy,
 } from 'lucide-react';
+import { UserAvatar, type UserAvatarSubject } from '@/components/ui/UserAvatar';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 type DashboardMorePanelProps = {
   name: string;
   handle: string;
+  avatarUser?: UserAvatarSubject | null;
   pathname: string;
   isOpen: boolean;
   onClose: (dragOffset?: number) => void;
@@ -16,7 +18,7 @@ type DashboardMorePanelProps = {
   onWarm: (route: 'profile' | 'settings' | 'practice' | 'rewards') => void;
 };
 
-export function DashboardMorePanel({ name, handle, pathname, isOpen, onClose, onNavigate, onWarm }: DashboardMorePanelProps) {
+export function DashboardMorePanel({ name, handle, avatarUser, pathname, isOpen, onClose, onNavigate, onWarm }: DashboardMorePanelProps) {
   const { t } = useLanguage();
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsId = useId();
@@ -88,7 +90,9 @@ export function DashboardMorePanel({ name, handle, pathname, isOpen, onClose, on
       <header className="dashboard-more-header">
         <Link className="dashboard-more-identity" to="/profile" onClick={onNavigate}
           onPointerDown={() => onWarm('profile')} aria-current={currentPage('/profile')}>
-          <span className="dashboard-more-avatar"><UserRound size={21} aria-hidden="true" /></span>
+          <span className="dashboard-more-avatar" aria-hidden="true">
+            {isOpen && <UserAvatar user={avatarUser} isSelf unframed size={44} />}
+          </span>
           <span className="dashboard-more-person">
             <span className="dashboard-more-eyebrow">{t('nav.more')}</span>
             <strong>{name || t('nav.profile')}</strong>

@@ -173,6 +173,8 @@ export interface BoardlyAvatarProps {
   fallbackInitials?: string | null;
   preferExplicitProps?: boolean;
   fallbackMode?: 'matrix' | 'initial';
+  /** Keep custom character art at its native silhouette, without a mask. */
+  unframed?: boolean;
   planTier?: PlanTier | string | null;
   isAdmin?: boolean;
   isGuest?: boolean;
@@ -409,7 +411,9 @@ const OwnBoardlyAvatar: React.FC<{
         loading={isPriorityAvatar ? 'eager' : 'lazy'}
         decoding={isPriorityAvatar ? 'sync' : 'async'}
         onError={() => setImgFailed(true)}
-        className="w-full h-full object-cover rounded-full select-none"
+        className={props.unframed
+          ? 'w-full h-full object-contain select-none'
+          : 'w-full h-full object-cover rounded-full select-none'}
         data-avatar-source="custom"
       />
     );
@@ -435,7 +439,7 @@ const OwnBoardlyAvatar: React.FC<{
 
   return (
     <div
-      className={`inline-flex items-center justify-center rounded-full overflow-hidden shrink-0 ${props.className || ''}`.trim()}
+      className={`inline-flex items-center justify-center shrink-0 ${props.unframed ? '' : 'rounded-full overflow-hidden'} ${props.className || ''}`.trim()}
       style={{ width: size, height: size }}
       data-avatar-frame={resolvedFrame}
     >
@@ -556,7 +560,9 @@ const OtherBoardlyAvatar: React.FC<{
         loading={isPriorityAvatar ? 'eager' : 'lazy'}
         decoding={isPriorityAvatar ? 'sync' : 'async'}
         onError={() => setImgFailed(true)}
-        className="w-full h-full object-cover rounded-full select-none"
+        className={props.unframed
+          ? 'w-full h-full object-contain select-none'
+          : 'w-full h-full object-cover rounded-full select-none'}
         data-avatar-source="custom"
       />
     );
@@ -584,7 +590,7 @@ const OtherBoardlyAvatar: React.FC<{
 
   return (
     <div
-      className={`inline-flex items-center justify-center rounded-full overflow-hidden shrink-0 ${props.className || ''}`.trim()}
+      className={`inline-flex items-center justify-center shrink-0 ${props.unframed ? '' : 'rounded-full overflow-hidden'} ${props.className || ''}`.trim()}
       style={{ width: size, height: size }}
       data-avatar-frame={resolvedFrame}
     >

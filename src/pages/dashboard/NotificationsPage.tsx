@@ -19,7 +19,7 @@ import {
   type PublicProfile,
 } from '@/services/publicProfileService';
 import { fetchCommonsPostById } from '@/services/commonsService';
-import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME, isAdminAccount } from '@/constants/superAdmin';
+import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME } from '@/constants/superAdmin';
 import { BOARDLY_BOT_ACCOUNTS } from '@/config/botsConfig';
 import {
   subscribeToNotificationStore,
@@ -581,6 +581,15 @@ function NotificationsInbox() {
             if (
               !existing ||
               existing.equippedAvatar !== prof.equippedAvatar ||
+              existing.equipped?.avatar !== prof.equipped?.avatar ||
+              existing.avatar !== prof.avatar ||
+              existing.plan !== prof.plan ||
+              existing.planTier !== prof.planTier ||
+              existing.customAvatarUrl !== prof.customAvatarUrl ||
+              existing.isMax !== prof.isMax ||
+              existing.isPro !== prof.isPro ||
+              existing.isPlus !== prof.isPlus ||
+              existing.isPremium !== prof.isPremium ||
               existing.avatarUrl !== prof.avatarUrl ||
               existing.photoURL !== prof.photoURL ||
               existing.equippedFrame !== prof.equippedFrame ||
@@ -1096,54 +1105,17 @@ function NotificationsInbox() {
                           resolveCosmeticItemId(notif.authorAvatar, 'avatar') ||
                           undefined;
 
-                        const resolvedFrame =
-                          actorProfile?.equipped?.frame ||
-                          actorProfile?.equippedFrame ||
-                          actorProfile?.frame ||
-                          postMeta?.authorFrame ||
-                          notif.authorFrame ||
-                          undefined;
-
-                        const isActorSuperAdmin = Boolean(
-                          isAdminAccount(actorUid) ||
-                            actorProfile?.role === 'admin' ||
-                            actorProfile?.role === 'superadmin' ||
-                            postMeta?.authorRole === 'admin' ||
-                            postMeta?.authorRole === 'superadmin' ||
-                            resolvedActorName.trim().toLowerCase() ===
-                              SUPER_ADMIN_NAME.toLowerCase()
-                        );
-
-                        const initial = (
-                          resolvedActorName.replace(/^@/, '').trim()[0] || 'B'
-                        ).toUpperCase();
-
                         return (
-                          <div
-                            className={`bd-inbox-avatar${resolvedEquippedAvatar ? ' bd-inbox-avatar--img' : ''}`}
-                          >
-                            {resolvedEquippedAvatar ? (
-                              <span className="bd-inbox-avatar-clip">
-                                <BoardlyAvatar
-                                  uid={
-                                    actorUid ||
-                                    postMeta?.authorUid ||
-                                    notif.authorId ||
-                                    notif.actorId ||
-                                    notif.followerId ||
-                                    notif.id
-                                  }
-                                  equippedAvatar={resolvedEquippedAvatar}
-                                  frame={resolvedFrame}
-                                  name={resolvedActorName}
-                                  isSuperAdmin={isActorSuperAdmin}
-                                  preferExplicitProps
-                                  size={48}
-                                />
-                              </span>
-                            ) : (
-                              <span aria-hidden="true">{initial}</span>
-                            )}
+                          <div className="bd-inbox-avatar bd-inbox-avatar--person" aria-hidden="true">
+                            <BoardlyAvatar
+                              uid={actorUid || postMeta?.authorUid || undefined}
+                              user={actorProfile || null}
+                              avatarKey={resolvedEquippedAvatar}
+                              name={resolvedActorName}
+                              unframed
+                              preferExplicitProps
+                              size={46}
+                            />
                             <span className="bd-inbox-type" aria-hidden="true">
                               <TypeBadgeIcon category={category} />
                             </span>

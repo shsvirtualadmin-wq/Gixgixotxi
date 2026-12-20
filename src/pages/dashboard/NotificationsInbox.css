@@ -251,8 +251,7 @@
 .bd-inbox-avatar--s { background: #e5edf6; color: #244b75; }
 .bd-inbox-avatar--a { background: #ffe4e9; color: #972439; }
 .bd-inbox-avatar--g { background: #fff0ca; color: #704613; }
-.bd-inbox-avatar--img { background: var(--inbox-subtle); }
-.bd-inbox-avatar-clip { width: 46px; height: 46px; overflow: hidden; border-radius: 12px; display: grid; place-items: center; }
+.bd-inbox-avatar--person { background: transparent; border-radius: 0; }
 .bd-inbox-type {
   position: absolute;
   inset-inline-end: -4px;

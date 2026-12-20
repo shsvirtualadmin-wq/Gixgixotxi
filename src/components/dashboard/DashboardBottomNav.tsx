@@ -1011,6 +1011,7 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
         <DashboardMorePanel
           name={getDisplayName({ display_name: profile?.display_name ?? user?.displayName, username: profile?.username }, '')}
           handle={getUsernameHandle({ username: profile?.username })}
+          avatarUser={profile ? { ...profile, uid: user?.uid ?? profile.uid } : { uid: user?.uid }}
           pathname={location.pathname}
           isOpen={quickOpen}
           onClose={dismissQuickMenu}
