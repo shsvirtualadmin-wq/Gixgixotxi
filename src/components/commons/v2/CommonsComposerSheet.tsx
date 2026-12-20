@@ -331,6 +331,7 @@ export const CommonsComposerSheet: React.FC<CommonsComposerSheetProps> = ({
   return createPortal(
     <div
       className="cm-portal cm-sh on"
+      data-boardly-dashboard-sheet="bottom"
       role="dialog"
       aria-modal="true"
       aria-label={isStory ? 'New story' : 'New post'}

@@ -225,6 +225,7 @@ export function ConfigureTestSheet({
         }}
       >
         <section
+          data-boardly-dashboard-sheet="bottom"
           aria-label={t('dashboard.setupTest')}
           onClick={(e) => e.stopPropagation()}
           className="w-full min-w-0 sm:max-w-[520px] max-h-full sm:max-h-[min(85dvh,820px)] bg-[var(--surface)] rounded-t-[30px] sm:rounded-[28px] shadow-[var(--shadow-panel)] sm:border sm:border-[var(--border)] flex flex-col overflow-hidden boardly-motion-panel"

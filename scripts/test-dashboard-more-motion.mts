@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const repo = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const nav = repo('src/components/dashboard/DashboardBottomNav.tsx');
+const more = repo('src/components/dashboard/DashboardMorePanel.tsx');
+const css = repo('src/components/dashboard/quickMenu.css');
+
+test('the registered dashboard uses More without replacing the hamburger trigger', () => {
+  assert.match(nav, /withinDashboard && authStatus === 'authenticated' && !isGuest/);
+  assert.match(nav, /useDashboardMore \? t\('nav.more'\) : t\('nav.menu'\)/);
+  assert.match(nav, /<Menu size=\{22\} strokeWidth=\{2\}/);
+  assert.match(nav, /dialog.showModal\(\);\s+setQuickOpen\(true\)/);
+  assert.match(repo('src/components/layout/AppLayout.tsx'), /<DashboardBottomNav \/>/);
+});
+
+test('More preserves routes, including the Arena mock tab, alongside its tools disclosure', () => {
+  for (const href of ['/profile', '/dashboard/arena?tab=mock-exams', '/practice', '/study-material', '/formulas', '/bookmarks', '/leaderboard', '/rewards', '/settings']) {
+    assert.ok(more.includes(href), href);
+  }
+  assert.match(more, /<details[^>]*>[\s\S]*<summary>/);
+  assert.match(nav, /onNavigate=\{finishQuickMenuClose\}/);
+});
+
+test('motion stays on selected dashboard surfaces and honors reduced motion', () => {
+  assert.match(css, /body:has\(\[data-boardly-dashboard-motion="true"\]\) \[data-boardly-dashboard-sheet\]/);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*dashboard-more-sheet\[open\] \{ animation: none/);
+  assert.match(css, /dashboard-more-sheet\[open\]\[data-closing="true"\]/);
+  assert.match(nav, /prefersReducedMotion\(dockRef\.current\)/);
+  assert.match(nav, /onCancel=\{event =>/);
+});

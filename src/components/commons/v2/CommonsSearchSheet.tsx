@@ -700,6 +700,7 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
       <div
         ref={panelRef}
         className={`cm-portal cm-ss on${isDesktop && desktopAnchorRect ? ' is-desktop-dropdown' : ''}`}
+        data-boardly-dashboard-sheet="compact"
         role="dialog"
         aria-modal={isDesktop ? undefined : true}
         aria-label="Search Boardly"

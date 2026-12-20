@@ -33,6 +33,7 @@ import { isAdBlockedRoute } from '@/config/ads';
 import { useShowAds } from '@/hooks/useShowAds';
 import { useAdsConfig } from '@/services/adsConfigService';
 import { RouteMotionMarker } from '../layout/RouteMotion';
+import { DashboardAiMentorIconScope } from '@/components/ai/AiMentorIcon';
 
 const GuestUpgradeModal = React.lazy(() =>
   import('@/components/auth/GuestUpgradeModal').then((m) => ({ default: m.GuestUpgradeModal }))
@@ -271,8 +272,10 @@ export function DashboardShell() {
 
   // Keep signed-in shell, route content/cache, and bottom nav mounted cleanly while verification settles
   return (
+    <DashboardAiMentorIconScope enabled={isAuthenticated && !isGuest}>
     <div
       data-study-ui="true"
+      data-boardly-dashboard-motion={authStatus === 'authenticated' && !isGuest ? 'true' : undefined}
       data-student-nav-layout={hasDockedBottomNav ? 'docked' : 'standard'}
       className="min-h-[100dvh] overflow-x-clip flex flex-col lg:flex-row antialiased bg-[var(--bg)] text-[var(--text)]"
     >
@@ -336,7 +339,7 @@ export function DashboardShell() {
       {/* Unified Student Pill Navigation — visible on mobile/tablet (<1024px), hidden on desktop (>=1024px) and Settings */}
       {!isSettingsRoute && (
         <SafeComponentBoundary name="DashboardBottomNav" resetKey={location.pathname}>
-          <DashboardBottomNav />
+          <DashboardBottomNav withinDashboard />
         </SafeComponentBoundary>
       )}
 
@@ -349,6 +352,7 @@ export function DashboardShell() {
         </Suspense>
       )}
     </div>
+    </DashboardAiMentorIconScope>
   );
 }
 

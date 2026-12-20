@@ -116,6 +116,7 @@ export const CommonsPickerSheet: React.FC<CommonsPickerSheetProps> = ({
     >
       <div
         className={`cm-pp ${config.mode === 'university' ? 'big' : ''}`}
+        data-boardly-dashboard-sheet="bottom"
         role="dialog"
         aria-modal="true"
         aria-label={config.mode === 'simple' ? config.title : 'University or class'}

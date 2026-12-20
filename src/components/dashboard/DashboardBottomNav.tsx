@@ -1,5 +1,7 @@
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import './quickMenu.css';
+import { DashboardMorePanel } from './DashboardMorePanel';
+import { getDisplayName, getUsernameHandle } from '@/utils/displayName';
 import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, {
   useState,
@@ -144,8 +146,8 @@ function shouldIgnoreHorizontalGestureTarget(target: EventTarget | null): boolea
   return false;
 }
 
-function DashboardBottomNavComponent() {
-  const { user, profileLoading, authStatus, isGuest, isCaptain, isAdmin, isSuperAdmin } = useAuth();
+function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashboard?: boolean }) {
+  const { user, profile, profileLoading, authStatus, isGuest, isCaptain, isAdmin, isSuperAdmin } = useAuth();
   const { requireAuth } = useAuthGate();
   const { t, isRtl, resolvedLanguage } = useLanguage();
   const { isOpen: isProfileModalOpen } = useProfileModal();
@@ -617,16 +619,40 @@ function DashboardBottomNavComponent() {
   );
 
   const quickMenu = useRef<HTMLDialogElement>(null);
+  const quickMenuCloseTimer = useRef<number>();
   const [quickOpen, setQuickOpen] = useState(false);
+  const useDashboardMore = withinDashboard && authStatus === 'authenticated' && !isGuest;
+  const quickMenuLabel = useDashboardMore ? t('nav.more') : t('nav.menu');
+  const finishQuickMenuClose = () => {
+    window.clearTimeout(quickMenuCloseTimer.current);
+    quickMenuCloseTimer.current = undefined;
+    const dialog = quickMenu.current;
+    if (dialog?.open) dialog.close();
+    if (dialog) delete dialog.dataset.closing;
+  };
+  const dismissQuickMenu = () => {
+    const dialog = quickMenu.current;
+    if (!dialog?.open || dialog.dataset.closing === 'true') return;
+    if (!useDashboardMore || prefersReducedMotion(dockRef.current)) {
+      finishQuickMenuClose();
+      return;
+    }
+    dialog.dataset.closing = 'true';
+    quickMenuCloseTimer.current = window.setTimeout(finishQuickMenuClose, 225);
+  };
+  useEffect(() => () => window.clearTimeout(quickMenuCloseTimer.current), []);
   useBodyScrollLock(quickOpen, 'student-quick-menu');
   useEffect(() => {
     if (quickMenu.current?.open) quickMenu.current.close();
+    window.clearTimeout(quickMenuCloseTimer.current);
   }, [location.key]);
   const openQuickMenu = (event: React.MouseEvent<HTMLButtonElement> | React.KeyboardEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
     const dialog = quickMenu.current;
     if (!dialog || dialog.open) return;
+    delete dialog.dataset.closing;
+    if (useDashboardMore) dialog.querySelector('details')?.removeAttribute('open');
     dialog.showModal();
     setQuickOpen(true);
     window.dispatchEvent(new Event('boardly:modal-change'));
@@ -963,10 +989,31 @@ function DashboardBottomNavComponent() {
 
   const navBarElement = (
     <>
-    <dialog ref={quickMenu} className="student-quick-menu" aria-label={t('nav.menu')}
-      onClose={() => { setQuickOpen(false); window.dispatchEvent(new Event('boardly:modal-change')); }}
-      onClick={event => { if (event.target === event.currentTarget) quickMenu.current?.close(); }}>
-      <div>
+    <dialog ref={quickMenu}
+      className={`student-quick-menu${useDashboardMore ? ' dashboard-more-sheet' : ''}`}
+      aria-label={quickMenuLabel}
+      onClose={event => {
+        if (event.currentTarget.open) return;
+        delete event.currentTarget.dataset.closing;
+        window.clearTimeout(quickMenuCloseTimer.current);
+        setQuickOpen(false);
+        window.dispatchEvent(new Event('boardly:modal-change'));
+      }}
+      onCancel={event => { if (useDashboardMore) { event.preventDefault(); dismissQuickMenu(); } }}
+      onAnimationEnd={event => {
+        if (event.target === event.currentTarget && event.animationName === 'boardly-dashboard-sheet-out') finishQuickMenuClose();
+      }}
+      onClick={event => { if (event.target === event.currentTarget) dismissQuickMenu(); }}>
+      {useDashboardMore ? (
+        <DashboardMorePanel
+          name={getDisplayName({ display_name: profile?.display_name ?? user?.displayName, username: profile?.username }, '')}
+          handle={getUsernameHandle({ username: profile?.username })}
+          pathname={location.pathname}
+          onClose={dismissQuickMenu}
+          onNavigate={finishQuickMenuClose}
+          onWarm={warmStudentRoute}
+        />
+      ) : <div>
         <header><strong>{t('nav.menu')}</strong>
           <button type="button" aria-label={t('common.close')} onClick={() => quickMenu.current?.close()}><X size={20} /></button>
         </header>
@@ -988,7 +1035,7 @@ function DashboardBottomNavComponent() {
             </Link>
           ))}
         </nav>
-      </div>
+      </div>}
     </dialog>
     <div
       data-bottom-nav-wrapper="true"
@@ -1075,8 +1122,8 @@ function DashboardBottomNavComponent() {
             type="button"
             tabIndex={0}
             aria-current={activeTabId === 'menu' ? 'page' : undefined}
-            aria-label={t('nav.menu')}
-            title={t('nav.menu')}
+            aria-label={quickMenuLabel}
+            title={quickMenuLabel}
             onKeyDown={(e) => handleTabKeyDown(e, INTERACTIVE_TAB_IDS.length)}
             aria-haspopup="dialog"
             aria-expanded={quickOpen}
@@ -1084,7 +1131,7 @@ function DashboardBottomNavComponent() {
             className="sdn-hb sdn-tab-btn pointer-events-auto"
           >
             <span className="sdn-icon" aria-hidden="true"><Menu size={22} strokeWidth={2} /></span>
-            <span className="sr-only">{t('nav.menu')}</span>
+            <span className="sr-only">{quickMenuLabel}</span>
           </button>
 
           {/* Floating label tooltip bubble */}
@@ -1099,5 +1146,5 @@ function DashboardBottomNavComponent() {
     : navBarElement;
 }
 
-export const DashboardBottomNav = memo(DashboardBottomNavComponent, () => true);
+export const DashboardBottomNav = memo(DashboardBottomNavComponent);
 export default DashboardBottomNav;
