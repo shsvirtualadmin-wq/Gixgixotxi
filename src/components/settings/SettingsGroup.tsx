@@ -5,7 +5,7 @@ export interface SettingsGroupProps {
   label?: string;
   /** Optional helper text below the card (13px muted, links underlined in --accent) */
   helperText?: React.ReactNode;
-  /** Force single-row full pill (999px) vs multi-row (32px). Auto-detected if omitted. */
+  /** Choose single-row or multi-row corners. Auto-detected if omitted. */
   singleRow?: boolean;
   /** Optional corner radius override: 'compact' renders 22px corners matching standard cards */
   radius?: 'auto' | 'compact';
@@ -30,16 +30,16 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
   const isSingleRow = singleRow ?? validChildren.length === 1;
   const radiusClass =
     radius === 'compact'
-      ? 'rounded-[22px]'
+      ? 'rounded-2xl'
       : isSingleRow
-        ? 'rounded-[999px]'
-        : 'rounded-[32px]';
+        ? 'rounded-[18px]'
+        : 'rounded-[22px]';
 
   return (
     <section className={`mb-6 ${className}`}>
       {label && (
         <h2
-          className="mb-2 ps-4 text-start text-[14px] font-medium leading-snug"
+          className="mb-2 ps-3 text-start text-[14px] font-semibold leading-snug"
           style={{
             color: 'var(--text-muted)',
             fontFamily: 'var(--font-sans, var(--font-heading), system-ui, sans-serif)',
@@ -54,7 +54,7 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
         style={{
           backgroundColor: 'var(--card)',
           border: `1px solid ${danger ? 'var(--danger-border)' : 'var(--border)'}`,
-          boxShadow: 'var(--settings-card-shadow)',
+          boxShadow: 'none',
         }}
       >
         {validChildren.map((child, idx) => {
