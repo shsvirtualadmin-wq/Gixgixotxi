@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ChevronLeft, Search, X } from 'lucide-react';
+import { ChevronLeft, Search } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 export interface SettingsPageProps {
@@ -12,7 +12,7 @@ export interface SettingsPageProps {
     label: string;
     onClick: () => void;
   };
-  /** Optional floating bottom "Search settings" pill */
+  /** Optional search field above the settings groups */
   search?: {
     value: string;
     onChange: (value: string) => void;
@@ -74,23 +74,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           paddingBottom: '4px',
         }}
       >
-        <div className={`mx-auto flex h-[52px] w-full items-center justify-between gap-3 px-4 pointer-events-none bg-transparent ${contentWidthClassName}`}>
+        <div className={`mx-auto flex h-[52px] w-full items-center justify-between gap-2 px-4 pointer-events-none bg-[var(--bg)] ${contentWidthClassName}`}>
           {onBack ? (
             <button
               type="button"
               onClick={onBack}
               aria-label={t('nav.goBack')}
-              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full dashboard-topbar-icon-btn allow-backdrop-blur transition-all active:scale-95 cursor-pointer pointer-events-auto"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full dashboard-topbar-icon-btn allow-backdrop-blur motion-safe:transition-transform motion-safe:active:scale-95 cursor-pointer pointer-events-auto"
               style={{ color: 'var(--text)' }}
             >
-              <ChevronLeft className="h-5 w-5" strokeWidth={2} />
+              <ChevronLeft className="h-5 w-5 rtl:rotate-180" strokeWidth={2} />
             </button>
           ) : (
-            <div className="h-[40px] w-[40px] shrink-0 pointer-events-none" aria-hidden="true" />
+            <div className="h-11 w-11 shrink-0 pointer-events-none" aria-hidden="true" />
           )}
 
           <h1
-            className="inline-flex items-center justify-center gap-2 min-w-0 max-w-[68%] truncate text-center text-[16px] font-semibold leading-tight px-4 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur pointer-events-auto"
+            className="inline-flex items-center justify-center gap-2 min-w-0 flex-1 text-center text-[17px] font-bold leading-tight px-1 py-1.5 pointer-events-auto"
             style={{
               color: 'var(--text)',
               fontFamily: 'var(--font-sans, var(--font-heading), system-ui, sans-serif)',
@@ -101,7 +101,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {titleIcon}
               </span>
             )}
-            <span className="truncate">{title}</span>
+            <span className="line-clamp-2 [overflow-wrap:anywhere]">{title}</span>
           </h1>
 
           {rightAction ? (
@@ -109,13 +109,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={rightAction.onClick}
               aria-label={rightAction.label}
-              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full dashboard-topbar-icon-btn allow-backdrop-blur transition-all active:scale-95 cursor-pointer pointer-events-auto"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full dashboard-topbar-icon-btn allow-backdrop-blur motion-safe:transition-transform motion-safe:active:scale-95 cursor-pointer pointer-events-auto"
               style={{ color: 'var(--text)' }}
             >
               {rightAction.icon}
             </button>
           ) : (
-            <div className="h-[40px] w-[40px] shrink-0 pointer-events-none" aria-hidden="true" />
+            <div className="h-11 w-11 shrink-0 pointer-events-none" aria-hidden="true" />
           )}
         </div>
       </header>
@@ -124,72 +124,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <main
         className={`mx-auto w-full px-4 pt-4 ${contentWidthClassName}`}
         style={{
-          paddingBottom: search
-            ? 'calc(56px + 16px + 24px + 16px + env(safe-area-inset-bottom, 0px))'
-            : 'calc(40px + env(safe-area-inset-bottom, 0px))',
+          paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))',
         }}
       >
+        {search && (
+          <div role="search" data-settings-search="inline"
+            className="mb-5 flex min-h-[52px] w-full items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card)] ps-4 pe-2 focus-within:border-[var(--accent)] motion-safe:transition-colors">
+            <Search className="h-5 w-5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              inputMode="search"
+              value={search.value}
+              onChange={event => search.onChange(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Escape' && search.value && !event.nativeEvent.isComposing) {
+                  event.stopPropagation();
+                  search.onChange('');
+                }
+              }}
+              placeholder={search.placeholder || t('settings.searchPlaceholder')}
+              aria-label={search.placeholder || t('settings.searchPlaceholder')}
+              className="min-h-11 min-w-0 flex-1 border-0 bg-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+            />
+            {search.value.length > 0 && (
+              <button type="button" className="min-h-11 min-w-11 max-w-[40%] px-1 text-sm font-semibold text-[var(--accent-text)] [overflow-wrap:anywhere]"
+                onClick={() => {
+                  search.onChange('');
+                  searchInputRef.current?.focus();
+                }}>
+                {t('common.clear')}
+              </button>
+            )}
+          </div>
+        )}
         {children}
       </main>
-
-      {/* Floating bottom "Search settings" pill — zero full-width fade scrim behind it */}
-      {search && (
-        <div
-          data-scroll-hide-bottom="true"
-          className="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-0 z-20 w-[min(608px,calc(100vw-32px))] bg-transparent border-0 shadow-none backdrop-blur-none"
-          style={{
-            paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
-          }}
-        >
-          <div className="pointer-events-auto w-full">
-            <div
-              onClick={() => searchInputRef.current?.focus()}
-              className="settings-search-pill dashboard-topbar-pill allow-backdrop-blur flex h-[54px] w-full items-center gap-3 rounded-full px-5 transition-[border-color,box-shadow] duration-150"
-            >
-              <Search
-                className="h-5 w-5 shrink-0"
-                style={{ color: 'var(--text-muted)' }}
-                strokeWidth={2}
-              />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={search.value}
-                onChange={(e) => search.onChange(e.target.value)}
-                placeholder={search.placeholder || t('settings.searchPlaceholder')}
-                aria-label={search.placeholder || t('settings.searchPlaceholder')}
-                className="settings-search-input h-full min-w-0 flex-1 text-[16px] placeholder:text-[var(--text-muted)]"
-                style={{
-                  color: 'var(--text)',
-                  background: 'transparent',
-                  border: 0,
-                  outline: 0,
-                  boxShadow: 'none',
-                  appearance: 'none',
-                  WebkitAppearance: 'none',
-                  borderRadius: 'inherit',
-                  font: 'inherit',
-                }}
-              />
-              {search.value.trim().length > 0 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    search.onChange('');
-                    searchInputRef.current?.focus();
-                  }}
-                  aria-label={t('common.clear')}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-opacity active:opacity-70 cursor-pointer"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
