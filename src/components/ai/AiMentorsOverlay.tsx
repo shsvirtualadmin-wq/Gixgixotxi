@@ -16,6 +16,7 @@ import {
   AISHA_MENTOR_ID,
   calculateMessageCreditCost,
   extractSpokenFromMessage,
+  looksLikeRawJsonText,
   getMentorConfig,
   getMentorRequiredPlan,
   isMentorLockedForPlan,
@@ -206,16 +207,18 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   });
 
   // Saved chats history (Firestore + SWR cache)
-  const [savedChats, setSavedChats] = useState<SavedAiChat[]>(() => getCachedAiChats(uid));
+  const historyOwner = uid && !isGuest ? uid : null;
+  const historyOwnerRef = useRef(historyOwner);
+  const [savedChats, setSavedChats] = useState<SavedAiChat[]>(() => getCachedAiChats(historyOwner));
 
   useEffect(() => {
-    if (!uid || isGuest) {
-      setSavedChats([]);
-      return;
+    if (historyOwnerRef.current !== historyOwner) {
+      historyOwnerRef.current = historyOwner;
+      setSavedChats(getCachedAiChats(historyOwner));
     }
-    setSavedChats(getCachedAiChats(uid));
+    if (!historyOwner) return;
     let cancelled = false;
-    void loadAiChatsFromFirestore(uid)
+    void loadAiChatsFromFirestore(historyOwner)
       .then((list) => {
         if (!cancelled) setSavedChats(list);
       })
@@ -223,7 +226,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [uid, isGuest]);
+  }, [historyOwner]);
 
   // UI states & sheets
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -241,6 +244,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   // Composer state
   const [draft, setDraft] = useState<string>(() => (initialPrompt || '').trim());
   const [attachments, setAttachments] = useState<PreparedAttachment[]>([]);
+  const [preview, setPreview] = useState<{ owner: string | null; chat: string; text: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [regeneratingMsgId, setRegeneratingMsgId] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -321,6 +325,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     customizePrefs.regionBoard.board,
   ]);
   const currentThread = threadsByMentor[mentorId] || createEmptyThread();
+  const previewText = preview && preview.owner === uid && preview.chat === currentThread.chatId ? preview.text : '';
   const visibleMessages = useMemo(
     () => currentThread.messages.filter((m) => !m.isGreeting),
     [currentThread.messages]
@@ -361,6 +366,13 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [visibleMessages.length, sending, mentorId]);
+
+  useEffect(() => {
+    const el = msgsScrollRef.current;
+    if (previewText && el && el.scrollHeight - el.scrollTop - el.clientHeight < 150) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [previewText]);
 
   // Cleanup timers, speech, and abort controllers on unmount
   useEffect(() => {
@@ -498,7 +510,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       const sendAttachments = params.attachments || [];
 
       if (!cleanText && sendAttachments.length === 0) return null;
-      if (sending) return null;
+      if (sending || abortControllerRef.current) return null;
 
       if (isMentorLockedForPlan(targetMentorId, credits.plan, credits.isUnlimited)) {
         openLockedMentorUpgrade(targetMentorId);
@@ -662,6 +674,19 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       }
       const controller = new AbortController();
       abortControllerRef.current = controller;
+      // Render partial prose only. The final response owns cards, credits and persistence.
+      let lastPaint = -Infinity;
+      const onDelta = (_delta: string, fullText: string) => {
+        if (controller.signal.aborted || abortControllerRef.current !== controller) return;
+        const now = performance.now();
+        if (now - lastPaint < 100) return;
+        lastPaint = now;
+        if (!fullText.trim() || /^\s*(?:\[|\{|<|\x60{3})/.test(fullText) || looksLikeRawJsonText(fullText)) {
+          setPreview(null);
+          return;
+        }
+        setPreview({ owner: uid, chat: updatedThreadBefore.chatId, text: fullText });
+      };
 
       try {
         const res = await sendAiMentorMessage({
@@ -670,6 +695,8 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           contents: enrichedContents,
           signal: controller.signal,
           stream: params.stream !== false,
+          onDelta: params.stream !== false && !isInPlaceReplace && targetMentorId !== AISHA_MENTOR_ID
+            ? onDelta : undefined,
           visualEnabled: targetMentorId === AISHA_MENTOR_ID,
           bypassCache: params.bypassCache === true,
           mentorStyle: style as unknown as Record<string, unknown>,
@@ -782,6 +809,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
+          setPreview(null);
         }
         setSending(false);
         setRegeneratingMsgId(null);
@@ -789,6 +817,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     },
     [
       mentorId,
+      uid,
       sending,
       credits.plan,
       credits.isUnlimited,
@@ -1426,11 +1455,15 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                 <div className="bai-a">
                   <div className="bai-a-av bai-d">{activeMentor.name[0]}</div>
                   <div className="bai-a-body">
+                    {previewText ? (
+                      <div aria-busy="true" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{previewText}</div>
+                    ) : (
                     <div className="bai-th" aria-label={`${activeMentor.name} is thinking`}>
                       <i />
                       <i />
                       <i />
                     </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1625,7 +1658,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         open={drawerOpen}
         activeMentor={mentorId}
         activeChatId={currentThread.chatId}
-        chats={savedChats}
+        chats={historyOwnerRef.current === historyOwner ? savedChats : []}
         creditsLeft={credits.creditsLeft}
         dailyLimit={credits.dailyLimit}
         isUnlimited={credits.isUnlimited}
