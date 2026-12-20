@@ -53,12 +53,12 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   const content = (
     <>
       {leadingElement ? (
-        <span className="me-4 flex shrink-0 items-center justify-center">
+        <span className="me-2 sm:me-4 flex shrink-0 items-center justify-center">
           {leadingElement}
         </span>
       ) : icon ? (
         <span
-          className="me-4 flex h-6 w-6 shrink-0 items-center justify-center [&>svg]:h-6 [&>svg]:w-6"
+          className="me-2 sm:me-4 flex h-6 w-6 shrink-0 items-center justify-center [&>svg]:h-6 [&>svg]:w-6"
           style={{ color: textColor }}
           aria-hidden="true"
         >
@@ -68,14 +68,14 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
 
       <span className="min-w-0 flex-1 py-3 text-start">
         <span
-          className="block text-[16px] font-normal leading-snug"
+          className="block text-[16px] font-medium leading-snug [overflow-wrap:anywhere]"
           style={{ color: textColor }}
         >
           {label}
         </span>
         {subtitle && (
           <span
-            className="mt-0.5 block text-[13px] leading-snug break-words"
+            className="mt-0.5 block text-[13px] leading-relaxed [overflow-wrap:anywhere] break-words"
             style={{ color: 'var(--text-muted)' }}
           >
             {subtitle}
@@ -84,8 +84,8 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
       </span>
 
       <span
-        className={`ms-auto ps-3 flex items-center justify-end gap-2 ${
-          actionValue ? 'flex-none shrink-0' : 'min-w-0 max-w-[65%] shrink'
+        className={`ms-auto ps-1 sm:ps-3 flex items-center justify-end gap-2 ${
+          actionValue ? 'min-w-0 max-w-[52%] sm:max-w-[60%]' : 'min-w-0 max-w-[55%] sm:max-w-[65%] shrink'
         }`}
       >
         {dot && (
@@ -101,13 +101,13 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
           <span
             className={
               actionValue
-                ? 'whitespace-nowrap flex-none text-end text-[14px] sm:text-[15px] leading-snug'
+                ? 'min-w-0 whitespace-normal text-end text-[14px] sm:text-[15px] leading-snug'
                 : 'min-w-0 break-words text-end text-[14px] sm:text-[15px] leading-snug'
             }
             style={{
               color: actionValue ? 'var(--accent)' : 'var(--text-muted)',
               fontWeight: actionValue ? 500 : 400,
-              overflowWrap: actionValue ? 'normal' : 'anywhere',
+              overflowWrap: 'anywhere',
             }}
           >
             {value}
@@ -136,7 +136,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
     </>
   );
 
-  const baseClass = `relative flex min-h-[56px] w-full items-center gap-2 px-5 transition-colors ${
+  const baseClass = `relative flex min-h-[56px] w-full items-center gap-1 sm:gap-2 px-3 sm:px-5 transition-colors ${
     disabled ? 'opacity-50 cursor-not-allowed' : interactive ? 'boardly-motion-control boardly-motion-press cursor-pointer hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)]' : ''
   }`;
 
@@ -165,7 +165,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
           className="pointer-events-none h-px"
           style={{
             backgroundColor: 'var(--border)',
-            marginInlineStart: hasLeading ? '60px' : '20px',
+            marginInlineStart: hasLeading ? 'clamp(44px, 10vw, 60px)' : 'clamp(12px, 3vw, 20px)',
           }}
         />
       )}
