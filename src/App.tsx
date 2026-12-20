@@ -1,7 +1,7 @@
 
 import { useBoardlyMotion } from './hooks/useBoardlyMotion';
 import { Routes, Route } from 'react-router-dom';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { AuthProvider } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ProfileModalProvider, ProfileModalHost } from './contexts/ProfileModalContext';
@@ -292,6 +292,33 @@ function StudentTheme() {
   );
 }
 
+// Start only the requested route chunk, without mounting the page or fetching user data.
+const publicRouteChunks = new Map<string, () => Promise<unknown>>([
+  ['/', () => import('./pages/LandingPage')],
+  ['/login', () => import('./pages/LoginPage')],
+  ['/signup', () => import('./pages/SignupPage')],
+  ['/forgot-password', () => import('./pages/ForgotPasswordPage')],
+  ['/mcqs', () => import('./pages/mcqs/McqsHubPage')],
+  ['/pricing', () => import('./pages/PricingPage')],
+  ['/grand-line', () => import('./pages/GrandLinePage')],
+  ['/kobans', () => import('./pages/KobansPage')],
+  ['/commons', () => import('./pages/commons/CommonsFeedPage')],
+  ['/rewards', () => import('./pages/RewardsPage')],
+  ['/aggregate-calculator', () => import('./pages/AggregateCalculatorPage')],
+]);
+
+function warmPublicLink(event: PointerEvent | FocusEvent) {
+  if (!(event.target instanceof Element)) return;
+  const link = event.target.closest<HTMLAnchorElement>('a[href]');
+  if (!link || link.origin !== location.origin || link.hasAttribute('download') || link.target === '_blank') return;
+  if (event.type === 'focusin' && !link.matches(':focus-visible')) return;
+  if ('button' in event && (event.button !== 0 || !event.isPrimary)) return;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (connection?.saveData || !navigator.onLine || link.pathname === location.pathname) return;
+  const load = publicRouteChunks.get(link.pathname);
+  if (load) void load().catch(() => { /* Normal navigation owns retries. */ });
+}
+
 function AppInner() {
   useReferralCapture();
   useBoardlyUIMode();
@@ -299,6 +326,14 @@ function AppInner() {
   useParentNavigationGuard();
   useScrollChromeVisibility();
   useBoardlyMotion();
+  useEffect(() => {
+    document.addEventListener('pointerdown', warmPublicLink, true);
+    document.addEventListener('focusin', warmPublicLink, true);
+    return () => {
+      document.removeEventListener('pointerdown', warmPublicLink, true);
+      document.removeEventListener('focusin', warmPublicLink, true);
+    };
+  }, []);
 
   return (
     <DashboardErrorBoundary fallbackTitle="Boardly encountered an issue">
