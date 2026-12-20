@@ -7,7 +7,6 @@ import { containFormulaDialogFocus } from '@/utils/formulaDialogFocus';
 import {
   ArrowLeft,
   Search,
-  X,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -319,7 +318,7 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
     >
       <div className="min-w-0">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-[16px] font-bold leading-snug text-[var(--fl-ink)] break-words">
+          <h3 className="min-w-0 [overflow-wrap:anywhere] text-[16px] font-bold leading-snug text-[var(--fl-ink)] break-words">
             {record.title}
           </h3>
           <button
@@ -327,14 +326,15 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
             disabled={concealed}
             onClick={(event) => onEnlarge(record, event.currentTarget)}
             aria-label={`Enlarge ${record.title}`}
-            className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-[var(--fl-mut)] hover:text-[var(--fl-ink)] hover:bg-[var(--fl-bg)] transition-colors"
+            className="shrink-0 w-11 h-11 rounded-xl border border-[var(--border)] flex items-center justify-center text-[var(--fl-mut)] hover:text-[var(--fl-ink)] hover:bg-[var(--fl-bg)] transition-colors"
             title="Expand formula"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
         </div>
-        <div className="fl-muted mt-0.5 truncate">
-          {record.chapter} · {record.topic} · {record.subtopic}
+        <div className="fl-muted mt-0.5 whitespace-normal [overflow-wrap:anywhere]">
+          {Array.from(new Set([record.chapter, record.topic, record.subtopic]
+            .map(part => part?.trim()).filter(Boolean))).join(' · ')}
         </div>
       </div>
 
@@ -718,13 +718,14 @@ const AccountFormulaVault: React.FC = () => {
   const globalSearch = isSearching && !searchInCurrentSection;
   const searchIndex = useMemo(() => createFormulaSearchIndex(formulaCards), [formulaCards]);
   const scopedIds = useMemo(() => new Set(scopedFormulas.map(({ id }) => id)), [scopedFormulas]);
+  const allMatches = useMemo(() => isSearching
+    ? matchingFormulas(searchIndex, tokens, { saved: showSavedOnly ? bookmarkedIds : undefined })
+    : [], [isSearching, searchIndex, tokens, showSavedOnly, bookmarkedIds]);
+  const sectionMatches = useMemo(() => allMatches.filter(item => scopedIds.has(item.id)), [allMatches, scopedIds]);
   const displayedFormulas = useMemo(() => {
-    if (!isSearching) return showSavedOnly ? scopedFormulas.filter(({ id }) => bookmarkedIds.has(id)) : scopedFormulas;
-    return matchingFormulas(searchIndex, tokens, {
-      scope: globalSearch ? undefined : scopedIds,
-      saved: showSavedOnly ? bookmarkedIds : undefined,
-    });
-  }, [isSearching, scopedFormulas, tokens, searchIndex, globalSearch, scopedIds, showSavedOnly, bookmarkedIds]);
+    if (isSearching) return globalSearch ? allMatches : sectionMatches;
+    return showSavedOnly ? scopedFormulas.filter(({ id }) => bookmarkedIds.has(id)) : scopedFormulas;
+  }, [isSearching, globalSearch, allMatches, sectionMatches, scopedFormulas, showSavedOnly, bookmarkedIds]);
   const chapterGroups = useMemo(
     () => isSearching ? groupFormulaChapters(displayedFormulas) : [],
     [displayedFormulas, isSearching]
@@ -1257,11 +1258,15 @@ const AccountFormulaVault: React.FC = () => {
         </header>
 
         {/* Search Pill */}
-        <label className="fl-srch">
+        <div className="fl-srch" role="search">
           <Search className="w-[19px] h-[19px] text-[var(--fl-mut)] shrink-0" />
           <input
             ref={formulaSearchRef}
-            type="search"
+            type="text"
+            inputMode="search"
+            onKeyDown={event => {
+              if (event.key === 'Escape' && !event.nativeEvent.isComposing) setSearchQuery('');
+            }}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search formulas, topics or subjects"
@@ -1271,23 +1276,30 @@ const AccountFormulaVault: React.FC = () => {
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
+              onClick={() => { setSearchQuery(''); formulaSearchRef.current?.focus(); }}
               aria-label="Clear search"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--fl-mut)] hover:text-[var(--fl-ink)]"
+              className="shrink-0 min-h-11 px-2 text-sm font-semibold text-[var(--accent-text)]"
             >
-              <X className="w-4 h-4" />
+              Clear
             </button>
           )}
-        </label>
+        </div>
 
         {isSearching && (
-          <div className="fl-chips" role="group" aria-label="Search scope" data-formula-search-scope>
-            <button type="button" className="fl-chip" data-boardly-motion-choice aria-pressed={!searchInCurrentSection} onClick={() => setSearchInCurrentSection(false)}>
-              All subjects
-            </button>
-            <button type="button" className="fl-chip" data-boardly-motion-choice aria-pressed={searchInCurrentSection} onClick={() => setSearchInCurrentSection(true)}>
-              Current section
-            </button>
+          <div className="relative grid grid-cols-2 rounded-2xl border border-[var(--border)] bg-[var(--fl-bg)] p-1" role="group" aria-label="Search scope" data-formula-search-scope>
+            <span aria-hidden="true" className="absolute inset-y-1 left-1 rounded-xl bg-[var(--accent)] motion-safe:transition-transform motion-safe:duration-300"
+              style={{ width: 'calc(50% - 0.25rem)', transform: searchInCurrentSection ? 'translateX(100%)' : 'translateX(0)' }} />
+            {(['All subjects', 'Current section'] as const).map((label, index) => {
+              const current = index === 1;
+              const active = current === searchInCurrentSection;
+              return (
+                <button key={label} type="button" aria-pressed={active} onClick={() => setSearchInCurrentSection(current)}
+                  className={`relative min-h-11 flex flex-wrap items-center justify-center gap-x-2 rounded-xl px-1 py-1 text-xs font-semibold transition-colors ${active ? 'text-white' : 'text-[var(--fl-ink)]'}`}>
+                  {label}
+                  <span className="tabular-nums">{loading ? '…' : current ? sectionMatches.length : allMatches.length}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
