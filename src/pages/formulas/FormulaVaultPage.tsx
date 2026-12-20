@@ -1773,7 +1773,7 @@ const AccountFormulaVault: React.FC = () => {
                   aria-label="Close"
                   className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
                 >
-                  <X className="h-4 w-4" />
+                  <span className="boardly-close-word" aria-hidden="true">Close</span>
                 </button>
               </div>
               <p className="text-[13.5px] leading-relaxed text-[var(--text-muted)]">
@@ -1859,7 +1859,7 @@ const AccountFormulaVault: React.FC = () => {
                       aria-label="Close formula view"
                       className="w-10 h-10 shrink-0 rounded-full bg-[var(--fl-bg)] flex items-center justify-center text-[var(--fl-ink)]"
                     >
-                      <X className="w-4 h-4" />
+                      <span className="boardly-close-word" aria-hidden="true">Close</span>
                     </button>
                   </div>
 

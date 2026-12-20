@@ -4,7 +4,6 @@ import {
   Check,
   Copy,
   MoreHorizontal,
-  RefreshCw,
   Share2,
   Square,
   Volume2,
@@ -277,7 +276,6 @@ export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({
               color: 'var(--text)',
             }}
           >
-            <RefreshCw className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} />
             <span>Retry</span>
           </button>
         </div>
@@ -386,7 +384,6 @@ export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({
                       className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors cursor-pointer hover:bg-[var(--surface-hover)]"
                       style={{ color: 'var(--text)' }}
                     >
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
                       <span>Regenerate</span>
                     </button>
                   )}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Compass, RefreshCw, FileText } from 'lucide-react';
+import { Compass, FileText } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { MockExamEmailPanel } from "./MockExamEmailPanel";
 import {
@@ -72,16 +72,6 @@ export const GrandLineTestsAdminSection: React.FC = () => {
           </p>
         </div>
 
-        <AdminButton
-          variant="ghost"
-          size="sm"
-          onClick={() => void loadTests()}
-          disabled={loading}
-          className="self-start sm:self-auto"
-        >
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh</span>
-        </AdminButton>
       </div>
 
       {loading && tests.length === 0 ? (

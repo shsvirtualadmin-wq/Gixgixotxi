@@ -1060,7 +1060,7 @@ export function UserOverrideDrawer({
               className="ag-ios-btn ag-ios-btn--icon !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0"
               aria-label="Close user detail sheet"
             >
-              <X size={18} />
+              <span className="boardly-close-word" aria-hidden="true">Close</span>
             </button>
           </div>
 

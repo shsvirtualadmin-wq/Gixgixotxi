@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, UserPlus, X } from 'lucide-react';
+import { Lock, UserPlus } from 'lucide-react';
 import { GuestUpgradeModal } from '@/components/auth/GuestUpgradeModal';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -42,10 +42,10 @@ export const GuestProBlockedView: React.FC<GuestProBlockedViewProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="absolute top-4 end-4 w-8 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
+                className="absolute top-4 end-4 min-w-10 px-2 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
                 aria-label={t('common.close')}
               >
-                <X size={15} />
+                <span className="text-xs font-semibold">{t('common.close')}</span>
               </button>
             )}
 

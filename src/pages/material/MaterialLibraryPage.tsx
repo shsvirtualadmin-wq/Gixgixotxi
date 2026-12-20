@@ -12,7 +12,6 @@ import {
   Search,
   Upload,
   Eye,
-  RefreshCw,
   AlertCircle,
   Archive,
   CheckCircle2,
@@ -670,7 +669,6 @@ export const MaterialLibraryPage: React.FC = () => {
               onClick={() => void (isFetchNextPageError ? fetchNextPage() : loadMaterials())}
               className="boardly-red-pill press-scale min-h-[48px] px-6 rounded-full text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
             >
-              <RefreshCw className="w-4 h-4" />
               <span>Retry</span>
             </button>
           </div>

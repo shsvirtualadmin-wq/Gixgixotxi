@@ -139,7 +139,7 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
                 color: 'var(--text)',
               }}
             >
-              <X className="h-4 w-4" />
+              <span className="boardly-close-word" aria-hidden="true">Close</span>
             </button>
           )}
         </div>

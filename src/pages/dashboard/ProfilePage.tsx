@@ -1,7 +1,7 @@
 import '@/styles/studentProgress.css';
 import React from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { RefreshCw, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { ProfileView } from '@/components/profile/ProfileView';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { t as translate } from '@/i18n';
@@ -60,7 +60,6 @@ class ProfileErrorBoundary extends React.Component<
               }}
               className="min-h-[44px] px-5 rounded-full bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center gap-2 hover:opacity-95 transition-opacity cursor-pointer"
             >
-              <RefreshCw size={15} />
               <span>{translate('common.retry')}</span>
             </button>
           </div>

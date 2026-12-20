@@ -1,5 +1,5 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertCircle, RefreshCw, Home } from 'lucide-react';
+import { AlertCircle, Home } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
 import { auth } from '@/lib/firebase';
 import { isSuperAdminEmailOrRole } from '@/hooks/useEffectivePlan';
@@ -145,13 +145,6 @@ export class DashboardErrorBoundary extends Component<Props, State> {
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => performCacheBustingReload(true)}
-                  className="px-5 py-2.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-heading font-semibold transition-colors cursor-pointer"
-                >
-                  Reload
-                </button>
-                <button
-                  type="button"
                   onClick={this.handleGoHome}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--card)] border border-[var(--border)] text-[var(--text)] text-xs font-heading transition-colors cursor-pointer"
                 >
@@ -163,7 +156,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                   onClick={this.handleRetry}
                   className="px-4 py-2.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--card)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] text-xs font-heading transition-colors cursor-pointer"
                 >
-                  Try Again
+                  Try again
                 </button>
               </div>
             </div>
@@ -230,18 +223,10 @@ export class DashboardErrorBoundary extends Component<Props, State> {
               </button>
               <button
                 type="button"
-                onClick={() => performCacheBustingReload(true)}
-                className="px-4 py-2 rounded-xl bg-[var(--card-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-heading text-[var(--text)] cursor-pointer"
-              >
-                Reload
-              </button>
-              <button
-                type="button"
                 onClick={this.handleRetry}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--text)] text-[var(--bg)] text-xs font-heading font-semibold hover:opacity-90 cursor-pointer"
               >
-                <RefreshCw size={13} />
-                <span>Try Again</span>
+                <span>Try again</span>
               </button>
             </div>
           </div>

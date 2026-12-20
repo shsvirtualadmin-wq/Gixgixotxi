@@ -1,5 +1,6 @@
+import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import { useEffect, useId, useMemo, useState } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import { buildPaperDraws, getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
 import { UniversityPaperPicker } from './UniversityPaperPicker';
@@ -207,11 +208,11 @@ export function ConfigureTestSheet({
 
         <button
           type="button"
-          onClick={onClose}
+          onClick={(e) => dismissSlidingPanel(e.currentTarget.parentElement?.parentElement?.querySelector('[data-boardly-swipe-panel]') ?? null, onClose)}
           aria-label="Close configure test"
-          className="pointer-events-auto nt-chip nt-chip--icon !w-[44px] !h-[44px] !min-w-[44px] !min-h-[44px] !max-h-[44px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="hidden sm:inline-flex pointer-events-auto nt-chip nt-chip--icon !w-auto !px-3 !h-[44px] !min-w-[44px] !min-h-[44px] !max-h-[44px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         >
-          <X size={18} />
+          <span className="text-xs font-semibold">Close</span>
         </button>
       </header>
 
@@ -225,15 +226,12 @@ export function ConfigureTestSheet({
         }}
       >
         <section
-          data-boardly-dashboard-sheet="bottom"
+          data-boardly-swipe-panel="enter"
           aria-label={t('dashboard.setupTest')}
           onClick={(e) => e.stopPropagation()}
           className="w-full min-w-0 sm:max-w-[520px] max-h-full sm:max-h-[min(85dvh,820px)] bg-[var(--surface)] rounded-t-[30px] sm:rounded-[28px] shadow-[var(--shadow-panel)] sm:border sm:border-[var(--border)] flex flex-col overflow-hidden boardly-motion-panel"
         >
-          {/* Mobile drag handle */}
-          <div className="sm:hidden shrink-0 pt-2.5 pb-1.5 flex justify-center" aria-hidden="true">
-            <div className="w-[44px] h-[5px] rounded-full bg-[var(--border-strong)]" />
-          </div>
+          <SheetDismissGrip className="boardly-sheet-mobile-grip" label="Close configure test" onDismiss={onClose} />
 
           {/* Scrollable sheet body */}
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-2 sm:pt-6 pb-5">

@@ -195,7 +195,7 @@ export function MobileMenu({ triggerClass, member = false, warmMaterial }: {
             <Link aria-label="Boardly Home" to={member ? '/dashboard' : '/'} onClick={closeForNavigation}>
               <Logo size="navbar" alt="Boardly" className="h-9 w-auto text-white" />
             </Link>
-            <button type="button" aria-label="Close menu" onClick={close}><X size={20} /></button>
+            <button type="button" aria-label="Close menu" onClick={close}><span className="boardly-close-word" aria-hidden="true">Close</span></button>
           </div>
           <nav aria-label="Mobile navigation">
             {member && <div className="bm-grid">

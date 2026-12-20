@@ -7,7 +7,6 @@ import {
   X,
   Loader2,
   CornerDownRight,
-  RefreshCw,
   FileText,
   EyeOff,
 } from 'lucide-react';
@@ -1053,7 +1052,6 @@ export const ProfilePostsSection = React.memo(function ProfilePostsSection({
             onClick={() => void loadUserPosts()}
             className="min-h-[38px] px-4 rounded-full bg-[var(--bg)] border border-[var(--border)] text-[13px] font-semibold text-[var(--text)] inline-flex items-center gap-1.5 hover:bg-[var(--settings-row-hover)] cursor-pointer shrink-0"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
             <span>{t('common.retry')}</span>
           </button>
         </div>

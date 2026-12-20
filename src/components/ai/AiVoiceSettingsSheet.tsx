@@ -1,3 +1,4 @@
+import { SheetDismissGrip } from '@/components/ui/SheetDismissGrip';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AI_MENTORS,
@@ -120,24 +121,15 @@ export const AiVoiceSettingsSheet: React.FC<AiVoiceSettingsSheetProps> = ({
       aria-label="Voice settings"
     >
       <div
-        className="bai-sh"
+        className="bai-sh" data-boardly-swipe-panel="controlled"
         onClick={(e) => {
           e.stopPropagation();
           setOpenMenu(null);
         }}
       >
-        <div className="bai-grip" />
+        <SheetDismissGrip label="Close voice settings" onDismiss={() => { setOpenMenu(null); onClose(); }} />
         <div className="bai-sht">
-          <button
-            type="button"
-            className="bai-rb"
-            onClick={onClose}
-            aria-label="Close voice settings"
-          >
-            <BaiIcon name="x" />
-          </button>
           <h3 className="bai-d">Voice settings</h3>
-          <span style={{ width: 44 }} />
         </div>
 
         <div ref={scrollerRef} className="bai-vc" onScroll={handleScroll}>

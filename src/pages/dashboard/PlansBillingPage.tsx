@@ -14,7 +14,6 @@ import {
   Lock,
   Palette,
   PenSquare,
-  RefreshCw,
   X,
 } from 'lucide-react';
 import { KobanIcon } from '@/components/koban/KobanIcon';
@@ -452,7 +451,6 @@ export function PlansBillingPage() {
               color: 'var(--accent)',
             }}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
             {t('common.retry')}
           </button>
         </div>
@@ -486,7 +484,6 @@ export function PlansBillingPage() {
               className="inline-flex items-center gap-1.5 shrink-0 rounded-full px-4 py-2.5 text-[13.5px] font-semibold text-white cursor-pointer transition-opacity hover:opacity-90"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              <RefreshCw className="h-4 w-4" />
               <span>{t('common.retry')}</span>
             </button>
           </div>

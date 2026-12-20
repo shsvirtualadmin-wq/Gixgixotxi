@@ -5,7 +5,6 @@ import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search,
-  RefreshCw,
   UserCheck,
   Shield,
   Users as UsersIcon,
@@ -18,7 +17,6 @@ import {
   Sparkles,
   MoreHorizontal,
   ArrowUpDown,
-  RotateCcw,
   X,
   Clock,
   Copy,
@@ -2090,17 +2088,6 @@ export function AdminUsersPage() {
               <span>Export {filteredUsers.length.toLocaleString()} {hasMore ? 'loaded ' : ''}rows (CSV)</span>
             </button>
 
-            <button
-              type="button"
-              data-pressable
-              onClick={() => loadUsers({ force: true })}
-              disabled={loading}
-              className="sa-bt sa-bs relative overflow-hidden"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin text-[var(--sa-a1)]' : ''} />
-              <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
-              {loading && <ButtonLineLoader />}
-            </button>
           </>
         }
       />
@@ -2908,7 +2895,7 @@ export function AdminUsersPage() {
                     onClick={() => setMobileFiltersOpen(false)}
                     className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 rounded-full text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
                   >
-                    <X size={18} />
+                    <span className="boardly-close-word" aria-hidden="true">Close</span>
                   </button>
                 </div>
               </div>
@@ -3110,7 +3097,6 @@ export function AdminUsersPage() {
                   onClick={handleResetFilters}
                   className="press-scale inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-[var(--border)] text-[13px] font-heading font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer transition-colors"
                 >
-                  <RotateCcw size={13} />
                   <span>Reset</span>
                 </button>
                 <button

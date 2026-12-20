@@ -32,7 +32,6 @@ import {
   Lock,
   ShieldAlert,
   X,
-  RefreshCw,
   ChevronRight,
   Clock,
   Calendar,
@@ -802,11 +801,6 @@ export function AmbassadorDashboardPage() {
               isExaminer={isCaptain} preferExplicitProps size="md" />
           </div>
         </div>
-        <button type="button" onClick={loadCaptainWorkspace} disabled={loading}
-          className="ncd-btn ncd-glass exs-refresh" title="Refresh workspace" aria-label="Refresh workspace">
-          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          <span className="hidden sm:inline">Refresh</span>
-        </button>
       </header>
 
       <nav className="exs-nav" ref={workspaceNavRef} aria-label="Examiner Studio sections">
@@ -1380,16 +1374,6 @@ export function AmbassadorDashboardPage() {
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadResultsForSelected(selectedResultTestId, false)}
-                    disabled={loadingResults || !selectedResultTestId}
-                    className="ncd-btn ncd-glass min-h-[38px] px-3 py-2 text-xs disabled:opacity-50"
-                    aria-label="Refresh student results"
-                  >
-                    <RefreshCw size={13} className={loadingResults ? 'animate-spin' : ''} />
-                    <span>Refresh results</span>
-                  </button>
                 </div>
 
                 {loadingResults ? (
@@ -1408,7 +1392,6 @@ export function AmbassadorDashboardPage() {
                       onClick={() => void loadResultsForSelected(selectedResultTestId, false)}
                       className="ncd-btn ncd-glass-red min-h-[40px] px-4 py-2 text-xs"
                     >
-                      <RefreshCw size={13} />
                       <span>Retry</span>
                     </button>
                   </div>
@@ -1768,7 +1751,7 @@ export function AmbassadorDashboardPage() {
                   className="ncd-btn ncd-glass w-9 h-9 rounded-full flex items-center justify-center shrink-0"
                   style={{ color: 'var(--cw-text)' }}
                 >
-                  <X size={16} />
+                  <span className="boardly-close-word" aria-hidden="true">Close</span>
                 </button>
               </div>
 

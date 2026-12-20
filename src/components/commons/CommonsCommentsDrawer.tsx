@@ -187,7 +187,7 @@ export function CommonsCommentsDrawer({
             aria-label={t('common.close')}
             className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-muted hover:text-primary transition-colors cursor-pointer"
           >
-            <X size={16} />
+            <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
           </button>
         </div>
 

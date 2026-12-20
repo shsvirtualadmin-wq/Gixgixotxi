@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, X } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import {
   AI_DEPTHS,
   AISHA_MENTOR_ID,
@@ -164,14 +164,14 @@ export const AiDepthGaugeModal: React.FC<AiDepthGaugeModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close depth gauge"
-            className="flex h-9 w-9 items-center justify-center rounded-full cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
+            className="flex h-9 px-3 items-center justify-center rounded-full cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
             style={{
               backgroundColor: 'var(--bg)',
               border: '1px solid var(--border)',
               color: 'var(--text)',
             }}
           >
-            <X className="h-4 w-4" />
+            <span className="text-xs font-semibold">Close</span>
           </button>
         </div>
 

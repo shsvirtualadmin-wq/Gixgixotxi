@@ -8,7 +8,6 @@ import {
   FileCheck2,
   Activity,
   ArrowRight,
-  RefreshCw,
   CheckCircle2,
   AlertTriangle,
   Gift,
@@ -921,7 +920,7 @@ export function AdminOverviewPage() {
     complete: 'pending items in your queues',
     loading: 'Loading your queues…',
     partial: 'Total unavailable. Some queue counts could not be loaded.',
-    unavailable: 'Queue counts unavailable. Use Refresh to try again.',
+    unavailable: 'Queue counts unavailable. Reload the page to try again.',
   }[queueTotal.status];
 
   return (
@@ -930,16 +929,6 @@ export function AdminOverviewPage() {
       <AdminPageHeader
         title="Overview"
         subtitle=""
-        actions={
-          <AdminButton
-            variant="secondary"
-            onClick={() => loadData({ force: true })}
-            disabled={isRefreshing}
-          >
-            <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-            <span>{isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
-          </AdminButton>
-        }
       />
 
       <AdminDiagnosticBanner
@@ -1268,15 +1257,6 @@ export function AdminOverviewPage() {
               ]}
             />
 
-            <AdminButton
-              variant="icon"
-              onClick={() => void loadWingmatesRadar()}
-              disabled={radarLoading}
-              title="Refresh Wingmates Radar"
-              aria-label="Refresh Wingmates Radar"
-            >
-              <RefreshCw size={14} className={radarLoading ? 'animate-spin' : ''} />
-            </AdminButton>
           </div>
         </div>
 
@@ -1468,15 +1448,6 @@ export function AdminOverviewPage() {
                 Live counts · {questionBankCard.data.totalQuestions.toLocaleString()} MCQs
               </Pill>
             ) : null}
-            <AdminButton
-              variant="icon"
-              onClick={() => void loadQuestionBankCard(true)}
-              disabled={questionBankCard.loading}
-              title="Refresh subject counts"
-              aria-label="Refresh subject counts"
-            >
-              <RefreshCw size={13} className={questionBankCard.loading ? 'animate-spin' : ''} />
-            </AdminButton>
           </div>
         </div>
 
@@ -1723,7 +1694,6 @@ export function AdminOverviewPage() {
                 onClick={handleRunRewardsHealthCheck}
                 className="shrink-0"
               >
-                <RefreshCw size={13} className={checkingRewardsHealth ? 'animate-spin' : ''} />
                 <span>{checkingRewardsHealth ? 'Checking…' : 'Check Health'}</span>
               </AdminButton>
             </div>

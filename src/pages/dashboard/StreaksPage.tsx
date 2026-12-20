@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight, CalendarDays, Check, ChevronLeft, CircleHelp,
-  Clock3, Flame, ListChecks, MessageSquare, PenLine, RotateCcw, Trophy,
+  Clock3, Flame, ListChecks, MessageSquare, PenLine, Trophy,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -210,7 +210,6 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
       </section>
 
       <dl className="stx-metrics" aria-label="Streak summary">
-        
         <div className="stx-panel"><dt><Clock3 size={17} aria-hidden="true" /> Daily reset · {timezone}</dt><dd>{timeLeft}</dd></div>
       </dl>
 
@@ -349,22 +348,22 @@ export function StreaksPage() {
           <div className="stx-status" role="status">
             <span>Streak update pending.</span>
             <button type="button" className="stx-task-link" onClick={() => { if (uid) void flushOfflineQueue(uid); }}>
-              <RotateCcw size={16} aria-hidden="true" /> Retry
+               Retry
             </button>
           </div>
         )}
-        {snap?.error && <div className="stx-status" role="alert"><span>{snap.error}</span><button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button></div>}
+        {snap?.error && <div className="stx-status" role="alert"><span>{snap.error}</span><button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}> Retry</button></div>}
         {snap?.readOnly && !snap.error && (
           <div className="stx-status" role="status">
             <span>Showing saved streak details. New activity may not sync right now.</span>
-            <button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button>
+            <button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}> Retry</button>
           </div>
         )}
         {snap?.summaryReady && snap.historyStatus !== 'ready' && !(snap.readOnly && snap.historyStatus === 'loading') && (
           <div className="stx-status" role={snap.historyStatus === 'unavailable' ? 'alert' : 'status'}>
             {snap.historyStatus === 'loading' ? 'Loading recent activity…' : <>
               <span>Couldn’t load recent activity.</span>
-              <button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button>
+              <button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}> Retry</button>
             </>}
           </div>
         )}

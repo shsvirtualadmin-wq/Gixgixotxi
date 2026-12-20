@@ -233,7 +233,7 @@ export function DashboardShell() {
             className="p-1 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
             aria-label="Dismiss guest notice"
           >
-            <X size={14} />
+            <span className="boardly-close-word" aria-hidden="true">Hide</span>
           </button>
         </div>
       </div>

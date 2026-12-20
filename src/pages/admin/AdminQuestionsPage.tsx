@@ -19,7 +19,6 @@ import {
   Building2,
   Layers,
   Download,
-  RefreshCw,
   Play,
   FileText,
   Sparkles,
@@ -1593,7 +1592,7 @@ export const AdminQuestionsPage: React.FC = () => {
               className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
               aria-label="Dismiss notification"
             >
-              <X className="w-4 h-4" />
+              <span className="boardly-close-word" aria-hidden="true">Hide</span>
             </button>
           </div>
         )}
@@ -1638,18 +1637,6 @@ export const AdminQuestionsPage: React.FC = () => {
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={() => {
-              loadInitialData(true);
-              loadUniversityMcqs(true, true);
-            }}
-            aria-label="Refresh question bank"
-            title="Refresh question bank"
-            className="aqb-icon-btn"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading || mcqsLoading ? 'animate-spin' : ''}`} />
-          </button>
         </div>
 
         {/* 3. Sticky Primary Action Bar (under tabs) */}
@@ -1770,15 +1757,6 @@ export const AdminQuestionsPage: React.FC = () => {
                   icon: <FileSpreadsheet className="w-4 h-4 text-[var(--text-muted)]" />,
                   href: getUniversityMcqExportUrl('csv', selectedUniId),
                   download: true,
-                },
-                {
-                  id: 'refresh-qb',
-                  label: 'Refresh',
-                  icon: <RefreshCw className="w-4 h-4 text-[var(--text-muted)]" />,
-                  onSelect: () => {
-                    loadInitialData(true);
-                    loadUniversityMcqs(true, true);
-                  },
                 },
               ]}
             />
@@ -2517,7 +2495,7 @@ export const AdminQuestionsPage: React.FC = () => {
                   aria-label="Close university sheet"
                   className="aqb-icon-btn !w-10 !h-10 !min-w-[40px] !min-h-[40px]"
                 >
-                  <X className="w-4 h-4" />
+                  <span className="boardly-close-word" aria-hidden="true">Close</span>
                 </button>
               </div>
             </div>
@@ -2730,7 +2708,7 @@ export const AdminQuestionsPage: React.FC = () => {
                 aria-label="Close filters"
                 className="aqb-icon-btn !w-10 !h-10 !min-w-[40px] !min-h-[40px]"
               >
-                <X className="w-4 h-4" />
+                <span className="boardly-close-word" aria-hidden="true">Close</span>
               </button>
             </div>
 
@@ -2911,7 +2889,7 @@ export const AdminQuestionsPage: React.FC = () => {
                 aria-label="Close sheet"
                 className="aqb-icon-btn !w-10 !h-10 !min-w-[40px] !min-h-[40px]"
               >
-                <X className="w-4 h-4" />
+                <span className="boardly-close-word" aria-hidden="true">Close</span>
               </button>
             </div>
 
@@ -3253,7 +3231,7 @@ export const AdminQuestionsPage: React.FC = () => {
                 aria-label="Close bulk import"
                 className="aqb-icon-btn !w-10 !h-10 !min-w-[40px] !min-h-[40px]"
               >
-                <X className="w-4 h-4" />
+                <span className="boardly-close-word" aria-hidden="true">Close</span>
               </button>
             </div>
 

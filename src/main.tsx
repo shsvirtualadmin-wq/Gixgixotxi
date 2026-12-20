@@ -52,10 +52,10 @@ function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
       <div style="width:100%;max-width:460px;padding:28px 24px;border-radius:24px;background:var(--surface,#121216);border:1px solid rgba(255,255,255,0.1);text-align:center;">
         <div style="width:48px;height:48px;border-radius:9999px;background:rgba(215,25,33,0.12);border:1px solid #D71921;color:#D71921;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;font-weight:700;font-size:20px;">!</div>
         <h2 style="margin:0 0 8px;font-size:18px;font-weight:700;">Something went wrong</h2>
-        <p style="margin:0 0 16px;font-size:13px;line-height:1.5;opacity:0.75;">We couldn't finish loading Boardly. Please reload the page or return to the home screen.</p>
+        <p style="margin:0 0 16px;font-size:13px;line-height:1.5;opacity:0.75;">We couldn't finish loading Boardly. Please try again or return to the home screen.</p>
         <div style="margin:0 0 20px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);font-family:monospace;font-size:11px;opacity:0.75;word-break:break-word;text-align:left;max-height:80px;overflow-y:auto;">${safeMsg}</div>
         <div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;">
-          <button type="button" onclick="try{sessionStorage.removeItem('boardly_chunk_retry_reloaded');}catch(e){}var u=new URL(window.location.href);u.searchParams.set('_cb',String(Date.now()));window.location.replace(u.toString());" style="padding:10px 20px;border-radius:9999px;background:#D71921;color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer;">Reload</button>
+          <button type="button" onclick="try{sessionStorage.removeItem('boardly_chunk_retry_reloaded');}catch(e){}var u=new URL(window.location.href);u.searchParams.set('_cb',String(Date.now()));window.location.replace(u.toString());" style="padding:10px 20px;border-radius:9999px;background:#D71921;color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer;">Try again</button>
           <a href="/" onclick="try{sessionStorage.removeItem('boardly_chunk_retry_reloaded');}catch(e){}" style="padding:10px 20px;border-radius:9999px;background:rgba(255,255,255,0.06);color:inherit;border:1px solid rgba(255,255,255,0.14);font-size:13px;font-weight:600;text-decoration:none;">Home</a>
         </div>
       </div>

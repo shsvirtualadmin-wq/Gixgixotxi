@@ -1,6 +1,7 @@
+import { SheetDismissGrip } from '@/components/ui/SheetDismissGrip';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -9,6 +10,8 @@ export interface SettingsSheetProps {
   onClose: () => void;
   title?: string;
   alignTitle?: 'center' | 'left';
+  dismissDisabled?: boolean;
+  /** @deprecated The shared grip is always the close control. */
   showCloseButton?: boolean;
   footer?: React.ReactNode;
   children: React.ReactNode;
@@ -19,7 +22,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onClose,
   title,
   alignTitle = 'left',
-  showCloseButton = false,
+  dismissDisabled = false,
   footer,
   children,
 }) => {
@@ -33,7 +36,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         setRetained(false);
         return;
       }
-      const timer = window.setTimeout(() => setRetained(false), 260);
+      const timer = window.setTimeout(() => setRetained(false), 545);
       return () => window.clearTimeout(timer);
     }
   }, [open, retained]);
@@ -55,7 +58,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const dragRef = useRef<{ pointerId: number; startY: number; offset: number; frame: number } | null>(null);
 
   // Lock background scroll safely via ref-counted lock, open at scrollTop = 0, trap focus, return focus on close
   useBodyScrollLock(open, 'settings-sheet');
@@ -120,41 +122,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
-      if (dragRef.current?.frame) window.cancelAnimationFrame(dragRef.current.frame);
-      dragRef.current = null;
       previousFocusRef.current?.focus({ preventScroll: true });
     };
   }, [open]);
 
   if ((!open && !retained) || typeof document === 'undefined') return null;
-
-  const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    dragRef.current = { pointerId: e.pointerId, startY: e.clientY, offset: 0, frame: 0 };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    sheetRef.current?.setAttribute('data-dragging', 'true');
-  };
-
-  const handleDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    drag.offset = Math.max(0, e.clientY - drag.startY);
-    if (drag.frame) return;
-    drag.frame = window.requestAnimationFrame(() => {
-      drag.frame = 0;
-      sheetRef.current?.style.setProperty('--boardly-sheet-drag', `${drag.offset}px`);
-    });
-  };
-
-  const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    dragRef.current = null;
-    if (drag.frame) window.cancelAnimationFrame(drag.frame);
-    sheetRef.current?.removeAttribute('data-dragging');
-    sheetRef.current?.style.removeProperty('--boardly-sheet-drag');
-    if (!cancelled && e.clientY - drag.startY > 80) onClose();
-  };
 
   return createPortal(
     <div
@@ -179,6 +151,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       <div
         ref={sheetRef}
         tabIndex={-1}
+        data-boardly-swipe-panel="controlled"
         className="boardly-settings-sheet relative z-10 flex w-full max-w-[640px] flex-col rounded-t-[24px] outline-none"
         style={{
           backgroundColor: 'var(--card)',
@@ -189,58 +162,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           borderRight: '1px solid var(--border)',
         }}
       >
-        {/* 36x4px centered drag handle */}
-        <div
-          aria-hidden="true"
-          className="flex shrink-0 touch-none select-none justify-center pt-3 pb-2"
-          onPointerDown={handleDragStart}
-          onPointerMove={handleDragMove}
-          onPointerUp={finishDrag}
-          onPointerCancel={(e) => finishDrag(e, true)}
-          onLostPointerCapture={(e) => finishDrag(e, true)}
-        >
-          <div
-            className="h-[4px] w-[36px] rounded-full"
-            style={{ backgroundColor: 'var(--border-strong)' }}
-            aria-hidden="true"
-          />
-        </div>
+        <SheetDismissGrip label="Close settings panel" onDismiss={onClose} disabled={dismissDisabled} />
 
-        {(title || showCloseButton) && (
-          <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-1 pb-3">
-            {showCloseButton && alignTitle === 'center' && (
-              <div className="h-9 w-9 shrink-0" aria-hidden="true" />
-            )}
-            {title ? (
-              <h3
-                className={`min-w-0 flex-1 text-[18px] font-semibold leading-snug ${
-                  alignTitle === 'center' ? 'text-center' : 'text-start'
-                }`}
-                style={{
-                  color: 'var(--text)',
-                  fontFamily: 'var(--font-sans, var(--font-heading), system-ui, sans-serif)',
-                }}
-              >
-                {title}
-              </h3>
-            ) : (
-              <div className="flex-1" />
-            )}
-            {showCloseButton && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full boardly-motion-control boardly-motion-press hover:bg-[var(--settings-row-hover)] cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: '1px solid var(--border)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <X className="h-4 w-4" strokeWidth={2} />
-              </button>
-            )}
+        {title && (
+          <div className="flex shrink-0 items-center px-5 pt-1 pb-3">
+            <h3 className={`min-w-0 flex-1 text-[18px] font-semibold leading-snug ${alignTitle === 'center' ? 'text-center' : 'text-start'}`}
+              style={{ color: 'var(--text)', fontFamily: 'var(--font-sans, var(--font-heading), system-ui, sans-serif)' }}>
+              {title}
+            </h3>
           </div>
         )}
 

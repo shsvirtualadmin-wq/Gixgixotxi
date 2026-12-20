@@ -1,5 +1,5 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertCircle, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, X } from 'lucide-react';
 
 interface AiErrorBoundaryProps {
   children: ReactNode;
@@ -116,7 +116,6 @@ export class AiErrorBoundary extends Component<AiErrorBoundaryProps, AiErrorBoun
                   className="inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-[13px] font-semibold text-white cursor-pointer hover:opacity-90 transition-opacity"
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
                   <span>Retry</span>
                 </button>
                 {this.props.onClose && (
@@ -180,7 +179,6 @@ export class AiErrorBoundary extends Component<AiErrorBoundaryProps, AiErrorBoun
                 className="inline-flex h-11 items-center gap-2 rounded-full px-6 text-[13.5px] font-semibold text-white cursor-pointer hover:opacity-90 transition-opacity"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
-                <RefreshCw className="h-4 w-4" />
                 <span>Retry</span>
               </button>
               {this.props.onClose && (

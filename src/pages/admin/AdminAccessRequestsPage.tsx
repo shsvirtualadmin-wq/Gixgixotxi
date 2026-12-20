@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   XCircle,
   Ban,
-  RefreshCw,
   Lock,
   KeyRound,
   History,
@@ -295,16 +294,6 @@ export const AdminAccessRequestsPage: React.FC = () => {
       <AdminPageHeader
         title="Access requests"
         subtitle="Review temporary permission requests from Admins, grant one-time or timed access, or revoke active grants."
-        actions={
-          <AdminButton
-            variant="ghost"
-            onClick={() => void loadAccessRequests(true)}
-            disabled={loading}
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </AdminButton>
-        }
       />
 
       <AdminStatGrid

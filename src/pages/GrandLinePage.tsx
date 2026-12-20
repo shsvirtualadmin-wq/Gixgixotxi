@@ -16,7 +16,6 @@ import {
   Play,
   CheckCircle2,
   Eye,
-  RefreshCw,
   Clock,
   Calendar,
 } from 'lucide-react';
@@ -344,7 +343,6 @@ export function GrandLinePage() {
                   size="sm"
                   onClick={() => setRetryCount((c) => c + 1)}
                 >
-                  <RefreshCw size={13} />
                   <span>Retry</span>
                 </Button>
               </div>
@@ -620,7 +618,6 @@ export function GrandLinePage() {
               <AlertCircle size={24} className="mx-auto text-danger" />
               <p className="text-xs text-[var(--muted)]">{leaderboardError}</p>
               <Button variant="outline" size="sm" onClick={() => setLeaderboardRetryCount((count) => count + 1)}>
-                <RefreshCw size={13} />
                 <span>Retry leaderboard</span>
               </Button>
             </div>

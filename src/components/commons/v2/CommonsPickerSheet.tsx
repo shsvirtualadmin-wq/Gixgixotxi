@@ -1,3 +1,4 @@
+import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { UNIVERSITY_AND_CLASS_GROUPS } from './commonsTheme';
@@ -111,16 +112,17 @@ export const CommonsPickerSheet: React.FC<CommonsPickerSheetProps> = ({
       className="cm-portal cm-pk on"
       style={{ '--cm-ac': 'var(--cm-red)' } as React.CSSProperties}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) dismissSlidingPanel(e.currentTarget.querySelector('[data-boardly-swipe-panel]'), onClose);
       }}
     >
       <div
         className={`cm-pp ${config.mode === 'university' ? 'big' : ''}`}
-        data-boardly-dashboard-sheet="bottom"
+        data-boardly-swipe-panel="enter"
         role="dialog"
         aria-modal="true"
         aria-label={config.mode === 'simple' ? config.title : 'University or class'}
       >
+        <SheetDismissGrip label="Close selection" onDismiss={onClose} />
         {config.mode === 'simple' ? (
           <>
             <h2>{config.title}</h2>

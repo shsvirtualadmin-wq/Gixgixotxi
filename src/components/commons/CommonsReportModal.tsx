@@ -70,7 +70,7 @@ export function CommonsReportModal({
             aria-label={t('common.close')}
             className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
           >
-            <X size={16} />
+            <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
           </button>
         </div>
 

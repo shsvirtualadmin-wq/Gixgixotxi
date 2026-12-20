@@ -1,6 +1,7 @@
+import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Lock, X, Send, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Lock, Send, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import { api, showApiToast } from '@/lib/api';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import {
@@ -144,10 +145,11 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
       aria-modal="true"
       aria-labelledby="request-access-sheet-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
+        if (e.target === e.currentTarget && !submitting) dismissSlidingPanel(e.currentTarget.querySelector('[data-boardly-swipe-panel]'), onClose);
       }}
     >
-      <div className="sa-modal-card w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[var(--sa-cd)] shadow-[0_24px_70px_rgba(12,10,20,0.34)] text-[var(--sa-ink)] overflow-hidden">
+      <div data-boardly-swipe-panel="enter" className="sa-modal-card w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[var(--sa-cd)] shadow-[0_24px_70px_rgba(12,10,20,0.34)] text-[var(--sa-ink)] overflow-hidden">
+        <SheetDismissGrip disabled={submitting} label="Close panel" onDismiss={onClose} />
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -166,15 +168,6 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
               </h2>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="w-9 h-9 rounded-full bg-[var(--sa-sf)] text-[var(--sa-mu)] hover:text-[var(--sa-ink)] inline-flex items-center justify-center border-0 cursor-pointer shrink-0"
-            aria-label="Close"
-          >
-            <X size={16} />
-          </button>
         </div>
 
         {/* Scrollable Body */}

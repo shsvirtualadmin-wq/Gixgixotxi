@@ -14,7 +14,6 @@ import {
   Award,
   CheckCircle2,
   AlertTriangle,
-  RefreshCw,
   Calendar,
 } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -148,7 +147,6 @@ function GrandLineTestDetails() {
               onClick={() => setRetryCount((c) => c + 1)}
               className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw size={14} />
               <span>Retry</span>
             </button>
             <Link to="/grand-line" className="btn-secondary px-5 py-2.5 text-xs font-semibold">

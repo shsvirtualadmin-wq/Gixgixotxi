@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   Search,
-  RefreshCw,
   Plus,
   Minus,
   CheckCircle2,
@@ -653,21 +652,6 @@ export function AdminKobansPage() {
           <AdminPageHeader
             title="Kobans"
             subtitle="Search student wallets, adjust balances, and review mobile payment requests."
-            actions={
-              <AdminButton
-                variant="secondary"
-                onClick={handleRefreshPage}
-                disabled={requestsLoading || searchingUsers || ledgerLoading}
-                aria-label="Refresh"
-                title="Refresh"
-              >
-                <RefreshCw
-                  size={15}
-                  className={requestsLoading || searchingUsers || ledgerLoading ? 'animate-spin' : ''}
-                />
-                <span>Refresh</span>
-              </AdminButton>
-            }
           />
           <div className="flex items-center gap-2 flex-wrap">
             <span className="akb-rate-chip">
@@ -700,7 +684,7 @@ export function AdminKobansPage() {
               aria-label="Dismiss message"
               className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)]"
             >
-              <X size={15} />
+              <span className="boardly-close-word" aria-hidden="true">Hide</span>
             </button>
           </div>
         )}
@@ -720,7 +704,7 @@ export function AdminKobansPage() {
               aria-label="Dismiss error"
               className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)]"
             >
-              <X size={15} />
+              <span className="boardly-close-word" aria-hidden="true">Hide</span>
             </button>
           </div>
         )}
@@ -1124,7 +1108,6 @@ export function AdminKobansPage() {
                           onClick={() => executeStudentSearch(userSearch)}
                           className="akb-btn akb-btn--glass !min-h-[40px] !py-2 !px-4 mx-auto"
                         >
-                          <RefreshCw size={14} />
                           <span>Retry</span>
                         </button>
                       </div>

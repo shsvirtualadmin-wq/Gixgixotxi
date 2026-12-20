@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  RefreshCw,
   Phone,
   Mail,
   Building,
@@ -541,14 +540,6 @@ export function AdminApplicationsPage() {
                 <span>Grant all ({pendingCaptainsForMonth.length} pending)</span>
               </AdminButton>
             )}
-            <AdminButton
-              variant="ghost"
-              onClick={() => void loadData(true)}
-              disabled={loading}
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
-            </AdminButton>
           </>
         }
       />

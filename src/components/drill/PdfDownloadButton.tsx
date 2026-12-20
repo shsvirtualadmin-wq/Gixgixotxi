@@ -160,7 +160,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
                   aria-label="Close"
                   className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
                 >
-                  <X className="h-4 w-4" />
+                  <span className="boardly-close-word" aria-hidden="true">Close</span>
                 </button>
               </div>
               <p className="text-[13.5px] leading-relaxed text-[var(--text-muted)]">

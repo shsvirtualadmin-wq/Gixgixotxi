@@ -4,7 +4,6 @@ import {
   Users,
   Award,
   Sparkles,
-  RefreshCw,
   FileCheck2,
   Copy,
   Check,
@@ -199,10 +198,6 @@ export function AdminCaptainsPage() {
               <FileCheck2 size={14} />
               <span>Applications</span>
             </Link>
-            <AdminButton variant="ghost" onClick={() => void loadData(true)} disabled={loading}>
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
-            </AdminButton>
           </>
         }
       />
@@ -216,7 +211,7 @@ export function AdminCaptainsPage() {
             className="p-1 rounded-full cursor-pointer"
             aria-label="Dismiss error"
           >
-            <X size={14} />
+            <span className="boardly-close-word" aria-hidden="true">Hide</span>
           </button>
         </div>
       )}

@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { BookOpen, ArrowRight, AlertTriangle, RefreshCw } from 'lucide-react';
+import { BookOpen, ArrowRight, AlertTriangle } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { LineLoader } from '@/components/ui/LineLoader';
@@ -135,7 +135,6 @@ export const CommonsSubjectPage: React.FC = () => {
               onClick={() => void loadPosts()}
               className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw size={14} />
               <span>Retry</span>
             </button>
           </div>

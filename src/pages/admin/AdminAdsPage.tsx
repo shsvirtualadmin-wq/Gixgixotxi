@@ -8,8 +8,6 @@ import {
   LayoutGrid,
   Loader2,
   Plus,
-  RefreshCw,
-  RotateCcw,
   Save,
   Smartphone,
   Sparkles,
@@ -137,6 +135,7 @@ export function AdminAdsPage() {
   // Stats tab state
   const [statsDays, setStatsDays] = useState<7 | 30>(7);
   const [statsLoading, setStatsLoading] = useState(false);
+  const [statsUnavailable, setStatsUnavailable] = useState(false);
   const [statsData, setStatsData] = useState<AdminAdsStatsResponse | null>(
     () => initialAdsCache?.stats ?? null
   );
@@ -173,10 +172,12 @@ export function AdminAdsPage() {
 
   const loadStats = useCallback(async (days: 7 | 30) => {
     setStatsLoading(true);
+    setStatsUnavailable(false);
     try {
       const res = await fetchAdminAdsStats(days);
       setStatsData(res);
     } catch (err) {
+      setStatsUnavailable(true);
       console.error('[AdminAdsPage] Failed to load stats:', err);
     } finally {
       setStatsLoading(false);
@@ -358,7 +359,6 @@ export function AdminAdsPage() {
               onClick={() => setConfirmResetOpen(true)}
               disabled={loading || saving || resetting}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset defaults</span>
             </AdminButton>
 
@@ -911,19 +911,15 @@ export function AdminAdsPage() {
                       { value: '30', label: 'Last 30 days' },
                     ]}
                   />
-                  <AdminButton
-                    variant="secondary"
-                    onClick={() => void loadStats(statsDays)}
-                    disabled={statsLoading}
-                    className="!min-h-[38px] !py-1.5 !px-3 !text-xs"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${statsLoading ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
-                  </AdminButton>
                 </div>
               </div>
 
-              {statsLoading && !statsData ? (
+              {statsUnavailable ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="alert">Could not load ad statistics.</p>
+                  <AdminButton variant="secondary" onClick={() => void loadStats(statsDays)}>Retry</AdminButton>
+                </div>
+              ) : statsLoading && !statsData ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <SkeletonMetricCard />

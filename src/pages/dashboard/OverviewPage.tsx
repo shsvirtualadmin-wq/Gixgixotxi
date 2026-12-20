@@ -1425,7 +1425,7 @@ export function OverviewPage() {
                       title="Close test"
                       className="nt-chip nt-chip--icon"
                     >
-                      <X size={17} />
+                      <span className="boardly-close-word" aria-hidden="true">Exit</span>
                     </button>
                   </div>
                 </header>
@@ -1726,7 +1726,7 @@ export function OverviewPage() {
                   aria-label="Close test runner"
                   className="nt-chip nt-chip--icon"
                 >
-                  <X size={18} />
+                  <span className="boardly-close-word" aria-hidden="true">Exit</span>
                 </button>
               </header>
 
@@ -1942,7 +1942,7 @@ export function OverviewPage() {
                     className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--text)]"
                     aria-label={t('common.close')}
                   >
-                    <X size={17} />
+                    <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
                   </button>
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 overflow-y-auto p-1">
@@ -1998,7 +1998,7 @@ export function OverviewPage() {
                     className="w-8 h-8 rounded-full bg-[var(--surface-2)] flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
                     aria-label={t('common.close')}
                   >
-                    <X size={15} />
+                    <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
                   </button>
                 </div>
 

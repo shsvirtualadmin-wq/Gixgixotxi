@@ -1,3 +1,4 @@
+import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import React, { useEffect } from 'react';
 import { buildPlansCatalog, annualPkrSavingsLabel } from '@/config/plans';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
@@ -94,10 +95,11 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
     >
       <div
         className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
-        onClick={onClose}
+        onClick={event => dismissSlidingPanel(event.currentTarget.parentElement?.querySelector('[data-boardly-swipe-panel]') ?? null, onClose)}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-[440px] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-[12px]">
+      <div data-boardly-swipe-panel="enter" className="relative z-10 w-full max-w-[440px] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-[12px] bg-[var(--surface)]">
+        <SheetDismissGrip label="Close upgrade offer" onDismiss={onClose} />
         {showAds ? (
           <BoardlyAd
             variant="popup"
@@ -110,8 +112,6 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
             metaNote={priceSummary}
             ctaLabel={`Upgrade to ${targetLabel.replace('Boardly ', '')}`}
             onAction={() => onUpgrade(targetTier)}
-            onDismiss={onClose}
-            dismissible
             infoText="Boardly upgrade prompt shown when monthly AI Mentor credits or Deep/Max thinking limits are reached."
           />
         ) : (

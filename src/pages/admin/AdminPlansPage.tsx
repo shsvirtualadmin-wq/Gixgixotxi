@@ -4,11 +4,9 @@ import {
   Crown,
   Flame,
   Save,
-  RotateCcw,
   CheckCircle2,
   AlertTriangle,
   Zap,
-  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -124,7 +122,9 @@ export function AdminPlansPage() {
     setLoadingAishaStats(true);
     try {
       const stats = await fetchAishaAdminStats();
-      if (stats) setAishaStats(stats);
+      setAishaStats(stats);
+    } catch {
+      setAishaStats(null);
     } finally {
       setLoadingAishaStats(false);
     }
@@ -356,7 +356,6 @@ export function AdminPlansPage() {
             variant="ghost"
             onClick={() => setConfirmResetOpen(true)}
           >
-            <RotateCcw size={14} />
             <span>Reset to defaults</span>
           </AdminButton>
         }
@@ -783,49 +782,50 @@ export function AdminPlansPage() {
                 className={`sa-swc ${aishaAnimationsEnabled ? 'on' : ''}`}
               />
 
-              <AdminButton
-                variant="icon"
-                onClick={() => void refreshAishaStats()}
-                disabled={loadingAishaStats}
-                aria-label="Refresh today's Aisha stats"
-              >
-                <RefreshCw size={13} className={loadingAishaStats ? 'animate-spin' : ''} />
-              </AdminButton>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[var(--sa-ln)]">
-            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
-              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Today&apos;s visuals</div>
-              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
-                {aishaStats ? aishaStats.totalVisualAnswers : 0}
+          {loadingAishaStats && !aishaStats ? (
+            <p role="status" className="text-sm">Loading Aisha statistics…</p>
+          ) : !aishaStats ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="alert" className="text-sm">Could not load Aisha statistics.</p>
+              <AdminButton variant="secondary" onClick={() => void refreshAishaStats()}>Retry</AdminButton>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[var(--sa-ln)]">
+              <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+                <div className="text-[11px] font-medium text-[var(--sa-mu)]">Today&apos;s visuals</div>
+                <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
+                  {aishaStats.totalVisualAnswers}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+                <div className="text-[11px] font-medium text-[var(--sa-mu)]">Cache hits</div>
+                <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
+                  {aishaStats.cacheHits}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+                <div className="text-[11px] font-medium text-[var(--sa-mu)]">Today&apos;s tokens</div>
+                <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
+                  {aishaStats.totalTokens.toLocaleString()}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+                <div className="text-[11px] font-medium text-[var(--sa-mu)]">Est. cost (USD)</div>
+                <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
+                  ${aishaStats.estimatedCostUsd.toFixed(4)}
+                </div>
               </div>
             </div>
-            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
-              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Cache hits</div>
-              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
-                {aishaStats ? aishaStats.cacheHits : 0}
-              </div>
-            </div>
-            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
-              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Today&apos;s tokens</div>
-              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
-                {aishaStats ? aishaStats.totalTokens.toLocaleString() : '0'}
-              </div>
-            </div>
-            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
-              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Est. cost (USD)</div>
-              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
-                ${aishaStats ? aishaStats.estimatedCostUsd.toFixed(4) : '0.0000'}
-              </div>
-            </div>
-          </div>
+          )}
         </GlassCard>
 
         {/* Status Footer + Save Action */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
           <div className="text-xs font-mono text-[var(--sa-mu)] flex items-center gap-2">
-            {loading && <RefreshCw size={13} className="animate-spin text-[var(--sa-a1)]" />}
+            {loading && <span role="status">Loading…</span>}
             <span>
               {config.updatedBy
                 ? `Last updated by ${config.updatedBy}`

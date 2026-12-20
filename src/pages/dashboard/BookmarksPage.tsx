@@ -6,7 +6,6 @@ import {
   BookOpen,
   ExternalLink,
   MessageSquare,
-  RefreshCw,
   Search,
   Sigma,
   ThumbsUp,
@@ -267,17 +266,6 @@ const AccountBookmarks: React.FC = () => {
             </div>
           </div>
 
-          {!isGuest && (
-            <button
-              type="button"
-              onClick={() => void loadBookmarks(true)}
-              disabled={refreshing || loading || Object.keys(removingIds).length > 0}
-              className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 sm:px-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/50 transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
-            >
-              <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-              <span className="sr-only sm:not-sr-only">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
-            </button>
-          )}
         </div>
 
         {/* Tabs & Search */}
@@ -346,9 +334,17 @@ const AccountBookmarks: React.FC = () => {
       </div>
 
       {loadWarning && (
-        <p role="status" className="rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 px-4 py-3 text-sm text-[var(--text)]">
-          {loadWarning}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] px-4 py-3 text-sm text-[var(--text)]">
+          <p role="status">{loadWarning}</p>
+          <button
+            type="button"
+            onClick={() => void loadBookmarks(true)}
+            disabled={refreshing || loading || Object.keys(removingIds).length > 0}
+            className="min-h-11 rounded-xl px-4 border border-[var(--border)] text-xs font-semibold disabled:opacity-50"
+          >
+            {refreshing ? 'Retrying…' : 'Retry'}
+          </button>
+        </div>
       )}
 
       {/* Error banner */}
@@ -420,7 +416,7 @@ const AccountBookmarks: React.FC = () => {
             </h2>
             <p className="text-sm text-[var(--muted)]">
               {visibleListUnavailable
-                ? 'Use Refresh to try again.'
+                ? 'Try again to check your saved items.'
                 : normalizedQuery
                 ? `No saved formulas or posts matched "${searchQuery.trim()}".`
                 : 'Bookmark high-yield formulas in the Formula Vault or save helpful study notes in Boardly Commons to find them quickly here.'}

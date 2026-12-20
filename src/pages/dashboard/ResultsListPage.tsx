@@ -11,7 +11,7 @@ import { LineLoader } from '@/components/ui/LineLoader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
-import { BookOpen, CheckCircle, Clock, ArrowRight, RefreshCw, BarChart2, Trophy, Target, RotateCcw } from 'lucide-react';
+import { BookOpen, CheckCircle, Clock, ArrowRight, BarChart2, Trophy, Target } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { AttemptDoc } from '@/types/index';
 import { getMyTestAttempts, type AmbassadorTestAttempt } from '@/services/ambassadorTestService';
@@ -215,9 +215,6 @@ export function ResultsListPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button variant="secondary" size="sm" onClick={loadAttempts} loading={loading} successText={!loading && !error ? "✓" : undefined}>
-            <RefreshCw size={14} /> {t('common.refresh')}
-          </Button>
           <Button variant="secondary" size="sm" onClick={() => navigate('/grand-line')}>
             {t('nav.grandLine')}
           </Button>
@@ -247,7 +244,7 @@ export function ResultsListPage() {
             <div className="flex flex-wrap gap-2">
               {missed > 0 && (
                 <Button variant="primary" size="sm" onClick={() => navigate(practiceReviewUrl(latest.id, 'retry'))}>
-                  <RotateCcw size={14} aria-hidden="true" /> Retry missed questions
+                   Retry missed questions
                 </Button>
               )}
               <Button variant="secondary" size="sm" onClick={() => navigate(practiceReviewUrl(latest.id, missed ? 'mistakes' : undefined))}>

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
-  RotateCcw,
   Sparkles,
   AlertTriangle,
   Lock,
@@ -582,7 +581,6 @@ export const KobanStyleCustomizer: React.FC<KobanStyleCustomizerProps> = ({
           disabled={saving || isAtDefault}
           className="stg-btn-secondary !w-auto min-w-[140px] !min-h-[44px] !py-2 !px-4"
         >
-          <RotateCcw size={14} />
           <span>Reset to default</span>
         </button>
 

@@ -54,7 +54,7 @@ export const QuestionPalette = memo(function QuestionPalette({
             aria-label={t('common.close')}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            <X size={17} aria-hidden="true" />
+            <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
           </button>
         </header>
         <p className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-1 pt-3 text-xs text-[var(--text-muted)]">

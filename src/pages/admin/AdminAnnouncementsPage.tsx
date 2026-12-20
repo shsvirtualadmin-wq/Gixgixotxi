@@ -4,7 +4,6 @@ import {
   Plus,
   Trash2,
   Shield,
-  RotateCcw,
   CheckCircle2,
   AlertTriangle,
   Clock,
@@ -297,16 +296,6 @@ export function AdminAnnouncementsPage() {
       <AdminPageHeader
         title="Announcements"
         subtitle="Edit the pinned Welcome to Boardly notice and publish targeted broadcasts to students."
-        actions={
-          <AdminButton
-            variant="ghost"
-            onClick={() => void loadData(true)}
-            disabled={loading}
-          >
-            <RotateCcw size={14} className={loading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </AdminButton>
-        }
       />
 
       <AdminStatGrid

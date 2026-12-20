@@ -13,7 +13,6 @@ import {
   ArrowRight,
   FileCheck2,
   Eye,
-  RefreshCw,
   Calendar,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -1036,7 +1035,6 @@ export function GrandLineTestRunnerPage() {
                 onClick={() => setRetryCount((c) => c + 1)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-bold cursor-pointer"
               >
-                <RefreshCw size={14} />
                 <span>Retry</span>
               </button>
             )}

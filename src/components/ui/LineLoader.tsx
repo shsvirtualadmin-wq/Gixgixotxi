@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { RefreshCw, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import {
   FeedPostSkeletonCard,
   UniversityGridSkeleton,
@@ -185,7 +185,6 @@ export const LineLoader: React.FC<LineLoaderProps> = ({
             onClick={handleRetry}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-contrast,#fff)] hover:opacity-90 transition-opacity cursor-pointer shrink-0"
           >
-            <RefreshCw size={12} />
             <span>Try again</span>
           </button>
         </div>

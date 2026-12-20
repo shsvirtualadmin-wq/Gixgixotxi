@@ -457,7 +457,7 @@ export function ProCheckoutSheet({
       open={open}
       onClose={handleSheetClose}
       title={plan.name}
-      showCloseButton
+      dismissDisabled={submitting}
       footer={footerNode}
     >
       {completedState ? (

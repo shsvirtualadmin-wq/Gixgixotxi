@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, CheckCircle2, AlertCircle, RefreshCw, ArrowRight } from 'lucide-react';
+import { Mail, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
 function maskEmailFallback(email: string): string {
@@ -227,7 +227,6 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
           disabled={sending || cooldown > 0}
           className="cw-btn cw-btn-glass h-10 px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 w-full sm:w-auto disabled:opacity-55 cursor-pointer"
         >
-          <RefreshCw size={14} className={sending ? 'animate-spin' : ''} />
           <span>
             {sending
               ? 'Sending verification email...'

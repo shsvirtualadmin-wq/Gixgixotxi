@@ -1,3 +1,4 @@
+import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -10,8 +11,6 @@ import {
   Square,
   EyeOff,
   Sparkles,
-  X,
-  RotateCcw,
   FileText,
   Lock,
 } from 'lucide-react';
@@ -379,10 +378,11 @@ export const GrandLineScheduleSheet: React.FC<{
       aria-modal="true"
       aria-labelledby="gl-schedule-sheet-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
+        if (e.target === e.currentTarget && !saving) dismissSlidingPanel(e.currentTarget.querySelector('[data-boardly-swipe-panel]'), onClose);
       }}
     >
-      <div className="w-full min-w-0 sm:max-w-lg max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden text-[var(--text-primary)]">
+      <div data-boardly-swipe-panel="enter" className="w-full min-w-0 sm:max-w-lg max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden text-[var(--text-primary)]">
+        <SheetDismissGrip disabled={saving} label="Close panel" onDismiss={onClose} />
         {/* Pinned Header */}
         <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-[var(--border)] shrink-0">
           <div className="min-w-0">
@@ -407,15 +407,6 @@ export const GrandLineScheduleSheet: React.FC<{
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            aria-label="Close modal"
-            className="w-9 h-9 rounded-full bg-[var(--surface-2)] hover:border-[var(--accent)] border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors shrink-0"
-          >
-            <X size={16} />
-          </button>
         </div>
 
         {/* Scrollable Body */}
@@ -517,7 +508,6 @@ export const GrandLineScheduleSheet: React.FC<{
                 disabled={!startLocalPkt && !endLocalPkt}
                 className="px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--surface-2)] hover:border-[var(--accent)] disabled:opacity-40 border border-[var(--border)] text-[var(--text-secondary)] transition-colors inline-flex items-center gap-1.5"
               >
-                <RotateCcw size={11} />
                 <span>Clear schedule</span>
               </button>
             </div>
@@ -765,10 +755,11 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
+        if (e.target === e.currentTarget && !submitting) dismissSlidingPanel(e.currentTarget.querySelector('[data-boardly-swipe-panel]'), onClose);
       }}
     >
-      <div className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-lg)] text-[var(--text-primary)] space-y-4">
+      <div data-boardly-swipe-panel="enter" className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-lg)] text-[var(--text-primary)] space-y-4">
+        <SheetDismissGrip disabled={submitting} label="Close test status confirmation" onDismiss={onClose} />
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div
@@ -787,14 +778,6 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
               <p className="text-xs text-[var(--text-muted)] line-clamp-1">{test.title}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="w-8 h-8 rounded-full bg-[var(--surface-2)] hover:border-[var(--accent)] border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)]"
-          >
-            <X size={15} />
-          </button>
         </div>
 
         <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">

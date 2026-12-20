@@ -1,6 +1,6 @@
 import { Logo } from '@/components/ui/Logo';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
 
 export const BUBBLE_LOADER_MESSAGES: readonly string[] = [
@@ -544,7 +544,6 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
           onClick={handleRetry}
           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-accent text-white font-bold text-xs hover:opacity-95 transition-opacity cursor-pointer"
         >
-          <RefreshCw size={11} />
           <span>Retry</span>
         </button>
       </div>

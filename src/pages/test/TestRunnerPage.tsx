@@ -679,7 +679,7 @@ export function TestRunnerPage() {
               aria-label={t('test.exitTest')}
               className="nt-chip nt-chip--icon"
             >
-              <X size={17} />
+              <span className="boardly-close-word" aria-hidden="true">Exit</span>
             </button>
           </div>
         </header>

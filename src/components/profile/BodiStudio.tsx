@@ -5,7 +5,6 @@ import {
   Shuffle,
   Undo2,
   Redo2,
-  RotateCcw,
   Check,
   Lock,
   ChevronRight,
@@ -190,7 +189,7 @@ export function BodiStudio({
           <div className="be-frame">
             <div className="be-head">
               <button type="button" aria-label="Close editor" onClick={exit}>
-                <X />
+                <span className="boardly-close-word" aria-hidden="true">Close</span>
               </button>
               <div>
                 {["Avatar", "Cover"].map((title, i) => (
@@ -238,7 +237,7 @@ export function BodiStudio({
                   aria-label="Reset to graduate"
                   onClick={() => change(start)}
                 >
-                  <RotateCcw />
+                  Reset
                 </button>
               </div>
               <div className="be-preview" ref={art}>

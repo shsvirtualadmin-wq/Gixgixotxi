@@ -1,7 +1,7 @@
 import { ArenaPodium } from '@/components/arena/ArenaPodium';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Trophy, ArrowRight, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Trophy, ArrowRight, Sparkles, AlertTriangle } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
@@ -240,7 +240,6 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                 onClick={() => void loadLeaderboardData(false)}
                 className="btn-primary min-h-[44px] px-5 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <RefreshCw size={13} />
                 <span>Retry</span>
               </button>
             </div>

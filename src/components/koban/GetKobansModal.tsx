@@ -168,7 +168,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
             title={t('common.close')}
             aria-label={t('common.close')}
           >
-            <X size={18} />
+            <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
           </button>
         </div>
 

@@ -1,3 +1,4 @@
+import { SheetDismissGrip } from '@/components/ui/SheetDismissGrip';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CommonsFileAttachment, CommonsPost } from '@/types/commons';
@@ -331,21 +332,15 @@ export const CommonsComposerSheet: React.FC<CommonsComposerSheetProps> = ({
   return createPortal(
     <div
       className="cm-portal cm-sh on"
-      data-boardly-dashboard-sheet="bottom"
+      data-boardly-swipe-panel="enter"
       role="dialog"
       aria-modal="true"
       aria-label={isStory ? 'New story' : 'New post'}
       style={{ '--cm-ac': 'var(--cm-red)' } as React.CSSProperties}
     >
+      <SheetDismissGrip label={isStory ? 'Close story draft' : 'Close post draft'}
+        onDismiss={handleRequestClose} disabled={submitting} guard={hasContent} />
       <div className="cm-shb">
-        <button
-          type="button"
-          className="cm-rb"
-          aria-label="Close"
-          onClick={handleRequestClose}
-        >
-          <CommonsIcon name="x" size={24} />
-        </button>
         <div className="cm-d cm-tt">{isStory ? 'New story' : 'New post'}</div>
       </div>
 

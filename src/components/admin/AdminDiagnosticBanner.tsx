@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { isQuotaExhaustedError } from '@/utils/quota';
 import { AdminButton, Pill } from '@/components/admin/AdminGlassPrimitives';
@@ -96,7 +96,6 @@ export function AdminDiagnosticBanner({
               onClick={onRetry}
               disabled={retrying}
             >
-              <RefreshCw size={14} className={retrying ? 'animate-spin' : ''} />
               <span>{retrying ? 'Retrying…' : 'Retry'}</span>
             </AdminButton>
           )}

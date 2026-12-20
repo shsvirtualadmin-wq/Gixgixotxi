@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Bell, BellOff, CheckCheck, ChevronDown, ChevronRight, Inbox, Pin,
-  RefreshCw, Search, SearchX, X,
+  Bell, BellOff, CheckCheck, ChevronDown, ChevronRight, Inbox, Pin, Search, SearchX, X,
 } from 'lucide-react';
 import { searchNotificationInbox, type InboxReadMode } from '@/utils/notificationInboxView';
 import './NotificationsInbox.css';
@@ -24,7 +23,6 @@ import { BOARDLY_BOT_ACCOUNTS } from '@/config/botsConfig';
 import {
   subscribeToNotificationStore,
   getNotificationStoreSnapshot,
-  syncUserNotificationsStore,
   fetchUserNotificationsPage,
   markNotificationAsRead,
   markAnnouncementAsRead,
@@ -414,10 +412,8 @@ function NotificationsInbox() {
     () => new Set()
   );
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [lastDoc, setLastDoc] = useState<DocumentSnapshot | null>(null);
   const [hasMoreNotifications, setHasMoreNotifications] = useState(true);
   const paginationRef = useRef<symbol | null>(null);
@@ -440,28 +436,8 @@ function NotificationsInbox() {
     return () => unsub();
   }, [user?.uid]);
 
-  const handleRefresh = useCallback(async () => {
-    if (!user?.uid) return;
-    paginationRef.current = null;
-    setLoadingMore(false);
-    setLoadMoreFailed(false);
-    setRefreshing(true);
-    setError(null);
-    try {
-      await syncUserNotificationsStore(user.uid);
-      setExtraNotifications([]);
-      setLastDoc(null);
-      setHasMoreNotifications(true);
-      setVisibleCount(INITIAL_VISIBLE_COUNT);
-    } catch {
-      setError(t('notifications.refreshError'));
-    } finally {
-      setRefreshing(false);
-    }
-  }, [user?.uid, t]);
-
   const handleLoadMore = useCallback(async () => {
-    if (!user?.uid || refreshing || paginationRef.current) return;
+    if (!user?.uid || paginationRef.current) return;
     const request = Symbol();
     paginationRef.current = request;
     setLoadMoreFailed(false);
@@ -495,7 +471,7 @@ function NotificationsInbox() {
         setLoadingMore(false);
       }
     }
-  }, [user?.uid, refreshing, lastDoc]);
+  }, [user?.uid, lastDoc]);
 
   const isNotificationFromFollowedAuthor = useCallback(
     (notif: AppNotification): boolean => {
@@ -932,27 +908,17 @@ function NotificationsInbox() {
               {isLoading ? t('common.loading') : t('notifications.unreadCount', { count: formatNumber(unreadCount) })}
             </span>
           </div>
-            <div className="bd-inbox-actions">
-              <button
-                type="button"
-                className="bd-inbox-action bd-inbox-action--mark"
-                onClick={handleMarkAllRead}
-                disabled={!user?.uid || unreadCount === 0 || isLoading || loadingMore || refreshing}
-              >
-                <CheckCheck size={19} aria-hidden="true" />
-                <span>{t('notifications.markAllRead')}</span>
-              </button>
-              <button
-                type="button"
-                className={`bd-inbox-action bd-inbox-action--icon${refreshing ? ' bd-inbox-spin' : ''}`}
-                onClick={handleRefresh}
-                disabled={!user?.uid || refreshing || isLoading}
-                aria-label={t('notifications.refresh')}
-                title={t('notifications.refresh')}
-              >
-                <RefreshCw size={17} aria-hidden="true" />
-              </button>
-            </div>
+          <div className="bd-inbox-actions">
+            <button
+              type="button"
+              className="bd-inbox-action bd-inbox-action--mark"
+              onClick={handleMarkAllRead}
+              disabled={!user?.uid || unreadCount === 0 || isLoading || loadingMore}
+            >
+              <CheckCheck size={19} aria-hidden="true" />
+              <span>{t('notifications.markAllRead')}</span>
+            </button>
+          </div>
         </header>
 
         <section className="bd-inbox-tools" aria-label={t('notifications.filtersAria')}>
@@ -1003,21 +969,6 @@ function NotificationsInbox() {
             ))}
           </div>
         </section>
-
-        {/* Error state with Retry */}
-        {error && !isLoading && (
-          <div className="bd-inbox-error" role="alert">
-            <p>{error}</p>
-            <button
-              type="button"
-              className="bd-inbox-action"
-              onClick={handleRefresh}
-              disabled={refreshing}
-            >
-              <span>{t('common.retry')}</span>
-            </button>
-          </div>
-        )}
 
         {/* Loading skeleton cards */}
         {isLoading ? (
@@ -1209,7 +1160,7 @@ function NotificationsInbox() {
             <button
               type="button"
               className="bd-inbox-action"
-              disabled={loadingMore || refreshing}
+              disabled={loadingMore}
               onClick={hasHiddenRows ? revealMore : handleLoadMore}
             >
               {loadingMore

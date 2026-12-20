@@ -489,7 +489,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
               aria-label={t('common.close')}
               className="press-scale w-11 h-11 rounded-full bg-[var(--surface-2)] hover:bg-[var(--border)] border border-[var(--border)] flex items-center justify-center text-[var(--text)] cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
             </button>
           </div>
         </header>

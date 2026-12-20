@@ -4,7 +4,6 @@ import {
   Minimize2,
   Pause,
   Play,
-  RotateCcw,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -625,7 +624,6 @@ export const IntroVideoPlayer: React.FC<IntroVideoPlayerProps> = ({
                 onClick={handleReplay}
                 className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full border border-white/15 bg-[#121216] hover:bg-[#191920] text-white/90 text-xs font-semibold transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Replay</span>
               </button>
 

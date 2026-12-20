@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  RefreshCw,
   ExternalLink,
   CheckCircle2,
   XCircle,
@@ -414,16 +413,6 @@ export function AdminPaymentsPage() {
       <AdminPageHeader
         title="Payments"
         subtitle={`Verify ${PAYMENT_METHODS_PAIR_LABEL} receipts for Plus, Pro & Max plans and Kobans top-ups.`}
-        actions={
-          <AdminButton
-            variant="ghost"
-            onClick={() => void loadData(true)}
-            disabled={loading}
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
-          </AdminButton>
-        }
       />
 
       <AdminStatGrid

@@ -5,7 +5,6 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
-  RefreshCw,
   ShieldAlert,
   Copy,
 } from 'lucide-react';
@@ -167,7 +166,7 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
             className="cursor-pointer ml-3 p-1"
             aria-label="Dismiss"
           >
-            <X size={14} />
+            <span className="boardly-close-word" aria-hidden="true">Hide</span>
           </button>
         </div>
       )}
@@ -186,10 +185,6 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
           ]}
         />
 
-        <AdminButton variant="ghost" onClick={() => void loadRequests()} disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh</span>
-        </AdminButton>
       </div>
 
       <AdminSearchFilterBar

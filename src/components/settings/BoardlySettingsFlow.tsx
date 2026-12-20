@@ -24,7 +24,6 @@ import {
   MessageCircle,
   Palette,
   Pencil,
-  RefreshCw,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
@@ -884,7 +883,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               className="inline-flex items-center gap-1.5 shrink-0 rounded-full px-4 py-2 text-[13px] font-semibold text-white cursor-pointer transition-opacity hover:opacity-90"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              <RefreshCw className="w-3.5 h-3.5" />
               <span>{t('common.retry')}</span>
             </button>
           </div>

@@ -1,12 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  RefreshCw,
   Mail,
   Send,
   CheckCircle2,
   XCircle,
   AlertCircle,
-  RotateCcw,
   CalendarClock,
   FileText,
 } from 'lucide-react';
@@ -68,7 +66,7 @@ export function AdminAuditLogsPage() {
       console.error('[AdminAuditLogsPage] Failed to load audit logs:', err);
       setBannerNotice({
         type: 'error',
-        text: 'Could not load system audit logs. Click Refresh to retry.',
+        text: 'Could not load system audit logs.',
       });
     } finally {
       setLoadingAudit(false);
@@ -87,7 +85,7 @@ export function AdminAuditLogsPage() {
       console.error('[AdminAuditLogsPage] Failed to load email logs:', err);
       setBannerNotice({
         type: 'error',
-        text: 'Could not load email logs. Click Refresh to retry.',
+        text: 'Could not load email logs.',
       });
     } finally {
       setLoadingEmailLogs(false);
@@ -257,20 +255,6 @@ export function AdminAuditLogsPage() {
               {sendingDigest && <ButtonLineLoader />}
             </AdminButton>
 
-            <AdminButton
-              variant="ghost"
-              onClick={() => {
-                void loadEmailLogsData();
-                void loadAuditData();
-              }}
-              disabled={loadingAudit || loadingEmailLogs}
-            >
-              <RefreshCw
-                size={14}
-                className={loadingAudit || loadingEmailLogs ? 'animate-spin' : ''}
-              />
-              <span>Refresh</span>
-            </AdminButton>
           </>
         }
       />
@@ -432,7 +416,6 @@ export function AdminAuditLogsPage() {
                           onClick={() => void handleRetryEmail(item.id)}
                           className="relative overflow-hidden"
                         >
-                          <RotateCcw size={12} />
                           <span>{retryingLogId === item.id ? 'Resending…' : 'Resend'}</span>
                           {retryingLogId === item.id && <ButtonLineLoader />}
                         </AdminButton>
@@ -566,7 +549,6 @@ export function AdminAuditLogsPage() {
                   setInspectEmail(null);
                 }}
               >
-                <RotateCcw size={13} />
                 <span>Resend</span>
               </AdminButton>
             )}

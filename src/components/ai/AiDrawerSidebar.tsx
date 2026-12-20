@@ -143,7 +143,7 @@ export const AiDrawerSidebar: React.FC<AiDrawerSidebarProps> = ({
             onClick={onClose}
             aria-label="Close menu"
           >
-            <BaiIcon name="x" />
+            <BaiIcon name="back" />
           </button>
         </div>
 

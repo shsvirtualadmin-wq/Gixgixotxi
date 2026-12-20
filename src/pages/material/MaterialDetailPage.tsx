@@ -15,7 +15,6 @@ import {
   Eye,
   Lock,
   AlertTriangle,
-  RefreshCw,
 } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
@@ -160,7 +159,6 @@ export const MaterialDetailPage: React.FC = () => {
               onClick={() => void detail.refetch()}
               className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw size={14} />
               <span>Retry</span>
             </button>
             <Link to={basePrefix} className="btn-secondary px-5 py-2.5 text-xs font-semibold">

@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { debugTracker, type RedirectEvent, type UserDocFetchStatus } from '@/utils/debugTracker';
 import { subscribeToSaveProcess, getSaveProcessState, type SaveProcessState } from '@/lib/robustSave';
-import { Activity, ChevronDown, ChevronUp, AlertCircle, RefreshCw, Save } from 'lucide-react';
+import { Activity, ChevronDown, ChevronUp, AlertCircle, Save } from 'lucide-react';
 
 export function DebugPanel() {
   const location = useLocation();
@@ -309,24 +309,6 @@ export function DebugPanel() {
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', paddingTop: 4 }}>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              style={{
-                background: '#27272a',
-                border: 'none',
-                color: '#e4e4e7',
-                padding: '2px 8px',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                fontSize: '10px',
-              }}
-            >
-              <RefreshCw size={10} /> Reload
-            </button>
           </div>
         </div>
       )}

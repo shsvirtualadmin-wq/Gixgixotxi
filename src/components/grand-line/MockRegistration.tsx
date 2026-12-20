@@ -68,7 +68,7 @@ function RegistrationSheet({ mock, onClose, onRegistered }: {
           <span className="mock-registration-symbol"><CalendarCheck size={21} aria-hidden="true" /></span>
           <span className="mock-registration-chip" role="status">{registered ? 'Registered' : 'Registration open'}</span>
           <button type="button" className="mock-registration-close" aria-label="Dismiss mock registration" onClick={onClose}>
-            <X size={18} aria-hidden="true" />
+            <span className="boardly-close-word" aria-hidden="true">Hide</span>
           </button>
         </div>
         <h2 id="mock-registration-title">{formatMockCircuitTitle(mock.title, mock.id)}</h2>

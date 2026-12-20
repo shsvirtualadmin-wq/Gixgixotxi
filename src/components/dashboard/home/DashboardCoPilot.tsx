@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Trophy, X } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Trophy } from 'lucide-react';
 import { routes } from '@/utils/routes';
 import { formatLiveCountdown, formatPktDateTime, getServerNowMs } from '@/utils/grandLineSchedule';
 import { getUpNextArenaSchedule } from './upNextArenaSchedule';
@@ -195,7 +195,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
             </h2>
           </div>
           <button type="button" className="db-arena-spotlight-close" aria-label="Dismiss Arena alert" onClick={dismiss}>
-            <X size={19} aria-hidden="true" />
+            <span>Hide</span>
           </button>
         </div>
         <footer className="db-arena-spotlight-footer">

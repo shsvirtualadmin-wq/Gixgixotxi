@@ -1,3 +1,4 @@
+import { SheetDismissGrip } from '@/components/ui/SheetDismissGrip';
 import React, { useCallback, useEffect, useRef } from 'react';
 import {
   AI_DEPTHS,
@@ -272,8 +273,8 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
       aria-modal="true"
       aria-label="Think harder answer depth"
     >
-      <div className="bai-sh" onClick={(e) => e.stopPropagation()}>
-        <div className="bai-grip" />
+      <div className="bai-sh" data-boardly-swipe-panel="controlled" onClick={(e) => e.stopPropagation()}>
+        <SheetDismissGrip label="Close depth selector" onDismiss={onClose} />
         <div className="bai-sht">
           <div style={{ flex: 1 }}>
             <h3 className="bai-d" style={{ textAlign: 'left', fontSize: 26 }}>
@@ -283,14 +284,6 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
               Drag the needle or pick an answer depth
             </div>
           </div>
-          <button
-            type="button"
-            className="bai-rb"
-            onClick={onClose}
-            aria-label="Close depth selector"
-          >
-            <BaiIcon name="x" />
-          </button>
         </div>
 
         <div className="bai-gz">

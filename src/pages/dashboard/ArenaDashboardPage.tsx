@@ -9,7 +9,7 @@ import { LineLoader } from '@/components/ui/LineLoader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { Award, Compass, ArrowRight, AlertCircle, RefreshCw } from 'lucide-react';
+import { Award, Compass, ArrowRight, AlertCircle } from 'lucide-react';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { AdSlot } from '@/components/AdSlot';
 
@@ -109,7 +109,6 @@ export function ArenaDashboardPage() {
                 onClick={() => setLeaderboardRetryKey((k) => k + 1)}
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 cursor-pointer shrink-0"
               >
-                <RefreshCw size={13} />
                 Retry
               </button>
             </div>

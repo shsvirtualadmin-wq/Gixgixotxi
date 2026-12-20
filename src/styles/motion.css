@@ -396,11 +396,11 @@
    transform; opening/closing uses separate translate and opacity. */
 @media (prefers-reduced-motion: no-preference) {
   .boardly-settings-layer {
-    --settings-sheet-duration: 410ms;
+    --settings-sheet-duration: 520ms;
     --settings-scrim-duration: 280ms;
   }
   .boardly-settings-layer[data-sheet-motion="closing"] {
-    --settings-sheet-duration: 240ms;
+    --settings-sheet-duration: 520ms;
     --settings-scrim-duration: 215ms;
     pointer-events: none;
   }
@@ -409,11 +409,10 @@
     transition: opacity var(--settings-scrim-duration) var(--boardly-motion-ease);
   }
   .boardly-settings-layer .boardly-settings-sheet {
-    translate: 0 20px;
+    transform: translateY(100%);
     opacity: 0;
-    transition: translate var(--settings-sheet-duration) var(--boardly-motion-ease),
-      opacity var(--settings-scrim-duration) var(--boardly-motion-ease),
-      transform 200ms var(--boardly-motion-ease);
+    transition: transform var(--settings-sheet-duration) var(--boardly-motion-ease),
+      opacity var(--settings-sheet-duration) var(--boardly-motion-ease);
   }
   .boardly-settings-layer .boardly-settings-sheet[data-dragging="true"] {
     transition: none;
@@ -422,12 +421,9 @@
     opacity: 1;
   }
   .boardly-settings-layer[data-sheet-motion="open"] .boardly-settings-sheet {
-    translate: none;
+    transform: none;
     opacity: 1;
   }
-}
-.boardly-settings-sheet {
-  transform: translateY(var(--boardly-sheet-drag, 0px));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -927,4 +923,18 @@ html:not([data-bm-enabled]) .bm-answer[aria-hidden="true"] {
   html[data-bm-enabled] :is([data-active-test-dialog], [data-testid="users-filters-bottom-sheet"]) > div:first-child {
     animation: boardly-panel-in 260ms cubic-bezier(.22, 1, .36, 1);
   }
+}
+
+/* Dismissal words remain accessible without a cross or a cramped icon-only box. */
+button:has(> .boardly-close-word) {
+  min-inline-size: 44px;
+  padding-inline: 6px;
+}
+.boardly-close-word {
+  display: inline-block;
+  font-size: .68rem;
+  font-weight: 650;
+  line-height: 1.1;
+  max-inline-size: 90px;
+  overflow-wrap: anywhere;
 }

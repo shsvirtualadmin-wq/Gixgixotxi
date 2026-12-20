@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   X,
   LogOut,
-  RefreshCw,
 } from 'lucide-react';
 import { GoogleAuthProvider, reauthenticateWithPopup } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
@@ -478,7 +477,7 @@ export function SecuritySettingsSection() {
             aria-label="Dismiss recommendation"
             className="text-amber-600 dark:text-amber-300 hover:opacity-80 p-1 cursor-pointer"
           >
-            <X size={14} />
+            <span className="boardly-close-word" aria-hidden="true">Hide</span>
           </button>
         </div>
       )}
@@ -632,7 +631,7 @@ export function SecuritySettingsSection() {
               >
                 <div className="stg-row-left">
                   <span className="stg-row-icon">
-                    <RefreshCw size={16} />
+                    <KeyRound size={16} aria-hidden="true" />
                   </span>
                   <span className="stg-row-label">Regenerate backup codes</span>
                 </div>

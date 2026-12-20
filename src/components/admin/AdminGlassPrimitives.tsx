@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Eye, Filter, RefreshCw, Search, X } from 'lucide-react';
+import { AlertTriangle, Eye, Filter, Search, X } from 'lucide-react';
 import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 
 /* ============================================================================
@@ -455,7 +455,6 @@ export const AdminErrorRetryCard = memo(function AdminErrorRetryCard({
         )}
       </div>
       <AdminButton variant="primary" onClick={onRetry} disabled={retrying}>
-        <RefreshCw size={15} className={retrying ? 'animate-spin' : ''} />
         <span>{retrying ? 'Retrying…' : 'Try again'}</span>
       </AdminButton>
     </GlassCard>
@@ -685,7 +684,7 @@ export function AdminOverlay({
               aria-label="Close dialog"
               className="w-[34px] h-[34px] rounded-full border-0 bg-[var(--sa-sf)] hover:bg-[var(--sa-sf2)] text-[var(--sa-ink)] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
-              <X size={16} />
+              <span className="boardly-close-word" aria-hidden="true">Close</span>
             </button>
           </div>
         )}

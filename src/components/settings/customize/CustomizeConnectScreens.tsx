@@ -17,7 +17,6 @@ import {
   MapPin,
   Moon,
   Plus,
-  RefreshCw,
   Target,
   Trash2,
   Upload,
@@ -629,7 +628,7 @@ export const RemindersScreen: React.FC<ConnectScreenProps> = ({
 
       <SettingsGroup label="Revision reminders">
         <SettingsToggleRow
-          icon={<RefreshCw />}
+          icon={<Calendar size={16} aria-hidden="true" />}
           label="Spaced revision reminders"
           subtitle="Remind me to revisit weak chapters and mistakes"
           checked={rem.revisionRemindersEnabled}

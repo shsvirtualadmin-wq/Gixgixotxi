@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Pause,
   Play,
-  RotateCcw,
   SkipForward,
   Square,
   Volume2,
@@ -761,8 +760,7 @@ export const AishaPhysicsWhiteboard: React.FC<AishaPhysicsWhiteboardProps> = ({
               color: 'var(--text)',
             }}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden min-[400px]:inline">Replay</span>
+            <span>Replay</span>
           </button>
         </div>
 

@@ -8,7 +8,6 @@ import {
   ArrowRight,
   Lock,
   FolderOpen,
-  RotateCcw,
   Share2,
   Check,
 } from 'lucide-react';
@@ -326,7 +325,6 @@ export const McqChapterPage: React.FC = () => {
                   onClick={() => setSelectedAnswers({})}
                   className="text-xs text-[var(--muted)] hover:text-[var(--text)] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RotateCcw size={13} />
                   <span>Reset Sample Answers</span>
                 </button>
               )}

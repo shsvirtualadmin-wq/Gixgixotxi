@@ -1020,7 +1020,7 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
         />
       ) : <div>
         <header><strong>{t('nav.menu')}</strong>
-          <button type="button" aria-label={t('common.close')} onClick={() => quickMenu.current?.close()}><X size={20} /></button>
+          <button type="button" aria-label={t('common.close')} onClick={() => quickMenu.current?.close()}><span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span></button>
         </header>
         <nav aria-label={t('nav.menu')}>
           {([

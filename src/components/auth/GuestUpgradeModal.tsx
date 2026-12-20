@@ -154,7 +154,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
           className="absolute top-4 end-4 w-9 h-9 rounded-full glass-pill flex items-center justify-center text-[var(--muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
           aria-label={t('common.close')}
         >
-          <X size={16} />
+          <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
         </button>
 
         <div className="space-y-1.5">

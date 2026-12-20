@@ -274,7 +274,7 @@ export const CommonsStoryViewer: React.FC<CommonsStoryViewerProps> = ({
           aria-label="Close story"
           onClick={() => onChangeIndex(null)}
         >
-          <CommonsIcon name="x" size={22} />
+          <span className="boardly-close-word" aria-hidden="true">Close</span>
         </button>
       </div>
 

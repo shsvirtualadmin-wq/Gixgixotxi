@@ -1,3 +1,4 @@
+import { SheetDismissGrip } from '@/components/ui/SheetDismissGrip';
 import {computeD1CockpitStats} from '@/services/universityMcqService';
 import {DEFAULT_D1_UNIVERSITIES} from '@/constants/d1Universities';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1301,10 +1302,10 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               type="button"
               className="bai-rb"
               onClick={onClose}
-              aria-label="Exit Boardly AI"
+              aria-label="Back to Boardly"
               title="Back to Boardly"
             >
-              <BaiIcon name="x" />
+              <BaiIcon name="back" />
             </button>
           </div>
         </header>
@@ -1697,19 +1698,10 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         aria-modal="true"
         aria-label="Add to chat"
       >
-        <div className="bai-sh" onClick={(e) => e.stopPropagation()}>
-          <div className="bai-grip" />
+        <div className="bai-sh" data-boardly-swipe-panel="controlled" onClick={(e) => e.stopPropagation()}>
+          <SheetDismissGrip label="Close add to chat" onDismiss={() => setAddSheetOpen(false)} />
           <div className="bai-sht">
-            <span style={{ width: 44 }} />
             <h3 className="bai-d">Add to chat</h3>
-            <button
-              type="button"
-              className="bai-rb"
-              onClick={() => setAddSheetOpen(false)}
-              aria-label="Close add to chat"
-            >
-              <BaiIcon name="x" />
-            </button>
           </div>
 
           <div className="bai-tiles">
@@ -1825,19 +1817,10 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         aria-modal="true"
         aria-label="Select mentor"
       >
-        <div className="bai-sh" onClick={(e) => e.stopPropagation()}>
-          <div className="bai-grip" />
+        <div className="bai-sh" data-boardly-swipe-panel="controlled" onClick={(e) => e.stopPropagation()}>
+          <SheetDismissGrip label="Close mentor picker" onDismiss={() => setMentorSheetOpen(false)} />
           <div className="bai-sht">
-            <span style={{ width: 44 }} />
             <h3 className="bai-d">Select mentor</h3>
-            <button
-              type="button"
-              className="bai-rb"
-              onClick={() => setMentorSheetOpen(false)}
-              aria-label="Close select mentor"
-            >
-              <BaiIcon name="x" />
-            </button>
           </div>
 
           {AI_MENTORS.map((m) => {

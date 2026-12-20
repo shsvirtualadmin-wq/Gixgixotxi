@@ -14,7 +14,6 @@ import {
   Users,
   BellRing,
   Sparkles,
-  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -852,20 +851,6 @@ export function RewardsPage() {
                 </h2>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void loadWingmates(false)}
-                disabled={wingmatesLoading}
-                className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 font-mono text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: 'var(--pill-card-bg)',
-                  borderColor: 'var(--pill-card-border)',
-                  color: 'var(--text)',
-                }}
-              >
-                <RefreshCw size={12} className={wingmatesLoading ? 'animate-spin' : ''} />
-                <span>{t('common.refresh')}</span>
-              </button>
             </div>
 
             {/* 3 Counter Pills: Practicing now, Streak at risk, Inactive 2+ days */}

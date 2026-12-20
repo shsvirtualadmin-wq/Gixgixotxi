@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, CheckCircle, RotateCcw } from 'lucide-react';
+import { ArrowRight, CheckCircle } from 'lucide-react';
 import { MathText } from '@/components/ui/MathText';
 import type { Item } from '@/utils/studyReview';
 
@@ -67,7 +67,7 @@ export function RetryMissedPractice({ items, onReview }: { items: Item[]; onRevi
           {items.length > 0 && (
             <button type="button" className="btn-outline min-h-11 px-4 inline-flex items-center gap-2"
               onClick={() => { setIndex(0); setPicked(null); setCorrect(0); }}>
-              <RotateCcw size={15} aria-hidden="true" /> Try again
+               Try again
             </button>
           )}
         </div>

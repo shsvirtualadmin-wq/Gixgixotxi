@@ -31,7 +31,6 @@ import {
   AlertCircle,
   Settings,
   ChevronLeft,
-  RefreshCw,
   Lock,
   Sparkles,
   Image as ImageIcon,
@@ -2708,7 +2707,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               onClick={() => setReloadToken((tok) => tok + 1)}
               className="min-h-[44px] px-5 rounded-full bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center gap-2 hover:opacity-95 transition-opacity cursor-pointer"
             >
-              <RefreshCw size={15} />
               <span>{t('common.retry')}</span>
             </button>
           </div>
@@ -3182,7 +3180,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 aria-label={t('common.close')}
                 className="w-9 h-9 rounded-full bg-[var(--bg)] border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
               </button>
             </div>
             <div className="p-4 overflow-y-auto overscroll-contain space-y-2 flex-1 pb-[calc(20px+env(safe-area-inset-bottom,0px))]">
@@ -3340,7 +3338,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 aria-label={t('common.close')}
                 className="w-9 h-9 rounded-full bg-[var(--bg)] border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer disabled:opacity-50"
               >
-                <X className="w-4 h-4" />
+                <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
               </button>
             </div>
 

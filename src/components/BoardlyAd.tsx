@@ -437,7 +437,7 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
               className="flex h-7 w-7 items-center justify-center rounded-full text-[#1a0b2e]/80 hover:bg-black/10 hover:text-[#1a0b2e] transition-colors cursor-pointer"
               title="Close"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="boardly-close-word" aria-hidden="true">Hide</span>
             </button>
           )}
         </div>
@@ -456,7 +456,7 @@ const TopAnnouncementStrip = memo(function TopAnnouncementStrip({
             aria-label="Close ad info"
             className="shrink-0 rounded-full p-0.5 text-white/80 hover:text-white cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="boardly-close-word" aria-hidden="true">Close</span>
           </button>
         </div>
       )}
@@ -701,7 +701,7 @@ const HeroPosterCarousel = memo(function HeroPosterCarousel({
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-black/15 text-white/90 hover:bg-black/25 hover:text-white transition-colors cursor-pointer"
                 title="Hide this ad"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="boardly-close-word" aria-hidden="true">Hide</span>
               </button>
             )}
           </div>
@@ -720,7 +720,7 @@ const HeroPosterCarousel = memo(function HeroPosterCarousel({
               aria-label="Close ad info"
               className="shrink-0 rounded-full p-0.5 text-white/80 hover:text-white cursor-pointer"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="boardly-close-word" aria-hidden="true">Close</span>
             </button>
           </div>
         )}
@@ -1206,7 +1206,7 @@ export const BoardlyAd = memo(function BoardlyAd({
                 }
                 title="Close"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="boardly-close-word" aria-hidden="true">Hide</span>
               </button>
             )}
           </div>
@@ -1233,7 +1233,7 @@ export const BoardlyAd = memo(function BoardlyAd({
                   : 'shrink-0 rounded-full p-0.5 text-white/80 hover:text-white cursor-pointer'
               }
             >
-              <X className="h-3 w-3" aria-hidden="true" />
+              <span className="boardly-close-word" aria-hidden="true">Close</span>
             </button>
           </div>
         )}

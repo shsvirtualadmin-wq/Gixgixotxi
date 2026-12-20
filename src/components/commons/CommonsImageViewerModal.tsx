@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, ZoomIn, ZoomOut, RotateCcw, Download } from 'lucide-react';
+import { X, ZoomIn, ZoomOut, Download } from 'lucide-react';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 
 interface CommonsImageViewerModalProps {
@@ -218,7 +218,7 @@ export const CommonsImageViewerModal: React.FC<CommonsImageViewerModalProps> = (
               title="Reset zoom (0)"
               aria-label="Reset zoom"
             >
-              <RotateCcw size={18} />
+              Reset zoom
             </button>
           )}
 
@@ -242,7 +242,7 @@ export const CommonsImageViewerModal: React.FC<CommonsImageViewerModalProps> = (
             title="Close viewer (Esc)"
             aria-label="Close viewer"
           >
-            <X size={20} />
+            <span className="boardly-close-word" aria-hidden="true">Close</span>
           </button>
         </div>
       </div>

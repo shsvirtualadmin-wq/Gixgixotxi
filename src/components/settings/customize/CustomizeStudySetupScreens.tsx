@@ -11,7 +11,6 @@ import {
   ListChecks,
   Pencil,
   Plus,
-  RotateCcw,
   Sigma,
   Smile,
   Sparkles,
@@ -559,7 +558,7 @@ export const MentorStyleScreen: React.FC<MentorStyleScreenProps> = ({
       onBack={onBack}
       scrollContainer={scrollContainer}
       rightAction={{
-        icon: <RotateCcw className="h-4 w-4" strokeWidth={2} />,
+        icon: <span aria-hidden="true" className="text-xs font-semibold">Reset</span>,
         label: 'Reset to default',
         onClick: resetDefaults,
       }}

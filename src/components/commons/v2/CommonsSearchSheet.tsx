@@ -1,3 +1,4 @@
+import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -695,12 +696,15 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
       <div
         className="cm-portal cm-ss-backdrop"
         aria-hidden="true"
-        onClick={() => closeSearch()}
+        onClick={() => {
+          if (isDesktop) closeSearch();
+          else dismissSlidingPanel(panelRef.current, () => closeSearch());
+        }}
       />
       <div
         ref={panelRef}
         className={`cm-portal cm-ss on${isDesktop && desktopAnchorRect ? ' is-desktop-dropdown' : ''}`}
-        data-boardly-dashboard-sheet="compact"
+        data-boardly-swipe-panel={isDesktop ? undefined : "enter"}
         role="dialog"
         aria-modal={isDesktop ? undefined : true}
         aria-label="Search Boardly"
@@ -714,6 +718,7 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
         }}
         style={panelStyle}
       >
+      {!isDesktop && <SheetDismissGrip label="Close search" onDismiss={() => closeSearch()} />}
       <div className="cm-sbar">
         <button type="button" className="cm-rb" aria-label="Back" onClick={handleBack}>
           <CommonsIcon name="back" size={22} />

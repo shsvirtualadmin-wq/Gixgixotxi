@@ -385,7 +385,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   className="ios-circle-btn text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   aria-label={t('common.close')}
                 >
-                  <X size={18} />
+                  <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
                 </button>
               </div>
 

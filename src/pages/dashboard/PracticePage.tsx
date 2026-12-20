@@ -1026,7 +1026,7 @@ export function PracticePage() {
                   aria-label={t('common.close')}
                   className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
                 >
-                  <X size={16} />
+                  <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
                 </button>
               </div>
 
@@ -1216,7 +1216,7 @@ export function PracticePage() {
                           aria-label={t('common.close')}
                           className="p-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
                         >
-                          <X size={16} />
+                          <span className="boardly-close-word" aria-hidden="true">{t('common.close')}</span>
                         </button>
                       </div>
                     </div>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getBearerToken } from '@/lib/api';
-import { Eye, EyeOff, Trash2, Ban, CheckCircle2, RefreshCw, Lock } from 'lucide-react';
+import { Eye, EyeOff, Trash2, Ban, CheckCircle2, Lock } from 'lucide-react';
 import { normalizeCloudflarePost } from '@/services/commonsService';
 import type { CommonsPost, CommonsReport } from '@/types/commons';
 import { useAuth } from '@/contexts/AuthContext';
@@ -194,16 +194,6 @@ export function AdminCommonsPage() {
       <AdminPageHeader
         title="Commons"
         subtitle="Moderate flagged posts, auto-hidden threads, and repeat authors."
-        actions={
-          <AdminButton
-            variant="secondary"
-            onClick={() => void loadModerationQueue()}
-            disabled={loading}
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </AdminButton>
-        }
       />
 
       <AdminStatGrid

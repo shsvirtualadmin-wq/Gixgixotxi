@@ -23,7 +23,6 @@ import {
   X,
   Bookmark,
   Bot,
-  RotateCcw,
   Flag,
   CheckCircle2,
   AlertTriangle,
@@ -290,7 +289,7 @@ export function TestResultPage() {
         <div className="flex flex-col sm:flex-row flex-wrap justify-center w-full sm:w-auto gap-3 mt-3">
           {missedItems.length > 0 && !retryMissed && (
             <Button variant="primary" size="md" onClick={() => openReview('retry')} className="w-full sm:w-auto justify-center">
-              <RotateCcw size={16} aria-hidden="true" /> Retry missed questions
+               Retry missed questions
             </Button>
           )}
           <PdfDownloadButton
@@ -353,7 +352,6 @@ export function TestResultPage() {
             className="w-full sm:w-auto justify-center"
             style={{ gap: 8 }}
           >
-            <RotateCcw size={16} />
             <span>{t('test.retakeTest')}</span>
           </Button>
 

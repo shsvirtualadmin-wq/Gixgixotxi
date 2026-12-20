@@ -18,7 +18,6 @@ import {
   Activity,
   Layers,
   Download,
-  RefreshCw,
   Play,
   FileText,
   MoreHorizontal,
@@ -1088,7 +1087,7 @@ export const AdminFormulasPage: React.FC = () => {
               className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 shrink-0"
               aria-label="Dismiss notification"
             >
-              <X className="w-4 h-4" />
+              <span className="boardly-close-word" aria-hidden="true">Hide</span>
             </button>
           </div>
         )}
@@ -1133,24 +1132,6 @@ export const AdminFormulasPage: React.FC = () => {
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={() => {
-              loadOverview(true);
-              if (selectedChapter?.id) loadChapterFormulas(selectedChapter.id, true);
-              if (activeTab === 'health') loadHealthTab();
-              if (activeTab === 'reports') loadReportsTab();
-            }}
-            aria-label="Refresh Formula Bank"
-            title="Refresh Formula Bank"
-            className="aqb-icon-btn"
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${
-                loadingInitial || loadingChapterFormulas ? 'animate-spin' : ''
-              }`}
-            />
-          </button>
         </div>
 
         {/* 3. Sticky Primary Action Bar: Red "Add formulas" button + "..." overflow menu in one flex row */}
@@ -1262,15 +1243,6 @@ export const AdminFormulasPage: React.FC = () => {
                       },
                     ]
                   : []),
-                {
-                  id: 'refresh-fb',
-                  label: 'Refresh',
-                  icon: <RefreshCw className="w-4 h-4 text-[var(--text-muted)]" />,
-                  onSelect: () => {
-                    loadOverview(true);
-                    if (selectedChapter?.id) loadChapterFormulas(selectedChapter.id, true);
-                  },
-                },
               ]}
             />
           </div>
@@ -2016,7 +1988,7 @@ export const AdminFormulasPage: React.FC = () => {
                 className="aqb-icon-btn !w-10 !h-10 !min-w-[40px] !min-h-[40px]"
                 aria-label="Close bulk import wizard"
               >
-                <X className="w-4 h-4" />
+                <span className="boardly-close-word" aria-hidden="true">Close</span>
               </button>
             </div>
 

@@ -110,12 +110,9 @@
   color: var(--inbox-accent);
   background: var(--inbox-tint);
 }
-.ntf-root.bd-inbox .bd-inbox-action--icon { width: 44px; padding-inline: 0; }
 .ntf-root.bd-inbox .bd-inbox-action:disabled { opacity: .59; cursor: not-allowed; }
 .ntf-root.bd-inbox .bd-inbox-action:not(:disabled):hover,
 .ntf-root.bd-inbox .bd-inbox-categories button:hover { border-color: var(--inbox-accent); }
-.bd-inbox-spin svg { animation: inbox-spin .85s linear infinite; }
-@keyframes inbox-spin { to { transform: rotate(360deg); } }
 
 .bd-inbox-search {
   display: flex;
@@ -352,7 +349,7 @@
 @media (prefers-reduced-motion: reduce) {
   .bd-inbox *, .bd-inbox *::before, .bd-inbox *::after { animation: none !important; transition: none !important; }
 }
-:is(html.smooth-mode, html[data-smooth-mode='true'], html.low-fx, html[data-low-fx='true']) .bd-inbox :is(.bd-inbox-card, .bd-inbox-spin svg) {
+:is(html.smooth-mode, html[data-smooth-mode='true'], html.low-fx, html[data-low-fx='true']) .bd-inbox .bd-inbox-card {
   animation: none !important;
 }
 
@@ -398,7 +395,6 @@ html.dark:has(.ntf-root.bd-inbox),
 @media (max-width: 470px) {
   .bd-inbox .bd-inbox-hero .bd-inbox-actions { flex: 1 1 100%; flex-wrap: nowrap; }
   .bd-inbox .bd-inbox-actions .bd-inbox-action--mark { min-width: 0; overflow-wrap: anywhere; }
-  .bd-inbox .bd-inbox-actions .bd-inbox-action--icon { flex: 0 0 44px; }
   .bd-inbox .bd-inbox-time { white-space: normal; overflow-wrap: anywhere; }
   .bd-inbox .bd-inbox-meta { row-gap: 5px; }
 }

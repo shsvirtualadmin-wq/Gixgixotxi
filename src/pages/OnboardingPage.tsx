@@ -13,7 +13,7 @@ import {
   readPostLoginRedirect,
   sanitizeRedirectTarget,
 } from '@/utils/routeGuards';
-import { ArrowLeft, AlertCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, AlertCircle } from 'lucide-react';
 
 export function OnboardingPage() {
   const { user, profile, loading: profileLoading, error: profileError, retryFetch } = useUserProfile();
@@ -120,7 +120,6 @@ export function OnboardingPage() {
               onClick={retryFetch}
               className="text-[11px] px-2.5 py-1 rounded bg-[var(--warning)] hover:opacity-90 text-[var(--bg)] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
             >
-              <RefreshCw size={11} />
               Retry
             </button>
           </div>

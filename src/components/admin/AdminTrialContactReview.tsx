@@ -36,7 +36,7 @@ export function AdminTrialContactReview({ onAccount }: { onAccount: (uid: string
       refresh();
       setNotice(status === 'dismissed' ? 'Case dismissed.' : 'Case marked reviewed. Account access did not change.');
     } catch {
-      setNotice('Couldn’t update the case. Refresh and try again.');
+      setNotice('Couldn’t update the case. Please try again.');
     } finally {
       setSaving(null);
     }
@@ -50,10 +50,12 @@ export function AdminTrialContactReview({ onAccount }: { onAccount: (uid: string
         onChange={e => { setFilter(e.target.value as State); setBefore(null); refresh(); }}>
         <option value="open">Open</option><option value="reviewed">Reviewed</option><option value="dismissed">Dismissed</option>
       </select>
-      <button type="button" className={button} onClick={refresh} disabled={saving !== null}>Refresh</button>
     </div>
     {notice && <p role="status">{notice}</p>}
-    {error ? <p role="alert">The review queue couldn’t load. Try Refresh.</p> : !result ? <p role="status">Loading review queue…</p>
+    {error ? <div className="flex flex-wrap items-center gap-2">
+      <p role="alert">The review queue couldn’t load.</p>
+      <button type="button" className={button} onClick={refresh} disabled={saving !== null}>Retry</button>
+    </div> : !result ? <p role="status">Loading review queue…</p>
       : !result.enabled ? <p>Trial contact review isn’t enabled here.</p>
       : result.cases.length === 0 ? <p>No {filter} cases.</p>
       : <ul className="space-y-2">{result.cases.map(row => <li key={row.id} className="rounded-xl border border-[var(--border)] p-3 space-y-2">

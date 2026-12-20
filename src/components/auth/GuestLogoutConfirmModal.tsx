@@ -36,7 +36,7 @@ export const GuestLogoutConfirmModal: React.FC<GuestLogoutConfirmModalProps> = (
           aria-label="Close"
           className="absolute right-4 top-4 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
-          <X className="w-4 h-4" />
+          <span className="boardly-close-word" aria-hidden="true">Close</span>
         </button>
 
         <div className="flex items-center gap-3 mb-4">

@@ -8,7 +8,6 @@ import {
   Lock,
   LogOut,
   Mail,
-  RefreshCw,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -105,7 +104,6 @@ const InlineErrorCard: React.FC<{ message: string; onRetry: () => void; retryLab
         color: 'var(--accent)',
       }}
     >
-      <RefreshCw className="h-3.5 w-3.5" />
       {retryLabel}
     </button>
   </div>
