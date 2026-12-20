@@ -1096,7 +1096,16 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
                 aria-label={item.label}
                 title={item.label}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
-                onPointerDownCapture={() => warmStudentRoute(item.navStoreId ?? 'ai')}
+                onPointerDownCapture={(event) => {
+                  const tab = item.navStoreId ?? 'ai';
+                  const touchIntent = event.isPrimary && event.button === 0 && !isSelected && event.pointerType !== 'mouse';
+                  const network = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+                  if (touchIntent && !network?.saveData && navigator.onLine && ['home', 'commons'].includes(tab)) {
+                    prefetchTabRouteAndData(tab, user?.uid);
+                  } else {
+                    warmStudentRoute(tab);
+                  }
+                }}
                 onPointerEnter={(e) => {
                   if (e.pointerType === 'mouse') prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
                 }}
