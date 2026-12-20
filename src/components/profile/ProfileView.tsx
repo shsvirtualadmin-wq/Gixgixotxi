@@ -570,6 +570,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
   const wallet = useWallet();
+  const [retryingKobans, setRetryingKobans] = useState(false);
   const liveEffectivePlan = useEffectivePlan();
   const { t, formatNumber } = useLanguage();
   const myProBadgeDesign: string | null = null;
@@ -2766,7 +2767,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const shownFollowing = showFollowCount('following', followingCount);
   const followListTotal = followListModal === 'followers' ? shownFollowers : shownFollowing;
   const kobanDisplayCount = isOwnProfile
-    ? (wallet.balanceLoaded && !wallet.walletError ? knownCounter(wallet.kobanBalance) : null)
+    ? knownCounter(wallet.kobanBalance)
     : knownCounter(profile.kobans);
 
   const earned = profileLevels.filter(b=>profileLevel && b.level <= profileLevel.level);
@@ -2920,6 +2921,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {kobanDisplayCount === null ? '—' : formatNumber(kobanDisplayCount)}
                 </strong>
                 <small>Kobans</small>
+                {isOwnProfile && !isGuest && !previewMode && kobanDisplayCount === null && wallet.balanceChecked && (
+                  <button
+                    type="button"
+                    aria-label={`${t('common.retry')}: ${t('dashboard.kobanBalance')}`}
+                    className="mt-1 text-[11px] font-semibold text-[var(--accent)]"
+                    disabled={retryingKobans}
+                    onClick={async () => {
+                      setRetryingKobans(true);
+                      try { await wallet.refreshKobans(); }
+                      finally { setRetryingKobans(false); }
+                    }}
+                  >
+                    {retryingKobans ? t('common.loading') : t('common.retry')}
+                  </button>
+                )}
               </div>
             </div>
 

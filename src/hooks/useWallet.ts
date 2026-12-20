@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   collection,
   limit,
@@ -36,8 +37,10 @@ import {
   measureRequest,
   setCachedEquippedLoadout,
   setCachedKobans,
+  subscribeKobans,
 } from '@/utils/userStateSource';
 import type { EquippedCosmetics } from '@/types';
+import { readKobanBalance } from '@/utils/readKobanBalance';
 
 export interface WalletDoc {
   balance: number;
@@ -68,6 +71,34 @@ const sessionInventoryConfirmed: { [uid: string]: boolean | undefined } = {};
 const inFlightWalletPromises: {
   [uid: string]: Promise<{ wallet: WalletDoc; confirmed: boolean; error: string | null }> | undefined;
 } = {};
+const inFlightBalanceReads = new Map<string, Promise<void>>();
+
+function fetchKobanBalance(uid: string): Promise<void> {
+  if (auth.currentUser?.uid !== uid || uid.startsWith('guest_')) return Promise.resolve();
+  const existing = inFlightBalanceReads.get(uid);
+  if (existing) return existing;
+  const initialSnapshot = getKobans(uid).updatedAt;
+  const readPrivateDocument = async (collectionName: 'wallets' | 'users') => {
+    const result = await measureRequest(
+      `wallet:balance-${collectionName}`,
+      () => getDocFromServer(doc(db, collectionName, uid)),
+      4500
+    );
+    return result.exists() ? result.data() : null;
+  };
+  const pending = readKobanBalance(readPrivateDocument('wallets'), readPrivateDocument('users'))
+    .then(balance => {
+      if (balance === null || auth.currentUser?.uid !== uid) return;
+      // Do not overwrite a purchase/reward/other confirmed update that
+      // arrived while these requests were in flight.
+      if (getKobans(uid).updatedAt !== initialSnapshot) return;
+      setCachedKobans(uid, balance);
+    })
+    .finally(() => inFlightBalanceReads.delete(uid));
+  inFlightBalanceReads.set(uid, pending);
+  return pending;
+}
+
 const inFlightSingleItemPurchases = new Set<string>();
 const walletSubscribers = new Set<
   (uid: string, doc: WalletDoc, confirmed: boolean) => void
@@ -243,6 +274,8 @@ export function useWallet() {
     authStatus === 'loading' || (Boolean(user?.uid) && !initialMeta.hasConfirmedInventory)
   );
   const [walletError, setWalletError] = useState<string | null>(null);
+  const [, setKobanVersion] = useState(0);
+  const [balanceCheckedUid, setBalanceCheckedUid] = useState<string | null>(null);
   const walletRef = useRef(wallet);
   walletRef.current = wallet;
 
@@ -650,13 +683,21 @@ export function useWallet() {
       }
     };
     walletSubscribers.add(onSub);
-
     let active = true;
+    const unsubscribeBalance = subscribeKobans(user.uid, () => setKobanVersion(version => version + 1));
+    if (!cachedSnap.loaded) {
+      void fetchKobanBalance(user.uid).finally(() => {
+        if (active) setBalanceCheckedUid(user.uid);
+      });
+    }
     let balanceRetry: number | undefined;
     void fetchWallet(user.uid, false).then(() => {
       if (!active || getKobans(user.uid).loaded) return;
       balanceRetry = window.setTimeout(() => {
-        if (active && !getKobans(user.uid).loaded) void fetchWallet(user.uid, false);
+        if (active && !getKobans(user.uid).loaded) {
+          void fetchKobanBalance(user.uid);
+          void fetchWallet(user.uid, false);
+        }
       }, 1200);
     });
 
@@ -680,6 +721,7 @@ export function useWallet() {
     window.addEventListener('boardly:plan-refresh', handleWalletRefresh);
     return () => {
       walletSubscribers.delete(onSub);
+      unsubscribeBalance();
       active = false;
       if (balanceRetry !== undefined) window.clearTimeout(balanceRetry);
       window.removeEventListener('boardly:wallet-refresh', handleWalletRefresh);
@@ -1066,9 +1108,13 @@ export function useWallet() {
     [user?.uid, isSuperAdminUser]
   );
 
+  const refreshKobans = useCallback(async () => {
+    if (authStatus === 'authenticated' && user?.uid) await fetchKobanBalance(user.uid);
+  }, [authStatus, user?.uid]);
+
   const refreshWallet = useCallback(async () => {
     if (authStatus === 'authenticated' && user?.uid) {
-      await fetchWallet(user.uid, true);
+      await Promise.all([fetchKobanBalance(user.uid), fetchWallet(user.uid, true)]);
     }
   }, [authStatus, user?.uid, fetchWallet]);
 
@@ -1085,6 +1131,7 @@ export function useWallet() {
     balance: resolvedBalance,
     kobanBalance: resolvedBalanceLoaded ? resolvedBalance : null,
     balanceLoaded: resolvedBalanceLoaded,
+    balanceChecked: Boolean(user?.uid && balanceCheckedUid === user.uid),
     inventoryLoaded,
     walletError,
     owned: wallet.owned,
@@ -1097,5 +1144,6 @@ export function useWallet() {
     purchaseCosmetic,
     purchaseCosmeticBatch,
     refreshWallet,
+    refreshKobans,
   };
 }
