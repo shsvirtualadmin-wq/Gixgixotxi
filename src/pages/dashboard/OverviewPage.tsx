@@ -1,3 +1,4 @@
+import greetingOwl from './greeting-owl.png?inline';
 import { AnswerSplit } from '@/components/test/AnswerSplit';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { mockBooklet } from '@/components/test/mockBooklet';
@@ -1102,7 +1103,7 @@ export function OverviewPage() {
       <div className="db-wrap study-home">
         <header className="study-welcome">
           <div className="bodi-greeting">
-            <img src="/bodi-192.png" width={56} height={56} alt="" />
+            <img src={greetingOwl} width={56} height={56} alt="" />
             <div className="study-greeting-copy">
               <h1 className="db-h1">{greetingHeading ?? 'Welcome'}</h1>
               <p>Ready to practice today?</p>
