@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AiMentorIcon, DashboardAiMentorIconScope } from '../src/components/ai/AiMentorIcon.tsx';
 
-test('the drawn dashboard mascot stays the same size and needs no external image request', () => {
+test('the dashboard outline inherits its control color and needs no image request', () => {
   const markup = renderToStaticMarkup(
     createElement(DashboardAiMentorIconScope, {
       enabled: true,
@@ -15,7 +15,9 @@ test('the drawn dashboard mascot stays the same size and needs no external image
   assert.match(markup, /width="16" height="16" viewBox="0 0 32 32"/);
   assert.match(markup, /class="mentor-trigger"/);
   assert.match(markup, /aria-hidden="true"/);
-  assert.match(markup, /data-mentor-art="drawn"/);
+  assert.match(markup, /data-mentor-art="drawn" data-mentor-style="outline"/);
+  assert.match(markup, /fill="none" stroke="currentColor" stroke-width="2.4"/);
+  assert.doesNotMatch(markup, /(?:stroke|fill)="#[0-9a-f]{3,8}"/i);
   assert.doesNotMatch(markup, /<image |webp/);
 });
 
