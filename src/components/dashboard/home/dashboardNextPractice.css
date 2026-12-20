@@ -74,32 +74,14 @@
   .db-next-practice-button:active { transform: none; }
 }
 
-/* Live Arena toast floats above the dock without blocking the rest of the dashboard. */
-.db-arena-launch { margin-block-start: 12px; }
-.db-root .db-arena-launch > button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  text-align: start;
-  padding: 9px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 700;
-  cursor: pointer;
-}
-.db-arena-launch svg { flex: none; color: var(--accent-text); }
-.db-arena-launch-action { margin-inline-start: auto; color: var(--text-muted); font-size: .78rem; }
+/* Arena lives outside document flow, below the shared top header. */
 .db-arena-spotlight {
   position: fixed;
   z-index: 45;
   inset-inline-end: max(14px, env(safe-area-inset-right));
-  inset-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+  inset-block-start: calc(var(--bah-height, 58px) + var(--boardly-top-strip-h, 0px) + 10px);
   inline-size: min(410px, calc(100vw - 28px));
-  max-block-size: min(70vh, calc(100dvh - 96px));
+  max-block-size: min(65vh, calc(100dvh - 96px));
   overflow: auto;
   overscroll-behavior: contain;
   display: grid;
@@ -110,9 +92,17 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 12px 35px rgba(20, 21, 25, .17);
+  opacity: 0;
+  transform: translateY(-24px) scale(.975);
+  pointer-events: none;
+}
+.db-arena-spotlight[data-open="true"] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
 }
 @media (min-width: 1024px) {
-  .db-arena-spotlight { inset-inline-end: 24px; inset-block-end: 24px; }
+  .db-arena-spotlight { inset-inline-end: 24px; }
 }
 .db-arena-spotlight-header, .db-arena-spotlight-footer {
   display: flex;
@@ -205,21 +195,17 @@
   font-size: .75rem;
   font-variant-numeric: tabular-nums;
 }
-:is(.db-arena-spotlight, .db-arena-launch) :is(button, a):focus-visible {
+.db-arena-spotlight :is(button, a):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"]) .db-arena-spotlight {
-    animation: db-arena-toast-in 520ms cubic-bezier(.19, .85, .25, 1) both;
+    transition: opacity 480ms cubic-bezier(.25,.85,.3,1), transform 480ms cubic-bezier(.25,.85,.3,1);
   }
   html:not(.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"]) .db-arena-spotlight-feature {
     animation: db-arena-toast-content 260ms ease-out both;
   }
-}
-@keyframes db-arena-toast-in {
-  from { opacity: 0; transform: translateY(24px) scale(.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes db-arena-toast-content {
   from { opacity: .4; transform: translateY(3px); }

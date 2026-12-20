@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -32,6 +32,66 @@ function ArenaStartReminder({ startedAt }: { startedAt: number }) {
   </div>;
 }
 
+function FloatingArenaNotice({ children, onDismiss }: { children: ReactNode; onDismiss: () => void }) {
+  const last = useRef<ReactNode>(null);
+  const [entered, setEntered] = useState(false);
+  const [, clearExit] = useReducer((tick: number) => tick + 1, 0);
+  const hasContent = Boolean(children);
+  const exiting = !hasContent;
+  const finishExit = () => {
+    if (!last.current) return;
+    last.current = null;
+    clearExit();
+  };
+
+  useLayoutEffect(() => {
+    if (children) last.current = children;
+  }, [children]);
+
+  useEffect(() => {
+    if (!hasContent) {
+      setEntered(false);
+      if (!last.current) return;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.documentElement.matches('.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"]');
+      const timeout = window.setTimeout(finishExit, reduced ? 0 : 580);
+      return () => window.clearTimeout(timeout);
+    }
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => setEntered(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [hasContent]);
+
+  if (typeof document === 'undefined' || (!children && !last.current)) return null;
+  return createPortal(
+    <section
+      className="db-arena-spotlight"
+      id="db-arena-floating-alert"
+      aria-labelledby="db-arena-notice-title"
+      aria-hidden={exiting || undefined}
+      inert={exiting}
+      data-open={hasContent && entered}
+      onTransitionEnd={event => {
+        if (exiting && event.target === event.currentTarget && event.propertyName === 'opacity') finishExit();
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !exiting) {
+          event.stopPropagation();
+          onDismiss();
+        }
+      }}
+    >
+      {children || last.current}
+    </section>,
+    document.body,
+  );
+}
+
 interface DashboardCoPilotProps {
   weakChapters: readonly D1WeakChapterItem[];
   questionsSolved: number;
@@ -51,8 +111,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
 }: DashboardCoPilotProps) {
   const [expanded, setExpanded] = useState(true);
   const [reminderStart, setReminderStart] = useState<number | null>(null);
-  const reopen = useRef<HTMLButtonElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
+  const focusReturn = useRef<HTMLSpanElement>(null);
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [clockRevision, refreshClock] = useReducer((tick: number) => tick + 1, 0);
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
@@ -105,50 +164,30 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
     if (showStartReminder) setReminderStart(previous => previous ?? Date.now());
   }, [showStartReminder]);
 
-  // A request that has not settled is not evidence that there are no live tests.
-  if (waitingForPublic || waitingForAttempts) {
-    return (
-      <section className="db-c db-next-practice db-next-practice-loading" aria-label="Up next" aria-busy="true" data-boardly-motion-static>
-        <span className="db-next-practice-loading-label">Up next</span>
-        <span role="status">{publicTests.isPaused ? 'Waiting for a connection…' : 'Checking live mocks…'}</span>
-      </section>
-    );
-  }
-
-  if (live.length > 0) {
+  const waiting = waitingForPublic || waitingForAttempts;
+  const selected = waiting ? undefined : live[activeIndex];
+  const dismiss = () => {
+    setExpanded(false);
+    if (document.activeElement?.closest('#db-arena-floating-alert')) {
+      focusReturn.current?.focus({ preventScroll: true });
+    }
+  };
+  let notice: ReactNode = null;
+  if (selected && expanded) {
     const index = activeIndex;
-    const { test, closesAt } = live[index];
+    const { test, closesAt } = selected;
     const showAdjacent = (offset: number) => {
       setSelectedTestId(live[(index + offset + live.length) % live.length].test.id);
     };
-    return (
-      <div className="db-arena-launch">
-        <button
-          type="button"
-          ref={reopen}
-          aria-expanded={expanded}
-          aria-controls={expanded ? 'db-arena-floating-alert' : undefined}
-          onClick={() => {
-            setExpanded(value => !value);
-            if (!expanded) window.requestAnimationFrame(() => close.current?.focus());
-          }}
-        >
-          <Trophy size={17} aria-hidden="true" />
-          <span>{live.length === 1 ? '1 live Arena mock' : `${live.length} live Arena mocks`}</span>
-          <span className="db-arena-launch-action">{expanded ? 'Hide alert' : 'Show alert'}</span>
-        </button>
-        {expanded && typeof document !== 'undefined' && createPortal(
-          <section className="db-arena-spotlight" id="db-arena-floating-alert" aria-labelledby="db-next-practice-title">
+    notice = (
+      <>
             <header className="db-arena-spotlight-header">
               <span className="db-arena-spotlight-brand"><Trophy size={17} aria-hidden="true" /> Boardly Arena</span>
               <span className="db-arena-spotlight-live">Live now</span>
-              <button type="button" ref={close} className="db-arena-spotlight-close" aria-label="Dismiss Arena alert" onClick={() => {
-                setExpanded(false);
-                reopen.current?.focus({ preventScroll: true });
-              }}><X size={19} aria-hidden="true" /></button>
+              <button type="button" className="db-arena-spotlight-close" aria-label="Dismiss Arena alert" onClick={dismiss}><X size={19} aria-hidden="true" /></button>
             </header>
             <div className="db-arena-spotlight-feature" key={test.id}>
-              <h2 id="db-next-practice-title">{test.title}</h2>
+              <h2 id="db-arena-notice-title">{test.title}</h2>
               <div className="db-arena-spotlight-time">
                 <Clock3 size={20} aria-hidden="true" />
                 {closesAt !== null ? (
@@ -183,10 +222,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
                 </nav>
               )}
             </footer>
-          </section>,
-          document.body,
-        )}
-      </div>
+      </>
     );
   }
 
@@ -199,6 +235,15 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
       ? 'Pick an exam or topic for your first practice set.'
       : 'Choose a focused set or a full university mock.';
   return (
+    <>
+      <span ref={focusReturn} className="sr-only" tabIndex={-1}>Dashboard</span>
+      <FloatingArenaNotice onDismiss={dismiss}>{notice}</FloatingArenaNotice>
+      {waiting ? (
+        <section className="db-c db-next-practice db-next-practice-loading" aria-label="Up next" aria-busy="true" data-boardly-motion-static>
+          <span className="db-next-practice-loading-label">Up next</span>
+          <span role="status">{publicTests.isPaused ? 'Waiting for a connection…' : 'Checking live mocks…'}</span>
+        </section>
+      ) : !selected ? (
     <section className="db-c db-next-practice" aria-labelledby="db-next-practice-title">
       <div className="db-next-practice-marker" aria-hidden="true"><BookOpenCheck size={21} /></div>
       <div className="db-next-practice-copy">
@@ -211,5 +256,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
         {target ? 'Practice this topic' : 'Open practice'} <ArrowRight aria-hidden="true" size={17} />
       </button>
     </section>
+      ) : null}
+    </>
   );
 });
