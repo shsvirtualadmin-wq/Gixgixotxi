@@ -261,8 +261,9 @@
   margin: 14px 0 4px;
   padding: 10px 16px;
   border-radius: 22px 22px 6px 22px;
-  background: linear-gradient(135deg, var(--ac), color-mix(in srgb, var(--ac) 55%, #000));
-  color: #fff;
+  background: var(--in);
+  border: 1px solid var(--line);
+  color: var(--ink);
   animation: bai-in 0.3s both;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -277,9 +278,12 @@
 }
 
 .bai-u-att {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--card);
   padding: 2px 9px;
   border-radius: 999px;
 }
@@ -1017,23 +1021,32 @@
 }
 
 .bai-att-pill {
+  max-width: 100%;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 0 0 0 10px;
   border-radius: 14px;
   background: var(--in);
   font-size: 12.5px;
   font-weight: 600;
 }
 
+.bai-att-pill > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+}
+
 .bai-att-pill button {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--line) !important;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: transparent !important;
   color: var(--ink) !important;
 }
 
@@ -2413,7 +2426,9 @@
   justify-content: space-between;
   padding: 14px;
   min-height: 64px;
-  background: linear-gradient(120deg, color-mix(in srgb,var(--ac) 6%,transparent), transparent),var(--card);
+  background: var(--card);
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 1px solid var(--line);
   border-radius: 18px;
 }
@@ -2446,4 +2461,31 @@
   .bai-root .bai-starters button { transition: border-color 160ms ease, scale 160ms ease; }
   .bai-root .bai-starters button:active { scale: .97; }
   .bai-root .bai-cm { transition: border-color 180ms ease; }
+}
+
+.bai-root .bai-a-body :is(table, .katex-display) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.bai-root .bai-a-body :is(th, td) {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+.bai-root .bai-a-body th { background: var(--in); }
+.bai-root :is(.bai-starters button, .bai-history-link, .bai-att-pill button, .bai-send):focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .bai-root .bai-row { gap: 4px; }
+  .bai-root .bai-u { max-width: 90%; padding: 10px 13px; }
+  .bai-root .bai-a { gap: 7px; }
+  .bai-root .bai-starters { gap: 8px; }
+  .bai-root .bai-starters button { padding: 10px; line-height: 1.35; }
+}
+@media (max-width: 340px) {
+  .bai-root .bai-starters { grid-template-columns: minmax(0, 1fr); }
+  .bai-root .bai-starters button { min-height: 44px; }
 }
