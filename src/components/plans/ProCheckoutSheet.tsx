@@ -11,6 +11,7 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
+import './ProCheckoutSheet.css';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import { useAuth } from '@/contexts/AuthContext';
@@ -33,7 +34,6 @@ import {
 } from '@/lib/planTier';
 import {
   PAYMENT_METHODS_LIST,
-  PAYMENT_METHODS_PAIR_LABEL,
   type PaymentMethodId,
 } from '@/constants/branding';
 import {
@@ -168,7 +168,8 @@ export function ProCheckoutSheet({
   }, [open]);
 
   const handleSelectPlan = (nextPlanId: ProPlanId) => {
-    if (submitting) return;
+    if (submitting || nextPlanId === selectedPlanId) return;
+    setTidInput('');
     setSelectedPlanId(nextPlanId);
     setErrorMsg(null);
     setIdempotencyKey(
@@ -236,6 +237,12 @@ export function ProCheckoutSheet({
   const neededKobans = isBalanceReady ? Math.max(0, effectiveKobans - safeBalance) : 0;
   const balanceAfterKobans = isBalanceReady ? Math.max(0, safeBalance - effectiveKobans) : 0;
 
+  useEffect(() => {
+    if (open && !submitting && !completedState && paymentOption === 'kobans' && isBalanceReady && !hasEnoughKobans) {
+      setPaymentOption('pkr');
+    }
+  }, [open, submitting, completedState, paymentOption, isBalanceReady, hasEnoughKobans]);
+
   const activePkrConfig = useMemo(
     () =>
       PAYMENT_METHODS_LIST.find((m) => m.id === selectedPkrMethod) ||
@@ -247,8 +254,13 @@ export function ProCheckoutSheet({
     return <GuestProBlockedView variant="sheet" onClose={onClose} />;
   }
 
-  const handleCopy = (value: string, label: string) => {
-    void navigator.clipboard?.writeText(value);
+  const handleCopy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      setErrorMsg('Copy unavailable. Select the account details to copy them manually.');
+      return;
+    }
     setCopiedField(label);
     window.setTimeout(() => setCopiedField(null), 1800);
   };
@@ -585,100 +597,30 @@ export function ProCheckoutSheet({
           )}
         </div>
       ) : (
-        <div className="space-y-4">
-          {/* 1. Pass Switch (Monthly | Annual for selected tier) */}
-          <div
-            role="tablist"
-            aria-label={t('plans.choosePassDuration')}
-            className="grid grid-cols-2 gap-1.5 rounded-full p-1.5"
-            style={{
-              backgroundColor: 'var(--bg)',
-              border: '1px solid var(--border)',
-            }}
-          >
-            {tierPlanPair.map((pid) => {
-              const p = catalog[pid];
-              const active = selectedPlanId === pid;
-              const isAnn = p.slug === 'annual';
-              const annualSavingsText = isAnn ? annualPkrSavingsLabel(p) : "";
+        <div className="checkout-body space-y-4">
+          <div className="checkout-cycles" role="group" aria-label={t('plans.choosePassDuration')}>
+            {tierPlanPair.map(pid => {
+              const option = catalog[pid];
+              const annual = option.slug === 'annual';
+              const savings = annual && annualPkrSavingsLabel(option);
               return (
-                <button
-                  key={pid}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => void handleSelectPlan(pid)}
-                  className="min-h-[44px] rounded-full px-2 sm:px-3 py-1.5 text-[11.5px] sm:text-[13px] font-semibold leading-tight transition-colors cursor-pointer ltr-nums inline-flex flex-wrap items-center justify-center gap-1"
-                  style={
-                    active
-                      ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
-                      : { backgroundColor: 'transparent', color: 'var(--text-muted)' }
-                  }
-                >
-                  {isAnn ? (
-                    <>
-                      <span>Yearly ({formatPKR(p.price_pkr)})</span>
-                      {annualSavingsText && <span
-                        className="rounded-full px-1.5 py-0.5 text-[9.5px] sm:text-[10.5px] font-bold leading-none whitespace-nowrap"
-                        style={{ backgroundColor: '#10b981', color: '#ffffff' }}
-                      >
-                        {annualSavingsText}
-                      </span>}
-                    </>
-                  ) : (
-                    t('plans.monthlyTabPrice', {
-                      price: formatPKR(p.price_pkr),
-                    })
-                  )}
+                <button key={pid} type="button" disabled={submitting}
+                  aria-pressed={selectedPlanId === pid} onClick={() => handleSelectPlan(pid)}>
+                  <span>{annual ? 'Yearly' : t('plans.monthly')}</span>
+                  <strong>{formatPKR(option.price_pkr)}</strong>
+                  {savings && <small>{savings}</small>}
                 </button>
               );
             })}
           </div>
 
-          {/* 2. Summary Card (including Pro->Plus credit preview) */}
-          <div
-            className="overflow-hidden rounded-[24px]"
-            style={{
-              backgroundColor: 'var(--bg)',
-              border: isPlusCheckout
-                ? '1px solid rgba(245, 158, 11, 0.45)'
-                : '1px solid var(--border)',
-            }}
-          >
-            <div
-              className="flex items-center justify-between gap-3 px-4 py-3.5"
-              style={{ borderBottom: '1px solid var(--border)' }}
-            >
-              <span className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
-                {t('plans.planLabel')}
-              </span>
-              <span
-                className="inline-flex items-center gap-1.5 text-end text-[14px] font-semibold"
-                style={{ color: isPlusCheckout ? 'var(--koban)' : 'var(--text)' }}
-              >
-                {isPlusCheckout && <Sparkles className="h-3.5 w-3.5" />}
-                <span>{plan.name}</span>
-              </span>
+          <div className="checkout-receipt" aria-live="polite">
+            <div className="checkout-total">
+              <span>{t('plans.exactAmount')}</span>
+              <strong key={selectedPlanId + paymentOption}>
+                {paymentOption === 'kobans' ? `${formatNumber(effectiveKobans)} Kobans` : formatPKR(effectivePkr)}
+              </strong>
             </div>
-
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5"
-              style={{ borderBottom: '1px solid var(--border)' }}
-            >
-              <span className="text-[13.5px] sm:text-[14px]" style={{ color: 'var(--text-muted)' }}>
-                {t('plans.priceAndKobanEquivalent')}
-              </span>
-              <span
-                className="text-end text-[13px] sm:text-[14px] font-semibold tabular-nums ltr-nums whitespace-nowrap"
-                style={{ color: 'var(--text)' }}
-              >
-                {formatPKR(effectivePkr)} ·{' '}
-                <span style={{ color: 'var(--koban)' }}>
-                  {formatNumber(effectiveKobans)} Kobans
-                </span>
-              </span>
-            </div>
-
             {(expiryPreview.replacesActivePro || eligibility.isUpgradeFromProToPlus) && (
               <div
                 className="flex items-center justify-between gap-3 px-4 py-3"
@@ -723,346 +665,184 @@ export function ProCheckoutSheet({
             </div>
           </div>
 
-          {/* 3. Payment Method Radio Rows */}
-          <div className="space-y-2.5">
-            <div className="px-1 text-[13px] font-medium" style={{ color: 'var(--text-muted)' }}>
-              {t('plans.paymentMethod')}
+          <section className="space-y-3">
+            <h3 className="text-[15px] font-bold">{t('plans.paymentMethod')}</h3>
+            <div className="checkout-methods" role="group" aria-label={t('plans.paymentMethod')}>
+              <button type="button" disabled={submitting || !hasEnoughKobans}
+                aria-pressed={paymentOption === 'kobans'}
+                onClick={() => { setPaymentOption('kobans'); setErrorMsg(null); }}>
+                <KobanIcon size={19} decorative />
+                Kobans
+              </button>
+              {PAYMENT_METHODS_LIST.map(method => (
+                <button key={method.id} type="button" disabled={submitting}
+                  aria-pressed={paymentOption === 'pkr' && selectedPkrMethod === method.id}
+                  onClick={() => {
+                    if (method.id !== selectedPkrMethod) setTidInput('');
+                    setSelectedPkrMethod(method.id);
+                    setPaymentOption('pkr');
+                    setCopiedField(null);
+                    setErrorMsg(null);
+                  }}>
+                  <CreditCard size={19} />
+                  {method.displayName}
+                </button>
+              ))}
             </div>
-
-              {/* Option A: Pay with Kobans (Instant) */}
+            <div className="checkout-balance">
+              <span>{t('plans.yourBalanceLabel')} {isBalanceReady ? `${formatNumber(safeBalance)} Kobans` : t('plans.loadingKobansBalance')}</span>
+              {paymentOption === 'kobans' && hasEnoughKobans && (
+                <strong>{t('plans.instant')} · {t('plans.afterBalance', { amount: formatNumber(balanceAfterKobans) })}</strong>
+              )}
+              {paymentOption !== 'kobans' && <span>{formatNumber(effectiveKobans)} Kobans · {plan.name}</span>}
+            </div>
+            {isBalanceReady && !hasEnoughKobans && (
               <div
-                role="radio"
-                aria-checked={paymentOption === 'kobans' && hasEnoughKobans}
-                aria-disabled={!hasEnoughKobans}
-                tabIndex={hasEnoughKobans ? 0 : -1}
-                onClick={() => {
-                  if (hasEnoughKobans && !submitting) {
-                    setPaymentOption('kobans');
-                    setErrorMsg(null);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if ((e.key === 'Enter' || e.key === ' ') && hasEnoughKobans && !submitting) {
-                    e.preventDefault();
-                    setPaymentOption('kobans');
-                    setErrorMsg(null);
-                  }
-                }}
-                className={`rounded-[24px] p-4 transition-colors ${
-                  hasEnoughKobans ? 'cursor-pointer' : 'opacity-80'
-                }`}
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
                 style={{
-                  backgroundColor: 'var(--bg)',
-                  border:
-                    paymentOption === 'kobans' && hasEnoughKobans
-                      ? '1.5px solid var(--accent)'
-                      : '1px solid var(--border)',
+                  backgroundColor: 'var(--card)',
+                  border: '1px solid var(--border)',
                 }}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
-                      style={{
-                        borderColor:
-                          paymentOption === 'kobans' && hasEnoughKobans
-                            ? 'var(--accent)'
-                            : 'var(--border)',
-                        backgroundColor:
-                          paymentOption === 'kobans' && hasEnoughKobans
-                            ? 'var(--accent)'
-                            : 'transparent',
-                      }}
-                    >
-                      {paymentOption === 'kobans' && hasEnoughKobans && (
-                        <Check className="h-3 w-3 text-white" strokeWidth={3} />
-                      )}
+                <span className="text-[13px] font-medium" style={{ color: 'var(--koban)' }}>
+                  {t('plans.needMoreKobans', { amount: formatNumber(neededKobans) })}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenGetKobans(Math.max(500, Math.ceil(neededKobans / 100) * 100));
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  <KobanIcon size={13} decorative />
+                  <span>{t('kobans.getKobans')}</span>
+                </button>
+              </div>
+            )}
+
+            {paymentOption === 'pkr' && (
+              <div className="checkout-transfer space-y-3">
+                <p className="flex items-center gap-2 text-[13px] text-[var(--text-muted)]">
+                  <Clock size={15} /> {t('plans.manuallyVerified24h')}
+                </p>
+                <div
+                  className="space-y-2.5 rounded-2xl p-3.5 text-[13px]"
+                  style={{
+                    backgroundColor: 'var(--card)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span style={{ color: 'var(--text-muted)' }}>{t('plans.exactAmount')}</span>
+                    <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--accent)' }}>
+                      {formatPKR(effectivePkr)}
                     </span>
+                  </div>
 
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
-                          {t('plans.payWithKobans')}
-                        </span>
-                        <span
-                          className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                          style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success)' }}
-                        >
-                          {t('plans.instant')}
-                        </span>
-                      </div>
-
-                      <div className="mt-1 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                        {t('plans.yourBalanceLabel')}{' '}
-                        {!isBalanceReady ? (
-                          <span
-                            className="inline-block h-3.5 w-14 align-middle animate-pulse rounded-full"
-                            style={{ backgroundColor: 'var(--skeleton)' }}
-                            aria-label={t('plans.loadingKobansBalance')}
-                          />
+                  <div className="flex items-center justify-between gap-2">
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      {t('plans.methodAccount', { method: activePkrConfig.displayName })}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="font-semibold select-all tabular-nums ltr-nums"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        {activePkrConfig.accountNumber}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopy(activePkrConfig.accountNumber, 'accountNumber')
+                        }
+                        className="inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 text-[12px] font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg)',
+                          border: '1px solid var(--border)',
+                          color: copiedField === 'accountNumber' ? 'var(--success)' : 'var(--text)',
+                        }}
+                      >
+                        {copiedField === 'accountNumber' ? (
+                          <>
+                            <Check className="h-3 w-3" />
+                            {t('common.copied')}
+                          </>
                         ) : (
-                          <strong className="ltr-nums" style={{ color: 'var(--text)' }}>
-                            {formatNumber(safeBalance)} Kobans
-                          </strong>
+                          <>
+                            <Copy className="h-3 w-3" />
+                            {t('common.copy')}
+                          </>
                         )}
-                        {hasEnoughKobans && (
-                          <span className="ltr-nums">
-                            {' '}· {t('plans.afterBalance', { amount: formatNumber(balanceAfterKobans) })}
-                          </span>
-                        )}
-                      </div>
+                      </button>
                     </div>
                   </div>
 
-                  <span
-                    className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold tabular-nums ltr-nums"
-                    style={{ color: 'var(--koban)' }}
-                  >
-                    <KobanIcon size={14} decorative />
-                    {formatNumber(effectiveKobans)}
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span style={{ color: 'var(--text-muted)' }}>{t('plans.accountTitle')}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold select-all" style={{ color: 'var(--text)' }}>
+                        {activePkrConfig.accountTitle}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopy(activePkrConfig.accountTitle, 'accountTitle')
+                        }
+                        className="inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 text-[12px] font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg)',
+                          border: '1px solid var(--border)',
+                          color: copiedField === 'accountTitle' ? 'var(--success)' : 'var(--text)',
+                        }}
+                      >
+                        {copiedField === 'accountTitle' ? (
+                          <>
+                            <Check className="h-3 w-3" />
+                            {t('common.copied')}
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            {t('common.copy')}
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
-                {isBalanceReady && !hasEnoughKobans && (
-                  <div
-                    className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="pro-tid-input"
+                    className="block ps-1 text-[13px] font-medium"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    {t('plans.transactionIdTid')}
+                  </label>
+                  <input
+                    id="pro-tid-input"
+                    type="text"
+                    dir="ltr"
+                    disabled={submitting}
+                    value={tidInput}
+                    onChange={(e) => {
+                      setTidInput(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder={t('plans.tidPlaceholder')}
+                    className="h-[48px] w-full rounded-full px-4 text-[14px] outline-none placeholder:text-[var(--placeholder)]"
                     style={{
                       backgroundColor: 'var(--card)',
                       border: '1px solid var(--border)',
+                      color: 'var(--text)',
                     }}
-                  >
-                    <span className="text-[13px] font-medium" style={{ color: 'var(--koban)' }}>
-                      {t('plans.needMoreKobans', { amount: formatNumber(neededKobans) })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenGetKobans(Math.max(500, Math.ceil(neededKobans / 100) * 100));
-                      }}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-white cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent)' }}
-                    >
-                      <KobanIcon size={13} decorative />
-                      <span>{t('kobans.getKobans')}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Option B: Pay with JazzCash / Opay */}
-              <div
-                role="radio"
-                aria-checked={paymentOption === 'pkr'}
-                tabIndex={0}
-                onClick={() => {
-                  if (!submitting) {
-                    setPaymentOption('pkr');
-                    setErrorMsg(null);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if ((e.key === 'Enter' || e.key === ' ') && !submitting) {
-                    e.preventDefault();
-                    setPaymentOption('pkr');
-                    setErrorMsg(null);
-                  }
-                }}
-                className="rounded-[24px] p-4 transition-colors cursor-pointer space-y-3.5"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border:
-                    paymentOption === 'pkr'
-                      ? '1.5px solid var(--accent)'
-                      : '1px solid var(--border)',
-                }}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
-                      style={{
-                        borderColor:
-                          paymentOption === 'pkr' ? 'var(--accent)' : 'var(--border)',
-                        backgroundColor:
-                          paymentOption === 'pkr' ? 'var(--accent)' : 'transparent',
-                      }}
-                    >
-                      {paymentOption === 'pkr' && (
-                        <Check className="h-3 w-3 text-white" strokeWidth={3} />
-                      )}
-                    </span>
-
-                    <div className="min-w-0">
-                      <div className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
-                        {t('plans.payWithMethods', { methods: PAYMENT_METHODS_PAIR_LABEL })}
-                      </div>
-                      <p className="mt-0.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                        {t('plans.manuallyVerified24h')}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span
-                    className="shrink-0 text-[14px] font-semibold tabular-nums ltr-nums"
-                    style={{ color: 'var(--text)' }}
-                  >
-                    {formatPKR(effectivePkr)}
-                  </span>
+                  />
                 </div>
-
-                {paymentOption === 'pkr' && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="space-y-3 border-t pt-3.5 cursor-default"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <div className="grid grid-cols-2 gap-2">
-                      {PAYMENT_METHODS_LIST.map((m) => {
-                        const active = selectedPkrMethod === m.id;
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => setSelectedPkrMethod(m.id)}
-                            className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold cursor-pointer"
-                            style={
-                              active
-                                ? {
-                                    backgroundColor: 'var(--card)',
-                                    border: '1.5px solid var(--accent)',
-                                    color: 'var(--text)',
-                                  }
-                                : {
-                                    backgroundColor: 'var(--card)',
-                                    border: '1px solid var(--border)',
-                                    color: 'var(--text-muted)',
-                                  }
-                            }
-                          >
-                            <CreditCard className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                            <span>{m.displayName}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div
-                      className="space-y-2.5 rounded-2xl p-3.5 text-[13px]"
-                      style={{
-                        backgroundColor: 'var(--card)',
-                        border: '1px solid var(--border)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span style={{ color: 'var(--text-muted)' }}>{t('plans.exactAmount')}</span>
-                        <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--accent)' }}>
-                          {formatPKR(effectivePkr)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <span style={{ color: 'var(--text-muted)' }}>
-                          {t('plans.methodAccount', { method: activePkrConfig.displayName })}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="font-semibold select-all tabular-nums ltr-nums"
-                            style={{ color: 'var(--text)' }}
-                          >
-                            {activePkrConfig.accountNumber}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopy(activePkrConfig.accountNumber, 'accountNumber')
-                            }
-                            className="inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 text-[12px] font-medium cursor-pointer"
-                            style={{
-                              backgroundColor: 'var(--bg)',
-                              border: '1px solid var(--border)',
-                              color: copiedField === 'accountNumber' ? 'var(--success)' : 'var(--text)',
-                            }}
-                          >
-                            {copiedField === 'accountNumber' ? (
-                              <>
-                                <Check className="h-3 w-3" />
-                                {t('common.copied')}
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                {t('common.copy')}
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <span style={{ color: 'var(--text-muted)' }}>{t('plans.accountTitle')}</span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold select-all" style={{ color: 'var(--text)' }}>
-                            {activePkrConfig.accountTitle}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopy(activePkrConfig.accountTitle, 'accountTitle')
-                            }
-                            className="inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 text-[12px] font-medium cursor-pointer"
-                            style={{
-                              backgroundColor: 'var(--bg)',
-                              border: '1px solid var(--border)',
-                              color: copiedField === 'accountTitle' ? 'var(--success)' : 'var(--text)',
-                            }}
-                          >
-                            {copiedField === 'accountTitle' ? (
-                              <>
-                                <Check className="h-3 w-3" />
-                                {t('common.copied')}
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                {t('common.copy')}
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="pro-tid-input"
-                        className="block ps-1 text-[13px] font-medium"
-                        style={{ color: 'var(--text)' }}
-                      >
-                        {t('plans.transactionIdTid')}
-                      </label>
-                      <input
-                        id="pro-tid-input"
-                        type="text"
-                        dir="ltr"
-                        value={tidInput}
-                        onChange={(e) => {
-                          setTidInput(e.target.value);
-                          if (errorMsg) setErrorMsg(null);
-                        }}
-                        placeholder={t('plans.tidPlaceholder')}
-                        className="h-[48px] w-full rounded-full px-4 text-[14px] outline-none placeholder:text-[var(--placeholder)]"
-                        style={{
-                          backgroundColor: 'var(--card)',
-                          border: '1px solid var(--border)',
-                          color: 'var(--text)',
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
               </div>
-            </div>
+            )}
+          </section>
 
           {errorMsg && (
             <div

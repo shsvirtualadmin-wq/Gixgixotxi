@@ -1,0 +1,64 @@
+.checkout-body { color: var(--text); }
+.checkout-cycles, .checkout-methods {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+.checkout-methods { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.checkout-cycles button, .checkout-methods button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 13px;
+  gap: 4px;
+  background: var(--card);
+  color: var(--text);
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  text-align: start;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.checkout-cycles strong { font-size: clamp(15px,4.2vw,19px); font-variant-numeric: tabular-nums; }
+.checkout-cycles small { color: var(--tag-success-text); background: var(--tag-success-bg); border-radius: 8px; padding: 2px 6px; }
+.checkout-methods button { align-items: center; justify-content: center; gap: 7px; padding: 12px 2px; }
+.checkout-body button[aria-pressed=true] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb,var(--accent) 8%,var(--card));
+  box-shadow: inset 0 0 0 .5px var(--accent);
+}
+.checkout-methods button:disabled { opacity: .58; cursor: not-allowed; }
+.checkout-receipt { background: var(--bg); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+.checkout-total, .checkout-balance {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  color: var(--text-muted); font-size: 13px;
+}
+.checkout-total { padding: 12px 16px; border-bottom: 1px dashed var(--border); }
+.checkout-total strong { color: var(--text); font-size: 20px; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.checkout-balance { font-size: 12px; }
+.checkout-transfer .justify-between { flex-wrap: wrap; }
+.checkout-transfer .select-all { overflow-wrap: anywhere; }
+.checkout-transfer button { min-height: 36px; }
+.checkout-transfer input:focus { outline: none; border-color: var(--accent) !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .checkout-body button[aria-pressed] { transition: background-color .2s, border-color .2s, color .2s; }
+  .checkout-total strong, .checkout-transfer { animation: checkout-reveal .2s ease-out; }
+  @keyframes checkout-reveal { from { opacity: .3; transform: translateY(4px); } }
+}
+.checkout-body .checkout-methods button[aria-pressed] {
+  position: relative;
+  transform: none !important;
+}
+.checkout-methods button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 10px;
+  width: 6px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
