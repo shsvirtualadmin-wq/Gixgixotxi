@@ -177,6 +177,7 @@ export function AdminOverviewPage() {
   const canReviewApplications = isSuperAdmin || hasPermission('users.role');
   const canModerate = isSuperAdmin || hasPermission('content.delete');
   const canQuestions = isSuperAdmin || hasPermission('mcq.manage');
+  const [pendingOnly, setPendingOnly] = useState(false);
   const hasQueue = canPay || canReviewApplications || canModerate;
   const radarOpen = useRef(false);
   const initialOverview = getCachedAdminOverview();
@@ -946,7 +947,17 @@ export function AdminOverviewPage() {
             <b data-testid="admin-overview-total-attention">{queueTotal.value?.toLocaleString() ?? '—'}</b>
             <span className={queueTotal.status === 'complete' ? 'sr-only' : 'bw-feedback'} role="status">{queueTotalLabel}</span>
           </div>
-        {canPay && (<Link to="/admin/payments" className="bw-inbox-row">
+          <div className="flex items-center justify-between gap-2 px-3 py-1">
+            <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(value => !value)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold focus-visible:outline">
+              <span aria-hidden="true" className={`flex h-5 w-5 items-center justify-center rounded-md border ${pendingOnly ? 'bg-[var(--accent)] text-white' : 'border-current'}`}>{pendingOnly ? '✓' : ''}</span>
+              Hide empty queues
+            </button>
+          </div>
+          {pendingOnly && queueTotal.status === 'complete' && queueTotal.value === 0 && (
+            <p role="status" className="px-4 pb-4 text-sm">All your review queues are clear.</p>
+          )}
+        {canPay && (!pendingOnly || paymentsCard.loading || paymentsCard.error || paymentsCard.data?.pendingPayments !== 0) && (<Link to="/admin/payments" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <CreditCard size={18} />
           </span>
@@ -960,7 +971,7 @@ export function AdminOverviewPage() {
           <span className="sa-l">Payments</span>
                   <ArrowRight size={16} aria-hidden="true" />
         </Link>)}
-        {canReviewApplications && (<Link to="/admin/applications" className="bw-inbox-row">
+        {canReviewApplications && (!pendingOnly || applicationsCard.loading || applicationsCard.error || applicationsCard.data?.totalPending !== 0) && (<Link to="/admin/applications" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <Award size={18} />
           </span>
@@ -974,7 +985,7 @@ export function AdminOverviewPage() {
           <span className="sa-l">Applications</span>
                   <ArrowRight size={16} aria-hidden="true" />
         </Link>)}
-        {canModerate && (<Link to="/admin/commons" className="bw-inbox-row">
+        {canModerate && (!pendingOnly || reviewsCard.loading || reviewsCard.error || reviewsCard.data?.pendingReviews !== 0) && (<Link to="/admin/commons" className="bw-inbox-row">
           <span className="sa-ti sa-av">
             <FileCheck2 size={18} />
           </span>

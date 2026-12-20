@@ -26,7 +26,9 @@ export const PrivacyPage: React.FC = () => {
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.tabIndex = -1;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     }
   };
 
@@ -44,7 +46,7 @@ export const PrivacyPage: React.FC = () => {
             Last updated: {LEGAL_LAST_UPDATED_LABEL}
           </span>
         </div>
-        <h1 className="font-heading text-4xl sm:text-5xl text-[var(--text)] mb-4">
+        <h1 className="font-heading text-3xl sm:text-5xl text-[var(--text)] mb-4">
           Privacy Policy
         </h1>
         <p className="text-[var(--muted)] text-base sm:text-lg leading-relaxed">
@@ -53,24 +55,18 @@ export const PrivacyPage: React.FC = () => {
         </p>
       </div>
 
-      {/* Mobile Table of Contents */}
-      <div className="lg:hidden glass-card p-5 mb-8">
-        <h2 className="font-heading text-xs text-[var(--muted)] uppercase tracking-wider mb-3">
-          Jump to a Section
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => scrollTo(s.id)}
-              className="px-3 py-1.5 rounded-full text-xs bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--accent-text)] transition-colors cursor-pointer"
-            >
-              {s.title}
-            </button>
-          ))}
-        </div>
-      </div>
+      <label className="mb-6 block min-w-0 lg:hidden">
+        <span className="mb-2 block text-sm font-semibold text-[var(--text)]">On this page</span>
+        <select defaultValue="" className="min-h-12 w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-base text-[var(--text)]"
+          onChange={event => {
+            const id = event.target.value;
+            event.target.value = '';
+            if (id) scrollTo(id);
+          }}>
+          <option value="">Jump to a section</option>
+          {SECTIONS.map(section => <option key={section.id} value={section.id}>{section.title}</option>)}
+        </select>
+      </label>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 sm:gap-12 items-start">
         {/* Sticky Sidebar TOC (Desktop) */}
@@ -103,7 +99,7 @@ export const PrivacyPage: React.FC = () => {
         </aside>
 
         {/* Main Content */}
-        <div className="lg:col-span-3 glass-card p-6 sm:p-8 md:p-12 space-y-12 text-[var(--muted)] leading-relaxed text-sm sm:text-base">
+        <div className="lg:col-span-3 min-w-0 [overflow-wrap:anywhere] glass-card p-4 sm:p-8 md:p-12 space-y-12 text-[var(--muted)] leading-relaxed text-sm sm:text-base">
           {/* Top Summary Box (5-7 bullets) */}
           <section
             id="summary"

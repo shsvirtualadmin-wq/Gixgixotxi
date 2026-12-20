@@ -341,6 +341,7 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   // 3. Route to cloudflare/worker.ts for routes owned by worker.ts, otherwise cloudflare/worker.js
   const isDedicatedEconomyOrProRoute =
+    path === '/api/store/purchase' ||
     path === '/api/admin/coupons' ||
     path.startsWith('/api/admin/coupons/') ||
     path === '/api/admin/plan-audit' ||

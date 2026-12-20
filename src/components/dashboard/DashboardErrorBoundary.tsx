@@ -127,7 +127,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
       if (!showTechDetails) {
         return (
           <div className="min-h-[40vh] p-4 sm:p-6 flex items-center justify-center">
-            <div className="w-full max-w-[500px] p-6 rounded-[24px] bg-[var(--surface)] border border-[var(--border)] text-center space-y-4">
+            <div role="alert" className="w-full max-w-[500px] p-6 rounded-[24px] bg-[var(--surface)] border border-[var(--border)] text-center space-y-4">
               <div className="flex justify-center pb-1">
                 <a href={homeUrl} aria-label="Boardly Home">
                   <Logo size={28} className="text-[var(--text)] hover:opacity-80 transition-opacity" />
@@ -143,9 +143,10 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                 Something went wrong. Please try again.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <a href="/contact" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold underline underline-offset-4">Contact support</a>
                 <button
                   type="button"
-                  onClick={this.handleGoHome}
+                  onClick={this.handleGoHome} style={{ minHeight: 44 }}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--card)] border border-[var(--border)] text-[var(--text)] text-xs font-heading transition-colors cursor-pointer"
                 >
                   <Home size={13} />
@@ -153,7 +154,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                 </button>
                 <button
                   type="button"
-                  onClick={this.handleRetry}
+                  onClick={this.handleRetry} style={{ minHeight: 44 }}
                   className="px-4 py-2.5 rounded-full bg-[var(--surface-2)] hover:bg-[var(--card)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] text-xs font-heading transition-colors cursor-pointer"
                 >
                   Try again
@@ -181,7 +182,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
 
       return (
         <div className="min-h-[50vh] p-4 sm:p-6 flex items-center justify-center">
-          <div className="w-full max-w-[620px] p-6 rounded-[24px] bg-[var(--card)] border border-[var(--red)]/40 shadow-none space-y-4">
+          <div role="alert" className="w-full max-w-[620px] p-6 rounded-[24px] bg-[var(--card)] border border-[var(--red)]/40 shadow-none space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-[rgba(239,68,68,0.12)] border border-[var(--red)]/40 flex items-center justify-center text-[var(--red)] shrink-0">
                 <AlertCircle size={20} />
@@ -213,9 +214,10 @@ export class DashboardErrorBoundary extends Component<Props, State> {
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-              <button
+              <a href="/contact" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold underline underline-offset-4">Contact support</a>
+                <button
                 type="button"
-                onClick={this.handleGoHome}
+                onClick={this.handleGoHome} style={{ minHeight: 44 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--card-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-heading text-[var(--text)] cursor-pointer"
               >
                 <Home size={13} />
@@ -223,7 +225,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
               </button>
               <button
                 type="button"
-                onClick={this.handleRetry}
+                onClick={this.handleRetry} style={{ minHeight: 44 }}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--text)] text-[var(--bg)] text-xs font-heading font-semibold hover:opacity-90 cursor-pointer"
               >
                 <span>Try again</span>

@@ -108,6 +108,7 @@ const GrandLineTestRunnerPage = lazyWithRetry(() => import('./pages/GrandLineTes
 const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'));
 const TermsPage = lazyWithRetry(() => import('./pages/TermsPage'));
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage'));
+const StorePage = lazyWithRetry(() => import('./pages/StorePage'));
 const KobansPage = lazyWithRetry(() => import('./pages/KobansPage'));
 const RewardsPage = lazyWithRetry(() => import('./pages/RewardsPage'));
 const McqsHubPage = lazyWithRetry(() => import('./pages/mcqs/McqsHubPage'));
@@ -460,6 +461,9 @@ function AppInner() {
               <Route path="leaderboard" element={<GrandLineLeaderboardPage />} />
               <Route path="examiners/leaderboard" element={<CaptainLeaderboardPage />} />
               <Route path="captains/leaderboard" element={<CaptainLeaderboardPage />} />
+              <Route path="store" element={<DirectLink to="/store" />} />
+              <Route path="inventory" element={<DirectLink to="/inventory" />} />
+              <Route path="locker" element={<DirectLink to="/inventory" />} />
               <Route path="rewards" element={<DirectLink to="/rewards" />} />
               <Route path="past-papers" element={<PlaceholderPage title="Past Papers" />} />
               <Route path="arena" element={<ArenaDashboardPage />} />
@@ -588,6 +592,8 @@ function AppInner() {
 
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/terms" element={<TermsPage />} />
+            <Route path="/support" element={<DirectLink to="/contact" />} />
+            <Route path="/help" element={<DirectLink to="/contact" />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/guidelines" element={<CommunityGuidelinesPage />} />
             <Route path="/commons/guidelines" element={<CommunityGuidelinesPage />} />
@@ -648,6 +654,9 @@ function AppInner() {
 
             {/* Public Rewards & Kobans */}
             <Route path="/rewards" element={<RewardsPage />} />
+            <Route path="/store" element={<StorePage />} />
+            <Route path="/inventory" element={<StorePage />} />
+            <Route path="/locker" element={<DirectLink to="/inventory" />} />
             <Route path="/kobans" element={<KobansPage />} />
             <Route path="/about-kobans" element={<DirectLink to="/kobans" />} />
 

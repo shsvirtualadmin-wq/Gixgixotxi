@@ -69,16 +69,19 @@ export function ContactPage() {
     }
 
     setFieldErrors(errors);
+    const first = Object.keys(errors)[0];
+    if (first) document.getElementById('contact-' + first)?.focus();
     return Object.keys(errors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || ticketSavedOnly || submittedSuccess) return;
     setServerError(null);
     setSubmittedSuccess(false);
     setTicketSavedOnly(false);
 
-    if (!validate() || submitting) return;
+    if (!validate()) return;
 
     setSubmitting(true);
     let firestoreTicketSaved = false;
@@ -187,7 +190,7 @@ export function ContactPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start max-w-5xl mx-auto">
           {/* Contact Details Column */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-5 space-y-4 min-w-0 [overflow-wrap:anywhere]">
             {/* Phone & WhatsApp Card */}
             <div className="glass-card p-6 space-y-3 rounded-[24px]">
               <div className="w-10 h-10 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center">
@@ -277,7 +280,7 @@ export function ContactPage() {
           </div>
 
           {/* Contact Form Column */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 min-w-0 order-first lg:order-none">
             <div className="glass-panel p-6 sm:p-8 space-y-6 rounded-[32px]">
               <div>
                 <h2
@@ -292,7 +295,7 @@ export function ContactPage() {
               </div>
 
               {submittedSuccess && (
-                <div className="p-6 rounded-[24px] glass-row text-center space-y-2">
+                <div role="status" className="p-6 rounded-[24px] glass-row text-center space-y-2">
                   <CheckCircle2 size={32} className="text-[var(--success)] mx-auto" />
                   <h3 className="text-base font-bold text-[var(--text)]">Message Sent Successfully!</h3>
                   <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
@@ -309,14 +312,14 @@ export function ContactPage() {
               )}
 
               {ticketSavedOnly && (
-                <div className="p-5 rounded-2xl glass-row space-y-2">
+                <div role="status" className="p-5 rounded-2xl glass-row space-y-2">
                   <div className="flex items-center gap-2 text-[var(--text)] font-semibold text-sm">
                     <CheckCircle2 size={18} className="text-success" />
-                    <span>Inquiry Logged on Helpdesk</span>
+                    <span>Support request saved</span>
                   </div>
                   <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
                     We saved your inquiry but couldn&apos;t send the automated email notification. You can also reach us directly on WhatsApp at{' '}
-                    <strong className="text-[var(--text)]">0305 8969050</strong> for instant assistance.
+                    <strong className="text-[var(--text)]">0305 8969050</strong> for assistance.
                   </p>
                   <div className="pt-2">
                     <a
@@ -332,13 +335,19 @@ export function ContactPage() {
               )}
 
               {serverError && (
-                <div className="p-4 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-start gap-2.5">
+                <div role="alert" className="p-4 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-start gap-2.5">
                   <AlertCircle size={16} className="shrink-0 mt-0.5 text-[var(--danger)]" />
                   <span>{serverError}</span>
                 </div>
               )}
 
-              {!submittedSuccess && (
+              {ticketSavedOnly && (
+                <button type="button" className="btn-secondary min-h-11" onClick={() => {
+                  setFormData(prev => ({ ...prev, message: '' }));
+                  setTicketSavedOnly(false);
+                }}>Start a new request</button>
+              )}
+              {!submittedSuccess && !ticketSavedOnly && (
                 <form onSubmit={handleSubmit} className="space-y-4">
                   {/* Honeypot field (hidden from real users) */}
                   <div className="hidden" aria-hidden="true">
@@ -363,18 +372,18 @@ export function ContactPage() {
                       Your Full Name <span className="text-danger">*</span>
                     </label>
                     <input
-                      id="contact-name"
+                      id="contact-name" aria-invalid={Boolean(fieldErrors.name)} aria-describedby={fieldErrors.name ? 'error-name' : undefined}
                       type="text"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       placeholder="e.g. Ayesha Khan"
-                      className={`w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
+                      className={`w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border text-base text-[var(--text)] placeholder-[var(--muted)] focus:ring-2 focus:ring-[var(--accent)] transition-colors ${
                         fieldErrors.name ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                       }`}
                       style={{ height: '52px' }}
                     />
                     {fieldErrors.name && (
-                      <p className="text-xs text-danger mt-1">{fieldErrors.name}</p>
+                      <p className="text-xs text-danger mt-1" id="error-name">{fieldErrors.name}</p>
                     )}
                   </div>
 
@@ -388,18 +397,18 @@ export function ContactPage() {
                         Email Address <span className="text-danger">*</span>
                       </label>
                       <input
-                        id="contact-email"
+                        id="contact-email" aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'error-email' : undefined}
                         type="email"
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         placeholder="student@example.com"
-                        className={`w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
+                        className={`w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border text-base text-[var(--text)] placeholder-[var(--muted)] focus:ring-2 focus:ring-[var(--accent)] transition-colors ${
                           fieldErrors.email ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                         }`}
                         style={{ height: '52px' }}
                       />
                       {fieldErrors.email && (
-                        <p className="text-xs text-danger mt-1">{fieldErrors.email}</p>
+                        <p className="text-xs text-danger mt-1" id="error-email">{fieldErrors.email}</p>
                       )}
                     </div>
 
@@ -416,7 +425,7 @@ export function ContactPage() {
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                         placeholder="0300 1234567"
-                        className="w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border border-[var(--input-border)] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors"
+                        className="w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border border-[var(--input-border)] text-base text-[var(--text)] placeholder-[var(--muted)] focus:ring-2 focus:ring-[var(--accent)] transition-colors"
                         style={{ height: '52px' }}
                       />
                     </div>
@@ -431,19 +440,19 @@ export function ContactPage() {
                       Message / Question <span className="text-danger">*</span>
                     </label>
                     <textarea
-                      id="contact-message"
+                      id="contact-message" aria-invalid={Boolean(fieldErrors.message)} aria-describedby={fieldErrors.message ? 'error-message' : undefined}
                       rows={5}
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                       placeholder="Describe your inquiry, payment slip reference, or technical question..."
                       maxLength={2000}
-                      className={`w-full rounded-2xl p-4 bg-[var(--input-bg)] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
+                      className={`w-full rounded-2xl p-4 bg-[var(--input-bg)] border text-base text-[var(--text)] placeholder-[var(--muted)] focus:ring-2 focus:ring-[var(--accent)] transition-colors ${
                         fieldErrors.message ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                       }`}
                     />
                     <div className="flex justify-between items-center text-[11px] text-[var(--muted)] mt-1">
                       {fieldErrors.message ? (
-                        <span className="text-danger">{fieldErrors.message}</span>
+                        <span className="text-danger" id="error-message">{fieldErrors.message}</span>
                       ) : (
                         <span>Minimum 10 characters</span>
                       )}

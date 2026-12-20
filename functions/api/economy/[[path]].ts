@@ -2206,6 +2206,13 @@ export async function handleEconomyApiRequest(context: {
           continue;
         }
 
+        // Stop before any wallet write if a quoted price changed during confirmation.
+        if (!isAdmin && rawItem.priceKobans != null && Number(rawItem.priceKobans) !== resolvedPriceInfo.effectivePrice) {
+          return jsonResponse({
+            ok: false, code: 'PRICE_CHANGED', totalDeducted: 0,
+            error: 'The price changed. Please review the updated listing before purchasing.',
+          }, 409);
+        }
         validToBuy.push({
           id: itemId,
           name,

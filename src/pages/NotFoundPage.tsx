@@ -15,7 +15,7 @@ export function NotFoundPage() {
   const profileLoading = Boolean(authCtx?.profileLoading);
   const homeUrl = useHomeUrl();
   const handleBack = useSmartBack();
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
 
   // Never flash a 404 screen while Firebase Auth or user profile/role checks are still resolving.
   if (authStatus === 'loading' || (Boolean(user) && profileLoading)) {
@@ -30,7 +30,7 @@ export function NotFoundPage() {
         noindex={true}
       />
       <div className="w-full flex-1 min-h-[calc(100dvh-160px)] flex items-center justify-center px-4 sm:px-6 py-12 page-enter">
-        <div className="boardly-auth-card max-w-lg mx-auto text-center p-5 sm:p-12 space-y-6">
+        <div className="boardly-auth-card w-full max-w-lg mx-auto text-center p-5 sm:p-12 space-y-6">
           <div className="flex justify-center pb-1">
             <Link to={homeUrl} aria-label="Boardly">
               <Logo height={32} className="text-[var(--text)] hover:opacity-80 transition-opacity" />
@@ -77,6 +77,9 @@ export function NotFoundPage() {
               <span>{t('common.goBack')}</span>
             </button>
           </div>
+          <Link to="/contact" className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--accent-text)] underline underline-offset-4">
+            {isRtl ? 'خراب لنک کی اطلاع دیں' : 'Report a broken link'}
+          </Link>
         </div>
       </div>
     </>

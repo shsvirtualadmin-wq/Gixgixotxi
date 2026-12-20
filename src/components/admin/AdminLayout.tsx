@@ -216,6 +216,7 @@ function AdminLayoutInner() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   const [navQuery, setNavQuery] = useState('');
+  const toolSearch = useRef<HTMLInputElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(
     cachedBadges?.pendingRequestsCount ?? 0
@@ -498,14 +499,16 @@ function AdminLayoutInner() {
           </div>
 
           <div id="sa-nav-links-panel" className="sa-nav-links">
-            <label className="bw-nav-search">
+            <div className="bw-nav-search" role="search">
               <Search size={16} aria-hidden="true" />
-              <input type="search" aria-label="Find admin tools" placeholder="Search tools" value={navQuery} onChange={(event) => setNavQuery(event.target.value)} />
-            </label>
+              <input ref={toolSearch} style={{ minWidth: 0, flex: 1, fontSize: 16 }} type="text" inputMode="search" onKeyDown={event => { if (event.key === 'Escape' && navQuery) { event.stopPropagation(); setNavQuery(''); } }} aria-label="Find admin tools" placeholder="Search tools" value={navQuery} onChange={(event) => setNavQuery(event.target.value)} />
+              {navQuery && <button type="button" className="min-h-11 shrink-0 px-2 text-xs font-semibold" onClick={() => { setNavQuery(''); toolSearch.current?.focus(); }}>Clear</button>}
+            </div>
+            {navQuery.trim() && groupedNav.length > 0 && <p role="status" className="px-3 py-1 text-xs">{groupedNav.reduce((sum, group) => sum + group.items.length, 0)} matching tools</p>}
             {groupedNav.length === 0 && <p className="bw-nav-empty" role="status">No matching tools.</p>}
             {groupedNav.map((group) => (
               <div key={group.name} className="bw-nav-group">
-                {group.name === 'More tools' ? (
+                {group.name === 'More tools' && !navQuery.trim() ? (
                   <button
                     type="button"
                     className="bw-nav-more-toggle"
