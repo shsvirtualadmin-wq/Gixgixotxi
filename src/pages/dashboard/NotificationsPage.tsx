@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Bell, BellOff, CheckCheck, ChevronDown, ChevronRight, Inbox, Pin, Search, SearchX, X,
+  Bell, BellOff, CheckCheck, ChevronDown, ChevronRight, Inbox, Pin, Search, SearchX,
 } from 'lucide-react';
 import { searchNotificationInbox, type InboxReadMode } from '@/utils/notificationInboxView';
 import './NotificationsInbox.css';
@@ -419,6 +419,7 @@ function NotificationsInbox() {
   const paginationRef = useRef<symbol | null>(null);
 
   const touchStartRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const searchField = useRef<HTMLInputElement>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const swipeRef = useRef<{ id: string; at: number } | null>(null);
 
@@ -657,10 +658,16 @@ function NotificationsInbox() {
     };
   }, [allNotifications]);
 
-  const scopedNotifications = useMemo(
-    () => searchNotificationInbox(allNotifications, readMode, search),
-    [allNotifications, readMode, search]
+  const searched = useMemo(
+    () => searchNotificationInbox(allNotifications, 'all', search),
+    [allNotifications, search]
   );
+  const unreadMatches = useMemo(() => searched.filter(item => !item.read), [searched]);
+  const scopedNotifications = readMode === 'all' ? searched : unreadMatches;
+  const modeCounts = useMemo(() => {
+    const matches = filterNotificationsByTab(searched, filter, resolveDisplayCategory);
+    return { all: matches.length, unread: matches.filter(item => !item.read).length };
+  }, [searched, filter]);
 
   const filteredNotifications = useMemo(() => {
     const items = filterNotificationsByTab(scopedNotifications, filter, resolveDisplayCategory);
@@ -927,25 +934,39 @@ function NotificationsInbox() {
             <input
               type="text"
               inputMode="search"
+              ref={searchField}
+              onKeyDown={event => {
+                if (event.key === 'Escape' && search && !event.nativeEvent.isComposing) {
+                  event.stopPropagation();
+                  updateSearch('');
+                }
+              }}
               aria-label={t('notifications.inboxSearch')}
               placeholder={t('notifications.inboxSearch')}
               value={search}
               onChange={(event) => updateSearch(event.target.value)}
             />
             {search && (
-              <button type="button" onClick={() => updateSearch('')} aria-label={t('notifications.inboxClearSearch')}>
-                <X size={16} aria-hidden="true" />
+              <button type="button" className="shrink-0 text-sm font-semibold text-[var(--inbox-accent)]" onClick={() => { updateSearch(''); searchField.current?.focus(); }} aria-label={t('notifications.inboxClearSearch')}>
+                {t('common.clear')}
               </button>
             )}
           </div>
           <div className="bd-inbox-toolbar">
-            <div className="bd-inbox-segment" role="group" aria-label={t('notifications.inboxReadFilter')}>
-              <button type="button" data-boardly-motion-choice aria-pressed={readMode === 'all'} onClick={() => updateReadMode('all')}>
-                <Inbox size={16} aria-hidden="true" />{t('notifications.inboxAll')}
-              </button>
-              <button type="button" data-boardly-motion-choice aria-pressed={readMode === 'unread'} onClick={() => updateReadMode('unread')}>
-                <Bell size={15} aria-hidden="true" />{t('notifications.unread')}
-              </button>
+            <div className="bd-inbox-segment relative isolate" role="group" aria-label={t('notifications.inboxReadFilter')}
+              style={{ gap: 0, alignItems: 'stretch' }}>
+              <span aria-hidden="true" className="absolute inset-y-[3px] start-[3px] rounded-[10px] bg-[var(--inbox-subtle)] motion-safe:transition-transform motion-safe:duration-300"
+                style={{ width: 'calc(50% - 3px)',
+                  transform: readMode === 'all' ? 'translateX(0)' : isRtl ? 'translateX(-100%)' : 'translateX(100%)',
+                  border: '1px solid var(--inbox-focus)' }} />
+              {(['all', 'unread'] as const).map(mode => (
+                <button key={mode} type="button" aria-pressed={readMode === mode} onClick={() => updateReadMode(mode)}
+                  className="relative flex-wrap" style={{ flex: '1 1 0%', background: 'transparent', boxShadow: 'none', paddingInline: 4 }}>
+                  {mode === 'all' ? <Inbox size={16} aria-hidden="true" /> : <Bell size={15} aria-hidden="true" />}
+                  {t(mode === 'all' ? 'notifications.inboxAll' : 'notifications.unread')}
+                  <small className="ltr-nums tabular-nums">{isLoading ? '–' : formatNumber(modeCounts[mode])}</small>
+                </button>
+              ))}
             </div>
 
           </div>
