@@ -196,7 +196,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
             alt=""
             aria-hidden={!logoLoaded}
             loading={eagerLogo ? 'eager' : 'lazy'}
-            fetchPriority={index < 2 ? 'auto' : 'low'}
+            fetchPriority={isActive ? 'high' : eagerLogo ? 'auto' : 'low'}
             decoding="async"
             style={{ position: 'absolute', inset: 0, opacity: logoLoaded ? 1 : 0 }}
             onLoad={(e) => {
@@ -441,7 +441,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
 
           {filteredUniversities.length > 1 && (
             <div className="db-pg" role="tablist" aria-label="Select university bank">
-              {universities.map((uni, idx) => (
+              {filteredUniversities.map((uni, idx) => (
                 <button
                   key={uni.id}
                   type="button"
