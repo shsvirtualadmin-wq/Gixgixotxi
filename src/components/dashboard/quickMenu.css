@@ -55,7 +55,7 @@ body:has(.student-quick-menu[open]) .sdn-dock-wrap { visibility: hidden; pointer
 /* Boardly More and opt-in mobile sheets. Public navigation uses its own rules. */
 :where([data-boardly-dashboard-motion="true"], .dashboard-more-sheet) {
   --boardly-dashboard-sheet-in: 430ms;
-  --boardly-dashboard-sheet-out: 190ms;
+  --boardly-dashboard-sheet-out: 340ms;
   --boardly-dashboard-glide: cubic-bezier(.22,.78,.26,1);
 }
 
@@ -73,12 +73,26 @@ dialog.student-quick-menu.dashboard-more-sheet {
   padding: 0 clamp(14px,4vw,22px) calc(19px + env(safe-area-inset-bottom,0px));
 }
 .dashboard-more-grip {
-  height: 4px;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.dashboard-more-grip:active { cursor: grabbing; }
+.dashboard-more-grip::before {
+  content: "";
   width: 38px;
-  margin: 10px auto 8px;
+  height: 4px;
   border-radius: 99px;
   background: var(--border-strong,var(--border));
 }
+dialog.dashboard-more-sheet[open] { transform: translateY(var(--boardly-menu-drag-y,0px)); }
 .dashboard-more-sheet .dashboard-more-header {
   padding: 3px 0 13px;
   margin: 0 0 12px;
@@ -122,10 +136,6 @@ dialog.student-quick-menu.dashboard-more-sheet {
   text-transform: uppercase;
   color: var(--text-muted);
 }
-.dashboard-more-sheet .dashboard-more-header button {
-  flex: none;
-  background: var(--surface-2,var(--card-2));
-}
 .dashboard-more-sheet .dashboard-more-shortcuts { gap: 8px; }
 .dashboard-more-sheet .dashboard-more-shortcuts a {
   gap: 9px;
@@ -140,12 +150,12 @@ dialog.student-quick-menu.dashboard-more-sheet {
   background: color-mix(in srgb,var(--accent) 8%,var(--surface));
   border-color: color-mix(in srgb,var(--accent) 38%,var(--border));
 }
-.dashboard-more-sheet :is(a,button,summary):focus-visible {
+.dashboard-more-sheet :is(a,button):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .dashboard-more-tools { margin-top: 9px; }
-.dashboard-more-tools summary {
+.dashboard-more-tools > button {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -154,13 +164,26 @@ dialog.student-quick-menu.dashboard-more-sheet {
   padding-inline: 5px;
   border-radius: 10px;
   cursor: pointer;
-  list-style: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 650;
 }
-.dashboard-more-tools summary::-webkit-details-marker { display: none; }
-.dashboard-more-tools[open] summary svg { rotate: 180deg; }
+.dashboard-more-tools > button svg { flex: none; }
+.dashboard-more-tools[data-expanded="true"] > button svg { rotate: 180deg; }
+.dashboard-more-tools-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.dashboard-more-tools[data-expanded="true"] .dashboard-more-tools-reveal {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.dashboard-more-tools-clip { min-height: 0; overflow: clip; }
+.dashboard-more-tools-reveal[aria-hidden="true"] { pointer-events: none; }
 .dashboard-more-sheet .dashboard-more-tools nav { gap: 3px 6px; }
 .dashboard-more-sheet .dashboard-more-tools nav a {
   background: transparent;
@@ -179,7 +202,7 @@ dialog.student-quick-menu.dashboard-more-sheet {
 }
 
 @keyframes boardly-dashboard-sheet-in { from { translate: 0 var(--boardly-sheet-from, 100%); } to { translate: 0 0; } }
-@keyframes boardly-dashboard-sheet-out { from { translate: 0 0; } to { translate: 0 100%; } }
+@keyframes boardly-dashboard-sheet-out { from { translate: 0 var(--boardly-menu-dismiss-from,0px); } to { translate: 0 100%; } }
 @keyframes boardly-dashboard-shade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes boardly-dashboard-shade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes boardly-dashboard-detail-in { from { opacity: .65; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
@@ -193,18 +216,23 @@ dialog.student-quick-menu.dashboard-more-sheet {
       animation: boardly-dashboard-shade-in 240ms ease-out;
     }
     & dialog.dashboard-more-sheet[open][data-closing="true"] {
-      animation: boardly-dashboard-sheet-out var(--boardly-dashboard-sheet-out) ease-in both;
+      animation: boardly-dashboard-sheet-out var(--boardly-dashboard-sheet-out) var(--boardly-dashboard-glide) both;
     }
     & .dashboard-more-sheet[open][data-closing="true"]::backdrop {
-      animation: boardly-dashboard-shade-out var(--boardly-dashboard-sheet-out) ease-in both;
+      animation: boardly-dashboard-shade-out var(--boardly-dashboard-sheet-out) var(--boardly-dashboard-glide) both;
     }
     & .dashboard-more-sheet[open] :is(.dashboard-more-shortcuts,.dashboard-more-tools) {
       animation: boardly-dashboard-detail-in 295ms var(--boardly-dashboard-glide) 32ms backwards;
     }
     & .dashboard-more-sheet[open] .dashboard-more-tools { animation-delay: 65ms; }
-    & .dashboard-more-sheet .dashboard-more-tools summary svg { transition: rotate 190ms ease; }
-    & .dashboard-more-sheet .dashboard-more-tools[open] nav {
-      animation: boardly-dashboard-detail-in 245ms var(--boardly-dashboard-glide);
+    & dialog.dashboard-more-sheet[open]:not([data-dragging],[data-closing]) {
+      transition: transform 230ms var(--boardly-dashboard-glide);
+    }
+    & .dashboard-more-tools > button svg {
+      transition: rotate 300ms var(--boardly-dashboard-glide);
+    }
+    & .dashboard-more-tools-reveal {
+      transition: grid-template-rows 360ms var(--boardly-dashboard-glide), opacity 250ms ease;
     }
     & [data-boardly-dashboard-motion="true"] [data-boardly-motion-route] {
       --boardly-motion-route: 430ms;

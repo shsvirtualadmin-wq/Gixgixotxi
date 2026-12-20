@@ -630,15 +630,16 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
     if (dialog?.open) dialog.close();
     if (dialog) delete dialog.dataset.closing;
   };
-  const dismissQuickMenu = () => {
+  const dismissQuickMenu = (dragOffset = 0) => {
     const dialog = quickMenu.current;
     if (!dialog?.open || dialog.dataset.closing === 'true') return;
     if (!useDashboardMore || prefersReducedMotion(dockRef.current)) {
       finishQuickMenuClose();
       return;
     }
+    dialog.style.setProperty('--boardly-menu-dismiss-from', `${dragOffset}px`);
     dialog.dataset.closing = 'true';
-    quickMenuCloseTimer.current = window.setTimeout(finishQuickMenuClose, 225);
+    quickMenuCloseTimer.current = window.setTimeout(finishQuickMenuClose, 380);
   };
   useEffect(() => () => window.clearTimeout(quickMenuCloseTimer.current), []);
   useBodyScrollLock(quickOpen, 'student-quick-menu');
@@ -652,7 +653,6 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
     const dialog = quickMenu.current;
     if (!dialog || dialog.open) return;
     delete dialog.dataset.closing;
-    if (useDashboardMore) dialog.querySelector('details')?.removeAttribute('open');
     dialog.showModal();
     setQuickOpen(true);
     window.dispatchEvent(new Event('boardly:modal-change'));
@@ -995,6 +995,9 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
       onClose={event => {
         if (event.currentTarget.open) return;
         delete event.currentTarget.dataset.closing;
+        delete event.currentTarget.dataset.dragging;
+        event.currentTarget.style.removeProperty('--boardly-menu-drag-y');
+        event.currentTarget.style.removeProperty('--boardly-menu-dismiss-from');
         window.clearTimeout(quickMenuCloseTimer.current);
         setQuickOpen(false);
         window.dispatchEvent(new Event('boardly:modal-change'));
@@ -1009,6 +1012,7 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
           name={getDisplayName({ display_name: profile?.display_name ?? user?.displayName, username: profile?.username }, '')}
           handle={getUsernameHandle({ username: profile?.username })}
           pathname={location.pathname}
+          isOpen={quickOpen}
           onClose={dismissQuickMenu}
           onNavigate={finishQuickMenuClose}
           onWarm={warmStudentRoute}

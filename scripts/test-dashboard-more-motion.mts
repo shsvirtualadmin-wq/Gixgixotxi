@@ -19,7 +19,9 @@ test('More preserves routes, including the Arena mock tab, alongside its tools d
   for (const href of ['/profile', '/dashboard/arena?tab=mock-exams', '/practice', '/study-material', '/formulas', '/bookmarks', '/leaderboard', '/rewards', '/settings']) {
     assert.ok(more.includes(href), href);
   }
-  assert.match(more, /<details[^>]*>[\s\S]*<summary>/);
+  assert.match(more, /aria-expanded=\{toolsOpen\} aria-controls=\{toolsId\}/);
+  assert.match(more, /toolsContent.current.inert = !toolsOpen/);
+  assert.match(css, /grid-template-rows 360ms var\(--boardly-dashboard-glide\)/);
   assert.match(nav, /onNavigate=\{finishQuickMenuClose\}/);
 });
 
@@ -29,4 +31,13 @@ test('motion stays on selected dashboard surfaces and honors reduced motion', ()
   assert.match(css, /dashboard-more-sheet\[open\]\[data-closing="true"\]/);
   assert.match(nav, /prefersReducedMotion\(dockRef\.current\)/);
   assert.match(nav, /onCancel=\{event =>/);
+});
+
+test('the dashboard grip tracks the pointer and continues the exit at the release position', () => {
+  assert.match(more, /setPointerCapture\(event.pointerId\)/);
+  assert.match(more, /onLostPointerCapture=/);
+  assert.match(more, /onClose\(offset\)/);
+  assert.doesNotMatch(more, /<X\b/);
+  assert.match(css, /touch-action: none/);
+  assert.match(css, /from \{ translate: 0 var\(--boardly-menu-dismiss-from,0px\); \}/);
 });
