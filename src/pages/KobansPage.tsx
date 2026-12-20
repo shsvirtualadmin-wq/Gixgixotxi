@@ -95,11 +95,11 @@ export function KobansPage() {
 
       {/* ─── HERO SECTION ──────────────────────────────────────────────────── */}
       <section className="relative pt-6 sm:pt-12 pb-12 sm:pb-16 overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[480px] bg-gradient-to-tr from-[#D71920]/10 via-[#E8A317]/10 to-transparent blur-3xl pointer-events-none rounded-full" />
+        <div className="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[480px] bg-gradient-to-tr from-[#D71920]/10 via-[#E8A317]/10 to-transparent blur-3xl pointer-events-none rounded-full" />
 
         <div className="boardly-container max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6 relative z-10">
           <div className="inline-flex items-center justify-center mb-2">
-            <div className="glass-card relative p-4 rounded-[28px] border-[#E8A317]/40 shadow-[0_0_35px_rgba(232,163,23,0.25)]">
+            <div className="relative border bg-[var(--surface)] p-3 rounded-[28px] border-[#E8A317]/40 shadow-none">
               <KobanIcon size={80} animated={true} />
             </div>
           </div>
@@ -123,10 +123,10 @@ export function KobansPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <div className="grid w-full grid-cols-1 min-[370px]:grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 pt-2">
             <Link
               to="/rewards"
-              className="btn-primary text-xs sm:text-sm px-6 py-3 rounded-full font-bold flex items-center gap-2 shadow-lg"
+              className="btn-primary col-span-full justify-center text-sm px-4 py-3 !rounded-2xl font-bold flex items-center gap-2 shadow-none"
               style={{ height: '50px' }}
             >
               <Gift size={16} />
@@ -136,7 +136,7 @@ export function KobansPage() {
             {user ? (
               <Link
                 to="/dashboard/plan"
-                className="btn-secondary text-xs sm:text-sm px-6 py-3 rounded-full font-bold flex items-center gap-2"
+                className="border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] justify-center text-xs sm:text-sm px-2 sm:px-5 py-3 rounded-2xl hover:border-[var(--accent)] font-bold flex items-center gap-2"
                 style={{ height: '50px' }}
               >
                 <span>Redeem for a Plan</span>
@@ -151,7 +151,7 @@ export function KobansPage() {
                     '/dashboard/plan'
                   )
                 }
-                className="btn-secondary text-xs sm:text-sm px-6 py-3 rounded-full font-bold flex items-center gap-2 cursor-pointer"
+                className="border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] justify-center text-xs sm:text-sm px-2 sm:px-5 py-3 rounded-2xl hover:border-[var(--accent)] font-bold flex items-center gap-2 cursor-pointer"
                 style={{ height: '50px' }}
               >
                 <span>Redeem for a Plan</span>
@@ -159,7 +159,7 @@ export function KobansPage() {
             )}
             <Link
               to="/settings#koban-icon"
-              className="btn-secondary text-xs sm:text-sm px-5 py-3 rounded-full font-bold flex items-center gap-2"
+              className="border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] justify-center text-xs sm:text-sm px-2 sm:px-5 py-3 rounded-2xl hover:border-[var(--accent)] font-bold flex items-center gap-2"
               style={{ height: '50px' }}
             >
               <KobanIcon size={16} decorative />
@@ -186,7 +186,7 @@ export function KobansPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="glass-card p-6 rounded-[24px] space-y-3">
+            <div className="koban-guide-card border border-[var(--border)] bg-[var(--surface)] min-w-0 p-4 sm:p-5 rounded-2xl space-y-3">
               <div className="w-10 h-10 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)]">
                 <KobanIcon size={22} />
               </div>
@@ -196,7 +196,7 @@ export function KobansPage() {
               </p>
             </div>
 
-            <div className="glass-card p-6 rounded-[24px] space-y-3">
+            <div className="koban-guide-card border border-[var(--border)] bg-[var(--surface)] min-w-0 p-4 sm:p-5 rounded-2xl space-y-3">
               <div className="w-10 h-10 rounded-2xl bg-[var(--seal-pro-bg)] border border-[var(--seal-pro-border)] flex items-center justify-center text-[var(--seal-pro-text)]">
                 <ShieldCheck size={22} />
               </div>
@@ -206,7 +206,7 @@ export function KobansPage() {
               </p>
             </div>
 
-            <div className="glass-card p-6 rounded-[24px] space-y-3">
+            <div className="koban-guide-card border border-[var(--border)] bg-[var(--surface)] min-w-0 p-4 sm:p-5 rounded-2xl space-y-3">
               <div className="w-10 h-10 rounded-2xl bg-[var(--seal-plus-bg)] border border-[var(--seal-plus-border)] flex items-center justify-center text-[var(--seal-plus-text)]">
                 <Lock size={22} />
               </div>
@@ -236,7 +236,7 @@ export function KobansPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            <div className="glass-card p-6 rounded-[24px] space-y-3 relative">
+            <div className="koban-guide-card border border-[var(--border)] bg-[var(--surface)] min-w-0 p-4 sm:p-5 rounded-2xl space-y-3 relative">
               <span className="w-7 h-7 rounded-full bg-[#D71920] text-white font-dot text-xs font-bold flex items-center justify-center">
                 1
               </span>
@@ -246,7 +246,7 @@ export function KobansPage() {
               </p>
             </div>
 
-            <div className="glass-card p-6 rounded-[24px] space-y-3 relative">
+            <div className="koban-guide-card border border-[var(--border)] bg-[var(--surface)] min-w-0 p-4 sm:p-5 rounded-2xl space-y-3 relative">
               <span className="w-7 h-7 rounded-full bg-[#D71920] text-white font-dot text-xs font-bold flex items-center justify-center">
                 2
               </span>
@@ -256,7 +256,7 @@ export function KobansPage() {
               </p>
             </div>
 
-            <div className="glass-card p-6 rounded-[24px] space-y-3 relative">
+            <div className="koban-guide-card border border-[var(--border)] bg-[var(--surface)] min-w-0 p-4 sm:p-5 rounded-2xl space-y-3 relative">
               <span className="w-7 h-7 rounded-full bg-[#D71920] text-white font-dot text-xs font-bold flex items-center justify-center">
                 3
               </span>
@@ -287,7 +287,7 @@ export function KobansPage() {
             </div>
             <Link
               to="/pricing"
-              className="btn-primary text-xs px-5 py-2.5 rounded-full font-bold inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 shadow-sm"
+              className="btn-primary text-xs px-5 py-2.5 rounded-full font-bold inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 shadow-none"
             >
               <span>Compare All Plans</span>
               <ArrowRight size={14} />
@@ -298,7 +298,7 @@ export function KobansPage() {
             {planRedemptionCards.map((plan) => (
               <div
                 key={plan.tier}
-                className="glass-card glass-card-interactive p-5 rounded-[24px] flex flex-col justify-between gap-4"
+                className="border border-[var(--border)] bg-[var(--surface)] min-w-0 p-5 rounded-2xl flex flex-col justify-between gap-4"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -324,7 +324,7 @@ export function KobansPage() {
       {/* ─── BOARDLY EXAMINER MONTHLY ALLOTMENT NOTE ────────────────────────── */}
       <section className="py-10">
         <div className="boardly-container max-w-4xl mx-auto px-4 sm:px-6">
-          <div className="glass-card p-6 sm:p-8 rounded-[28px] border-[#E8A317]/35 shadow-[0_20px_50px_rgba(232,163,23,0.12)] flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="glass-card p-6 sm:p-8 rounded-[28px] border-[#E8A317]/35 shadow-none flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shrink-0">
                 <Award size={26} />
