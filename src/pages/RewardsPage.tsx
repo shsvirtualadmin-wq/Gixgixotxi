@@ -175,6 +175,10 @@ export function RewardsPage() {
   const wingmatesCounters = currentWingmateFeed?.counters ?? EMPTY_WINGMATE_COUNTERS;
   const wingmatesLoading = currentWingmateFeed?.loading ?? Boolean(user?.uid && !isGuestAccount);
   const wingmatesError = currentWingmateFeed?.error ?? null;
+  const counterText = (count: number) => {
+    if (wingmatesCounters !== EMPTY_WINGMATE_COUNTERS) return formatNumber(count);
+    return wingmatesLoading ? '…' : '—';
+  };
   const isComingSoon =
     !loading &&
     !hasLoadError &&
@@ -857,16 +861,19 @@ export function RewardsPage() {
             <div
               className="grid grid-cols-3 gap-2.5"
               data-testid="wingmates-counters"
+              role="group"
+              aria-label={t('rewards.tabWingmates')}
+              aria-busy={wingmatesLoading}
             >
               <div
-                className="rounded-[22px] border px-3.5 py-3 flex flex-col justify-between"
+                className="rounded-2xl border px-3.5 py-3 flex flex-col justify-between"
                 style={{
                   backgroundColor: 'var(--pill-card-bg)',
                   borderColor: 'var(--pill-card-border)',
                 }}
               >
                 <span
-                  className="font-mono text-[10px] font-bold uppercase tracking-wider truncate"
+                  className="text-xs font-semibold leading-snug [overflow-wrap:anywhere]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   {t('rewards.practicingNow')}
@@ -876,19 +883,19 @@ export function RewardsPage() {
                   className="font-dot text-xl sm:text-2xl font-black tabular-nums ltr-nums mt-1"
                   style={{ color: 'var(--rw-green)' }}
                 >
-                  {formatNumber(wingmatesCounters.practicingNow)}
+                  {counterText(wingmatesCounters.practicingNow)}
                 </span>
               </div>
 
               <div
-                className="rounded-[22px] border px-3.5 py-3 flex flex-col justify-between"
+                className="rounded-2xl border px-3.5 py-3 flex flex-col justify-between"
                 style={{
                   backgroundColor: 'var(--pill-card-bg)',
                   borderColor: 'var(--pill-card-border)',
                 }}
               >
                 <span
-                  className="font-mono text-[10px] font-bold uppercase tracking-wider truncate"
+                  className="text-xs font-semibold leading-snug [overflow-wrap:anywhere]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   {t('rewards.streakAtRisk')}
@@ -898,19 +905,19 @@ export function RewardsPage() {
                   className="font-dot text-xl sm:text-2xl font-black tabular-nums ltr-nums mt-1"
                   style={{ color: 'var(--rw-gold)' }}
                 >
-                  {formatNumber(wingmatesCounters.streakAtRisk)}
+                  {counterText(wingmatesCounters.streakAtRisk)}
                 </span>
               </div>
 
               <div
-                className="rounded-[22px] border px-3.5 py-3 flex flex-col justify-between"
+                className="rounded-2xl border px-3.5 py-3 flex flex-col justify-between"
                 style={{
                   backgroundColor: 'var(--pill-card-bg)',
                   borderColor: 'var(--pill-card-border)',
                 }}
               >
                 <span
-                  className="font-mono text-[10px] font-bold uppercase tracking-wider truncate"
+                  className="text-xs font-semibold leading-snug [overflow-wrap:anywhere]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   {t('rewards.inactive2Days')}
@@ -920,7 +927,7 @@ export function RewardsPage() {
                   className="font-dot text-xl sm:text-2xl font-black tabular-nums ltr-nums mt-1"
                   style={{ color: 'var(--rw-red)' }}
                 >
-                  {formatNumber(wingmatesCounters.inactive2PlusDays)}
+                  {counterText(wingmatesCounters.inactive2PlusDays)}
                 </span>
               </div>
             </div>
