@@ -71,7 +71,7 @@ export function Navbar() {
               onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
               onFocus={link.to === '/material' ? warmMaterial : undefined}
               to={link.to}
-              className={`px-2.5 py-1.5 rounded-full text-[13px] font-heading font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center min-h-10 px-2.5 py-1.5 rounded-full text-[13px] font-heading font-medium transition-colors whitespace-nowrap ${
                 active
                   ? 'text-white font-semibold bg-white/[0.18]'
                   : 'text-white/85 hover:text-white hover:bg-white/[0.10]'
@@ -87,19 +87,19 @@ export function Navbar() {
       <div className="hidden xl:flex items-center gap-2.5 shrink-0">
         <Link
           to="/login"
-          className="h-9 px-4 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold border border-white/25 text-white bg-white/[0.12] hover:bg-white/[0.20] transition-colors whitespace-nowrap"
+          className="h-10 px-4 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold border border-white/25 text-white bg-white/[0.12] hover:bg-white/[0.20] transition-colors whitespace-nowrap"
         >
           Sign In
         </Link>
         <Link
           to="/signup"
-          className="h-9 px-4.5 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold bg-white text-[var(--bodi-violet-deep)] hover:bg-white/90 transition-colors whitespace-nowrap"
+          className="h-10 px-4.5 rounded-full inline-flex items-center justify-center text-xs font-heading font-semibold bg-white text-[var(--bodi-violet-deep)] hover:bg-white/90 transition-colors whitespace-nowrap"
         >
           Get Started
         </Link>
       </div>
 
-      <MobileMenu triggerClass="boardly-top-nav-circle-btn xl:hidden" warmMaterial={warmMaterial} />
+      <MobileMenu triggerClass="boardly-top-nav-circle-btn min-h-11 min-w-11 focus-visible:outline-2 focus-visible:outline-white xl:hidden" warmMaterial={warmMaterial} />
     </header>
   );
   const shellElement = (
