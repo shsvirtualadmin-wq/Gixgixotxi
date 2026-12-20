@@ -1,9 +1,9 @@
 /* Shared timings for short, input-driven feedback. Shared motion defaults. */
 :root {
   --boardly-motion-quick: 320ms;
-  --boardly-motion-route: 680ms;
+  --boardly-motion-route: 320ms;
   --boardly-motion-route-offset: 6px;
-  --boardly-motion-lead-delay: 22ms;
+  --boardly-motion-lead-delay: 0ms;
   --boardly-motion-panel: 680ms;
   --boardly-motion-ease: cubic-bezier(.25,.75,.25,1);
   --boardly-motion-panel-offset: 6px;
@@ -12,9 +12,9 @@
 @media (pointer: coarse) {
   :root {
     --boardly-motion-quick: 320ms;
-    --boardly-motion-route: 680ms;
+    --boardly-motion-route: 320ms;
     --boardly-motion-route-offset: 4px;
-    --boardly-motion-lead-delay: 12ms;
+    --boardly-motion-lead-delay: 0ms;
     --boardly-motion-panel: 680ms;
     --boardly-motion-panel-offset: 4px;
   }
@@ -22,7 +22,7 @@
 
 @keyframes boardly-route-in-a {
   from {
-    opacity: 0.78;
+    opacity: 0.94;
     translate: 0 var(--boardly-motion-route-offset);
   }
   to {
@@ -33,7 +33,7 @@
 
 @keyframes boardly-route-in-b {
   from {
-    opacity: 0.78;
+    opacity: 0.94;
     translate: 0 var(--boardly-motion-route-offset);
   }
   to {
