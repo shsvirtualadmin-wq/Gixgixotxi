@@ -143,7 +143,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="relative w-full max-w-lg glass-panel rounded-t-[28px] sm:rounded-[32px] p-5 sm:p-7 space-y-5 my-0 sm:my-auto text-[var(--text)] max-h-[94vh] sm:max-h-[90vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200">
+      <div className="relative w-full max-w-lg border border-[var(--border)] bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl p-4 sm:p-7 space-y-5 my-0 sm:my-auto text-[var(--text)] max-h-[94vh] sm:max-h-[90vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200">
         {/* Mobile Drag Indicator */}
         <div className="sm:hidden w-10 h-1 bg-[var(--glass-border)] rounded-full mx-auto -mt-1 mb-2 pointer-events-none" />
 
@@ -164,7 +164,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full glass-pill text-[var(--muted)] hover:text-[var(--text)] transition-colors"
+            className="min-h-11 min-w-11 inline-flex justify-center items-center border border-[var(--border)] rounded-xl text-[var(--muted)] hover:text-[var(--text)] transition-colors"
             title={t('common.close')}
             aria-label={t('common.close')}
           >
@@ -212,7 +212,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="btn-red w-full py-2.5 rounded-xl font-bold text-xs sm:text-sm cursor-pointer shadow-sm"
+              className="btn-red min-h-11 w-full py-2.5 rounded-xl font-bold text-xs sm:text-sm cursor-pointer shadow-sm"
             >
               {t('kobans.backToStore')}
             </button>
@@ -230,13 +230,13 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
               </div>
 
               {/* Quick Select Chips */}
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 min-[390px]:grid-cols-4 gap-2">
                 {QUICK_AMOUNTS.map((quick) => (
                   <button
                     key={quick}
                     type="button"
                     onClick={() => handleAmountChange(quick)}
-                    className={`py-2 px-1 rounded-xl text-xs font-mono font-bold ltr-nums transition-all border cursor-pointer ${
+                    className={`min-h-11 py-2 px-1 rounded-xl text-sm tabular-nums font-bold ltr-nums transition-all border cursor-pointer ${
                       amount === quick
                         ? 'bg-[var(--text)] text-[var(--bg)] border-[var(--text)] shadow-sm'
                         : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--text)] border-[var(--border)]'
@@ -285,7 +285,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
                 {t('kobans.choosePaymentMethod')}
               </label>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 min-[370px]:grid-cols-2 gap-2.5">
                 {PAYMENT_METHODS_LIST.map((m) => {
                   const isSelected = selectedMethod === m.id;
                   return (
@@ -293,10 +293,10 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
                       key={m.id}
                       type="button"
                       onClick={() => setSelectedMethod(m.id)}
-                      className={`p-3 rounded-2xl border text-start transition-all cursor-pointer ${
+                      className={`min-h-11 min-w-0 [overflow-wrap:anywhere] p-3 rounded-2xl border text-start transition-all cursor-pointer ${
                         isSelected
-                          ? 'border-[var(--red)] bg-[rgba(215,25,33,0.08)] shadow-sm'
-                          : 'border-[var(--border)] bg-[var(--surface-2)] opacity-70 hover:opacity-100'
+                          ? 'border-[var(--accent)] bg-[var(--surface)] ring-1 ring-[var(--accent)]'
+                          : 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)]'
                       }`}
                     >
                       <div className="font-heading font-bold text-xs text-[var(--text)]">
@@ -426,7 +426,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="relative overflow-hidden btn-red w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+                className="relative overflow-hidden btn-red min-h-11 w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
               >
                 {submitting ? (
                   <>
