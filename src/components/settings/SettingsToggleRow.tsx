@@ -34,7 +34,7 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({
     <div className="relative">
       <div
         onClick={handleToggle}
-        className={`flex min-h-[56px] w-full items-center justify-between gap-4 px-5 py-3 transition-colors ${
+        className={`flex min-h-[56px] w-full items-center justify-between gap-3 sm:gap-4 px-3 sm:px-5 py-3 transition-colors ${
           disabled
             ? 'opacity-50 cursor-not-allowed'
             : 'cursor-pointer hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)]'
@@ -43,7 +43,7 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({
         <div className="flex min-w-0 flex-1 items-center">
           {icon && (
             <span
-              className="me-4 flex h-6 w-6 shrink-0 items-center justify-center [&>svg]:h-6 [&>svg]:w-6"
+              className="me-2 sm:me-4 flex h-6 w-6 shrink-0 items-center justify-center [&>svg]:h-6 [&>svg]:w-6"
               style={{ color: 'var(--text)' }}
               aria-hidden="true"
             >
@@ -52,14 +52,14 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({
           )}
           <div className="min-w-0 flex-1 text-start">
             <span
-              className="block text-[16px] font-normal leading-snug"
+              className="block text-[16px] font-medium leading-snug [overflow-wrap:anywhere]"
               style={{ color: 'var(--text)' }}
             >
               {label}
             </span>
             {subtitle && (
               <span
-                className="mt-0.5 block text-[13px] leading-snug"
+                className="mt-0.5 block text-[13px] leading-relaxed [overflow-wrap:anywhere]"
                 style={{ color: 'var(--text-muted)' }}
               >
                 {subtitle}
@@ -68,7 +68,7 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({
           </div>
         </div>
 
-        {/* Accessible 48x28 switch with 24px thumb */}
+        {/* Extend the hit area without changing the switch track. */}
         <button
           type="button"
           role="switch"
@@ -79,14 +79,14 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({
             e.stopPropagation();
             handleToggle();
           }}
-          className="relative inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 cursor-pointer disabled:cursor-not-allowed"
+          className="relative before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 cursor-pointer disabled:cursor-not-allowed"
           style={{
             backgroundColor: checked ? 'var(--accent)' : 'transparent',
             border: checked ? '1.5px solid var(--accent)' : '1.5px solid var(--border-strong)',
           }}
         >
           <span
-            className="pointer-events-none block h-[22px] w-[22px] rounded-full shadow-sm boardly-motion-switch-thumb"
+            className="pointer-events-none block h-[22px] w-[22px] rounded-full boardly-motion-switch-thumb"
             style={{
               backgroundColor: checked ? '#ffffff' : 'var(--text-muted)',
               transform: isRtl
@@ -107,7 +107,7 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({
           className="pointer-events-none h-px"
           style={{
             backgroundColor: 'var(--border)',
-            marginInlineStart: icon ? '60px' : '20px',
+            marginInlineStart: icon ? 'clamp(44px, 10vw, 60px)' : 'clamp(12px, 3vw, 20px)',
           }}
         />
       )}
