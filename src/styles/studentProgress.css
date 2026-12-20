@@ -31,6 +31,18 @@
 @container (max-width: 370px) {
   .bp-page .bp-identity .bp-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
+@media (min-width: 1024px) {
+  @container (width > 370px) {
+    /* The balance needs room for both the coin and the full number. */
+    .bp-page .bp-identity .bp-stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr);
+    }
+  }
+  .bp-page .bp-identity .bp-koban-stat strong {
+    white-space: nowrap;
+    font-size: clamp(14px, 4cqi, 18px);
+  }
+}
 .stx-root .study-goal {
   position: relative;
   display: flex;

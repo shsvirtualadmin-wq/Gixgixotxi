@@ -2885,7 +2885,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {t('profile.following')}
                 </div>
               </button>
-              <div>
+              <div className="bp-koban-stat">
                 <strong className="inline-flex items-center justify-center gap-1">
                   <KobanIcon size={16} decorative />
                   {kobanDisplayCount === null ? '—' : formatNumber(kobanDisplayCount)}
