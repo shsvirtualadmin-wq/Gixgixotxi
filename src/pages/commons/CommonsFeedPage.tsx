@@ -1,4 +1,5 @@
 import './commonsFeed.css';
+import { commonsFeedKey, commonsFeedView, type FeedRequest } from './commonsFeedStatus';
 import { rankRecentCommonsPosts as rankTrendingPosts } from '@/lib/commonsTrending';
 import { useCommonsStories } from '@/hooks/useCommonsStories';
 import { isStoryPost, storyExpiresAt } from '@/lib/storyLifetime';
@@ -434,26 +435,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     };
   });
 
-  const [loadingByTab, setLoadingByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
-    all: !initialAllCached || initialAllCached.posts.length === 0,
-    trending: true,
-    following: !isGuestOrAnon && followingIds === null,
-    saved: false,
-  }));
-
-  const [loadedByTab, setLoadedByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
-    all: Boolean(initialAllCached && initialAllCached.posts.length > 0),
-    trending: false,
-    following: isGuestOrAnon || (followingIds !== null && followingIds.length === 0),
-    saved: isGuestOrAnon,
-  }));
-
-  const [loadErrorByTab, setLoadErrorByTab] = useState<Record<FeedTabKey, string | null>>({
-    all: null,
-    trending: null,
-    following: null,
-    saved: null,
-  });
+  const [feedRequests, setFeedRequests] = useState<Partial<Record<FeedTabKey, FeedRequest>>>({});
 
   const [hasMoreByTab, setHasMoreByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
     all: Boolean(initialAllCached?.hasMore),
@@ -558,26 +540,31 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     };
   }, []);
 
-  // Load posts per tab (exact existing data layer)
+  // Keep cached posts visible without treating them as a finished filtered query.
   const targetPostId = searchParams.get('post') || searchParams.get('id');
 
   const loadPosts = useCallback(
     async (forceLoadingState = false, tabToLoad: FeedTabKey = feedTab) => {
       const reqId = ++requestIdByTabRef.current[tabToLoad];
+      const key = commonsFeedKey(tabToLoad, subjectFilter, user?.uid, targetPostId);
+      setFeedRequests((prev) => ({ ...prev, [tabToLoad]: { key, phase: 'pending' } }));
+      const settle = (error?: string) => {
+        if (requestIdByTabRef.current[tabToLoad] !== reqId) return;
+        setFeedRequests((prev) => ({
+          ...prev, [tabToLoad]: { key, phase: error === undefined ? 'ready' : 'error', error },
+        }));
+      };
 
       // 0. SAVED TAB
       if (tabToLoad === 'saved') {
         if (isGuestOrAnon || !user?.uid) {
           setPostsByTab((prev) => ({ ...prev, saved: [] }));
-          setLoadingByTab((prev) => ({ ...prev, saved: false }));
-          setLoadedByTab((prev) => ({ ...prev, saved: true }));
           setHasMoreByTab((prev) => ({ ...prev, saved: false }));
           setLastDocByTab((prev) => ({ ...prev, saved: null }));
-          setLoadErrorByTab((prev) => ({ ...prev, saved: null }));
+          settle();
           return;
         }
-        setLoadingByTab((prev) => ({ ...prev, saved: true }));
-        setLoadErrorByTab((prev) => ({ ...prev, saved: null }));
+
         try {
           const savedList = await fetchUserSavedPosts(user.uid);
           if (requestIdByTabRef.current.saved !== reqId) return;
@@ -585,17 +572,12 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           setPostsByTab((prev) => ({ ...prev, saved: hydratedSaved }));
           setHasMoreByTab((prev) => ({ ...prev, saved: false }));
           setLastDocByTab((prev) => ({ ...prev, saved: null }));
-          setLoadedByTab((prev) => ({ ...prev, saved: true }));
         } catch (err: unknown) {
           if (requestIdByTabRef.current.saved !== reqId) return;
-          const msg = err instanceof Error ? err.message : 'Could not load saved posts';
-          setLoadErrorByTab((prev) => ({ ...prev, saved: msg }));
-        } finally {
-          if (requestIdByTabRef.current.saved === reqId) {
-            setLoadingByTab((prev) => ({ ...prev, saved: false }));
-            setLoadedByTab((prev) => ({ ...prev, saved: true }));
-          }
+          settle(err instanceof Error ? err.message : 'Could not load saved posts');
+          return;
         }
+        settle();
         return;
       }
 
@@ -603,19 +585,13 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       if (tabToLoad === 'following') {
         if (isGuestOrAnon || !user?.uid) {
           setPostsByTab((prev) => ({ ...prev, following: [] }));
-          setLoadingByTab((prev) => ({ ...prev, following: false }));
-          setLoadedByTab((prev) => ({ ...prev, following: true }));
           setHasMoreByTab((prev) => ({ ...prev, following: false }));
           setLastDocByTab((prev) => ({ ...prev, following: null }));
-          setLoadErrorByTab((prev) => ({ ...prev, following: null }));
+          settle();
           return;
         }
 
         const syncFollowing = getCachedFollowingIds(user.uid);
-        if (syncFollowing === null || forceLoadingState) {
-          setLoadingByTab((prev) => ({ ...prev, following: true }));
-        }
-        setLoadErrorByTab((prev) => ({ ...prev, following: null }));
 
         try {
           const resolvedFollowingIds =
@@ -628,10 +604,9 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
           if (resolvedFollowingIds.length === 0) {
             setPostsByTab((prev) => ({ ...prev, following: [] }));
-            setLoadingByTab((prev) => ({ ...prev, following: false }));
-            setLoadedByTab((prev) => ({ ...prev, following: true }));
             setHasMoreByTab((prev) => ({ ...prev, following: false }));
             setLastDocByTab((prev) => ({ ...prev, following: null }));
+            settle();
             return;
           }
 
@@ -656,24 +631,12 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           }));
           setLastDocByTab((prev) => ({ ...prev, following: res.lastDoc }));
           setHasMoreByTab((prev) => ({ ...prev, following: res.hasMore }));
-          setLoadedByTab((prev) => ({ ...prev, following: true }));
         } catch (err: unknown) {
           if (requestIdByTabRef.current.following !== reqId) return;
-          const msg = err instanceof Error ? err.message : 'Could not load posts';
-          setPostsByTab((prev) => {
-            if (prev.following.length === 0) {
-              setLoadErrorByTab((ePrev) => ({ ...ePrev, following: msg }));
-              setLastDocByTab((dPrev) => ({ ...dPrev, following: null }));
-              setHasMoreByTab((hPrev) => ({ ...hPrev, following: false }));
-            }
-            return prev;
-          });
-        } finally {
-          if (requestIdByTabRef.current.following === reqId) {
-            setLoadingByTab((prev) => ({ ...prev, following: false }));
-            setLoadedByTab((prev) => ({ ...prev, following: true }));
-          }
+          settle(err instanceof Error ? err.message : 'Could not load posts');
+          return;
         }
+        settle();
         return;
       }
 
@@ -693,12 +656,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           ...prev,
           [tabToLoad]: prev[tabToLoad] ? prev[tabToLoad] : cachedNow.hasMore,
         }));
-        setLoadingByTab((prev) => ({ ...prev, [tabToLoad]: false }));
-        setLoadedByTab((prev) => ({ ...prev, [tabToLoad]: true }));
-      } else {
-        setLoadingByTab((prev) => ({ ...prev, [tabToLoad]: true }));
       }
-      setLoadErrorByTab((prev) => ({ ...prev, [tabToLoad]: null }));
 
       try {
         const [targetPost, res] = await Promise.all([
@@ -737,24 +695,12 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         setPostsByTab((prev) => ({ ...prev, [tabToLoad]: ordered }));
         setLastDocByTab((prev) => ({ ...prev, [tabToLoad]: res.lastDoc }));
         setHasMoreByTab((prev) => ({ ...prev, [tabToLoad]: res.hasMore }));
-        setLoadedByTab((prev) => ({ ...prev, [tabToLoad]: true }));
       } catch (err: unknown) {
         if (requestIdByTabRef.current[tabToLoad] !== reqId) return;
-        const msg = err instanceof Error ? err.message : 'Could not load community posts';
-        setPostsByTab((prev) => {
-          if (prev[tabToLoad].length === 0) {
-            setLoadErrorByTab((ePrev) => ({ ...ePrev, [tabToLoad]: msg }));
-            setLastDocByTab((dPrev) => ({ ...dPrev, [tabToLoad]: null }));
-            setHasMoreByTab((hPrev) => ({ ...hPrev, [tabToLoad]: false }));
-          }
-          return prev;
-        });
-      } finally {
-        if (requestIdByTabRef.current[tabToLoad] === reqId) {
-          setLoadingByTab((prev) => ({ ...prev, [tabToLoad]: false }));
-          setLoadedByTab((prev) => ({ ...prev, [tabToLoad]: true }));
-        }
+        settle(err instanceof Error ? err.message : 'Could not load community posts');
+        return;
       }
+      settle();
     },
     [feedTab, isGuestOrAnon, user?.uid, targetPostId, subjectFilter]
   );
@@ -764,16 +710,19 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   }, [loadPosts, feedTab]);
 
   const activePosts = postsByTab[feedTab];
-  const loading = loadingByTab[feedTab] || !loadedByTab[feedTab];
-  const loadError = loadErrorByTab[feedTab];
-  const hasMore = hasMoreByTab[feedTab];
+  const feedKey = commonsFeedKey(feedTab, subjectFilter, user?.uid, targetPostId);
+  const feedRequest = feedRequests[feedTab];
+  const currentRequest = feedRequest?.key === feedKey ? feedRequest : undefined;
+  const loading = !currentRequest || currentRequest.phase === 'pending';
+  const loadError = currentRequest?.error;
+  const hasMore = currentRequest?.phase === 'ready' && hasMoreByTab[feedTab] && lastDocByTab[feedTab] != null;
   const loadingMore = loadingMoreByTab[feedTab];
 
   // Pagination load more
   const handleLoadMore = useCallback(async () => {
     const activeTab = feedTab;
     const currentLastDoc = lastDocByTab[activeTab];
-    if (currentLastDoc === null || currentLastDoc === undefined || loadingMoreByTab[activeTab]) {
+    if (!hasMore || currentLastDoc === null || currentLastDoc === undefined || loadingMoreByTab[activeTab]) {
       return;
     }
     if (activeTab === 'following' && (!followingIds || followingIds.length === 0)) return;
@@ -821,7 +770,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     } finally {
       setLoadingMoreByTab((prev) => ({ ...prev, [activeTab]: false }));
     }
-  }, [feedTab, lastDocByTab, loadingMoreByTab, followingIds, user?.uid, subjectFilter]);
+  }, [feedTab, hasMore, lastDocByTab, loadingMoreByTab, followingIds, user?.uid, subjectFilter]);
 
   // All unique posts across tabs for Stories, Search local index, and Relevant posts
   const allKnownPosts = useMemo(() => {
@@ -893,6 +842,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     [displayedPosts, visiblePostCount]
   );
 
+  const feedView = commonsFeedView(feedKey, feedRequest, visibleDisplayedPosts.length, hasMore, loadingMore);
   const hasLocalMore = visiblePostCount < displayedPosts.length;
   const hasAnyMore = hasLocalMore || hasMore;
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -1554,7 +1504,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
               <button type="button" onClick={clearFeedFilters}>Clear filters</button>
             </div>
           )}
-          {loading && visibleDisplayedPosts.length === 0 ? (
+          {feedView === 'pending' ? (
             <div aria-busy="true" aria-label="Loading posts">
               {[0, 1, 2].map((i) => (
                 <div
@@ -1615,7 +1565,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 </div>
               ))}
             </div>
-          ) : loadError && visibleDisplayedPosts.length === 0 ? (
+          ) : feedView === 'error' ? (
             <div className="cm-c cm-empty" style={{ marginTop: 14 }}>
               <b>Could not load posts</b>
               <p style={{ margin: '6px 0 14px' }}>{loadError}</p>
@@ -1627,7 +1577,13 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 Try again
               </button>
             </div>
-          ) : visibleDisplayedPosts.length === 0 ? (
+          ) : feedView === 'more' ? (
+            <div className="cm-c cm-empty" style={{ marginTop: 14 }}>
+              <b>More posts are available to check</b>
+              <p style={{ margin: '6px 0 14px' }}>Load the next page to keep looking with these filters.</p>
+              <button type="button" className="cm-ch k" onClick={() => void handleLoadMore()}>Load more posts</button>
+            </div>
+          ) : feedView === 'empty' ? (
             <div className="cm-c cm-empty" style={{ marginTop: 14 }}>
               {feedTab === 'saved' ? (
                 <>
