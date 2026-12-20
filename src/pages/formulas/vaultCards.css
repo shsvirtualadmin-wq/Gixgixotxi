@@ -18,11 +18,10 @@
   min-height: 44px;
 }
 .vault-mode button { flex: none; }
-.vault-mode button[aria-pressed="true"] { background: var(--accent); color: white; }
+.vault-mode button[aria-pressed="true"] { background: var(--surface-2); color: var(--accent-text); border-color: var(--accent); }
 .formula-library-page .fl-card.vault-card {
   border-radius: 21px;
   border: 1px solid var(--fl-ln);
-  border-block-start: 3px solid var(--ac);
   padding: clamp(14px, 3vw, 20px);
   box-shadow: none;
   min-width: 0;
@@ -38,7 +37,7 @@
 .vault-card .vault-reveal {
   color: var(--fl-ink);
   font-weight: 700;
-  background: linear-gradient(120deg, var(--gr), transparent),var(--fl-cd);
+  background: var(--surface-2);
   border: 1px dashed var(--ac);
 }
 .vault-card .vault-note {
@@ -51,9 +50,9 @@
 .vault-note p { margin: 0 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 .vault-card .fl-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .vault-card .fl-tags button {
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 10px;
-  background: var(--gr);
+  background: var(--surface-2);
   overflow-wrap: anywhere;
   max-width: 100%;
 }
@@ -68,4 +67,42 @@
   .vault-card details[open] p, .vault-card .fl-fx { animation: vault-open 220ms ease-out; }
   .vault-card button, .vault-mode button { transition: scale 160ms ease, background-color 160ms ease; }
   .vault-card button:enabled:active, .vault-mode button:active { scale: .97; }
+}
+
+.formula-library-page .fl-srch { border-radius: 16px; }
+.formula-library-page .fl-srch button { flex: none; width: 44px; height: 44px; }
+.formula-library-page .fl-chip {
+  border-radius: 14px;
+  padding-inline: 12px;
+}
+.formula-library-page .fl-chip[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.formula-library-page [data-formula-search-scope] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 420px;
+}
+.formula-library-page [data-formula-search-scope] .fl-chip {
+  white-space: normal;
+  padding-inline: 4px;
+  font-size: 13px;
+}
+.formula-library-page .fl-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+@media (max-width: 480px) {
+  .formula-library-page header:has(.fl-eyebrow) {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .formula-library-page header:has(.fl-eyebrow) > a {
+    min-height: 44px;
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+  .formula-library-page .vault-mode { flex-wrap: wrap; }
 }
