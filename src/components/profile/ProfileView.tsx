@@ -2637,9 +2637,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="max-w-[640px] mx-auto h-[52px] px-4 flex items-center justify-between gap-2 pointer-events-none bg-transparent">
         <button
           type="button"
-          onPointerDown={() => {
-            if (!isModal && location.pathname === '/profile') void import('@/pages/dashboard/OverviewPage').catch(() => {});
-          }}
           onClick={handleBack}
           aria-label={t('common.back')}
           className="touch-manipulation min-w-[48px] min-h-[48px] rounded-full bp-header-control flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"

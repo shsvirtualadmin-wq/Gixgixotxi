@@ -102,6 +102,7 @@
   margin-bottom: 16px;
 }
 .bp-nav button {
+  touch-action: manipulation;
   color: var(--text-muted);
   font-weight: 650;
   font-size: clamp(10px, 2.9cqi, 14px);
@@ -111,7 +112,8 @@
 .bp-nav button[aria-pressed="true"] {
   color: var(--text);
 }
-.bp-nav span {
+.bp-nav > span {
+  pointer-events: none;
   position: absolute;
   inset-inline-start: 0;
   bottom: -1px;

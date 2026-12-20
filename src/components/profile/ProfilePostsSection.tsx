@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Heart,
   Image as ImageIcon,
@@ -339,7 +339,10 @@ function normalizeServerPost(raw: any): ProfilePostItem {
   };
 }
 
-export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
+// Keep the first paint and each tab switch small even when the profile API returns 100 posts.
+const PROFILE_POST_BATCH = 12;
+
+export const ProfilePostsSection = React.memo(function ProfilePostsSection({
   targetUid,
   isOwnProfile,
   authorDisplayName,
@@ -350,7 +353,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
   authorPlusBadge,
   discussions=false,
   onCountChange,
-}) => {
+}: ProfilePostsSectionProps) {
   const { user, profile: viewerProfile, isGuest } = useAuth();
   const { t, formatNumber } = useLanguage();
   const [posts, setPosts] = useState<ProfilePostItem[]>([]);
@@ -385,6 +388,15 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
   const [shareToastPostId, setShareToastPostId] = useState<string | null>(null);
 
   const [totalPostsCount, setTotalPostsCount] = useState<number>(0);
+  const [visibleCounts, setVisibleCounts] = useState({ posts: PROFILE_POST_BATCH, comments: PROFILE_POST_BATCH });
+  const activeFeed = discussions ? 'comments' : 'posts';
+  const matchingPosts = useMemo(
+    () => discussions ? posts.filter((p) => p.commentsCount > 0) : posts,
+    [posts, discussions]
+  );
+  const visiblePosts = matchingPosts.slice(0, visibleCounts[activeFeed]);
+  const hasMoreVisiblePosts = visiblePosts.length < matchingPosts.length;
+
 
   const loadUserPosts = useCallback(async () => {
     if (!targetUid) {
@@ -1045,7 +1057,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
             <span>{t('common.retry')}</span>
           </button>
         </div>
-      ) : discussions && !posts.some(p=>p.commentsCount>0) ? (
+      ) : discussions && matchingPosts.length === 0 ? (
         <p className="text-center p-5">No discussions yet.</p>
       ) : posts.length === 0 ? (
         <div className="rounded-[24px] p-7 text-center border border-dashed border-[var(--border)] bg-[var(--card)]">
@@ -1058,10 +1070,10 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {posts.filter(p=>!discussions || p.commentsCount>0).map((post) => {
+          {visiblePosts.map((post) => {
             if (discussions && openCommentsPostId!==post.id) return (
               <button key={post.id} type="button" onClick={()=>void handleToggleCommentsDrawer(post.id)}
-                className="block w-full text-start bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4">
+                className="block w-full touch-manipulation text-start bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4">
                 <span className="line-clamp-2 break-words">{decodeHtmlEntities(post.title || post.description || 'Post')}</span>
                 <span className="text-sm font-semibold text-[var(--accent)]">{post.commentsCount} {post.commentsCount===1?'comment':'comments'} →</span>
               </button>
@@ -1447,8 +1459,19 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
               </article>
             );
           })}
+          {hasMoreVisiblePosts && (
+            <button
+              type="button"
+              className="min-h-[44px] w-full touch-manipulation rounded-2xl border border-[var(--border)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--text)]"
+              onClick={() => setVisibleCounts((counts) => ({
+                ...counts, [activeFeed]: counts[activeFeed] + PROFILE_POST_BATCH,
+              }))}
+            >
+              {t('common.loadMore')}
+            </button>
+          )}
         </div>
       )}
     </div>
   );
-};
+});
