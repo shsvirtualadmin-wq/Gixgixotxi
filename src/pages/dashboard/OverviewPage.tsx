@@ -5,6 +5,7 @@ import { remember, type Run } from '@/utils/studyReview';
 import { getUniversityPapers, namedPaperFilter, resolveUniversityPaper, type UniversityPaper } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import '@/styles/testWorkspace.css';
+import './studyHome.css';
 import { MockRegistrationNudge } from '@/components/grand-line/MockRegistration';
 import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
@@ -1090,55 +1091,54 @@ export function OverviewPage() {
   return (
     <div data-student-page="dashboard" className="db-root">
       {!isTestPopupOpen && <MockRegistrationNudge />}
-      <div className="db-wrap">
-        {/* 1. Chip Row: AI Mentors + Koban balance (Dashboard only) */}
-        <div className="db-chs" role="navigation" aria-label="Quick shortcuts">
-          <button
-            type="button"
-            className="db-ch"
-            onClick={() => navigate('/dashboard/ai')}
-          >
-            <DashboardIcon name="ai" size={16} />
-            <span>AI Mentors</span>
-          </button>
+      <div className="db-wrap study-home">
+        <header className="study-welcome">
+          <div className="bodi-greeting">
+            <img src="/bodi-192.png" width={56} height={56} alt="" />
+            <h1 className="db-h1">
+            {greetingHeading ?? (
+              <>
+                <span
+                  className="db-skel-bar"
+                  style={{
+                    display: 'inline-block',
+                    width: 140,
+                    height: 26,
+                    verticalAlign: 'middle',
+                    marginRight: 8,
+                  }}
+                  aria-hidden="true"
+                />
+                Ready to practice today?
+              </>
+            )}
+            </h1>
+          </div>
+          <div className="db-chs" role="navigation" aria-label="Quick shortcuts">
+            <button
+              type="button"
+              className="db-ch"
+              onClick={() => navigate('/dashboard/ai')}
+            >
+              <DashboardIcon name="ai" size={16} />
+              <span>AI Mentors</span>
+            </button>
 
-          <button
-            type="button"
-            className="db-ch"
-            onClick={() => navigate('/dashboard/plan')}
-            aria-label="Koban balance"
-          >
-            <KobanIcon size={20} decorative />
-            <span className="tabular-nums">
-              {inventoryLoaded && balanceLoaded && !walletError && kobanBalance !== null
-                ? formatNumber(kobanBalance)
-                : '—'}
-            </span>
-          </button>
-        </div>
-
-        {/* 4. Greeting */}
-        <div className="bodi-greeting">
-          <img src="/bodi-192.png" width={56} height={56} alt="" />
-          <h1 className="db-h1">
-          {greetingHeading ?? (
-            <>
-              <span
-                className="db-skel-bar"
-                style={{
-                  display: 'inline-block',
-                  width: 140,
-                  height: 26,
-                  verticalAlign: 'middle',
-                  marginRight: 8,
-                }}
-                aria-hidden="true"
-              />
-              Ready to practice today?
-            </>
-          )}
-          </h1>
-        </div>
+            <button
+              type="button"
+              className="db-ch"
+              onClick={() => navigate('/dashboard/plan')}
+              aria-label="Koban balance"
+            >
+              <KobanIcon size={20} decorative />
+              <span className="tabular-nums">
+                {inventoryLoaded && balanceLoaded && !walletError && kobanBalance !== null
+                  ? formatNumber(kobanBalance)
+                  : '—'}
+              </span>
+            </button>
+          </div>
+        </header>
 
         <DashboardCoPilot
           weakChapters={visibleWeakChapters}
@@ -1158,65 +1158,67 @@ export function OverviewPage() {
           onStartTest={handleStartUniversityFromCard}
         />
 
-        {/* 6. Stats Grid (2×2) */}
-        <section className="db-g2" aria-label="Your stats">
-          <div className="db-c">
-            <span className="db-lb">Questions solved</span>
-            <div>
-              <div className="db-big db-d">
-                <CountUpNumber value={d1Stats.questionsSolved} />
-              </div>
-              <span className="db-ds">University test banks</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="db-c"
-            onClick={() => navigate('/dashboard/streaks')}
-            aria-label={`Study streak: ${streakLabel}. Open streak page`}
-          >
-            <span className="db-lb">
-              Study streak
-              <DashboardIcon name="streak" size={16} />
-            </span>
-            <div style={{ width: '100%' }}>
-              <div className="db-val">{streakLabel}</div>
-              <div className="db-wk" aria-hidden="true">
-                {streakSummary.segments.map((segClass, idx) => (
-                  <i key={idx} className={segClass} />
-                ))}
+        <div className="study-progress">
+          <h2>Study progress</h2>
+          <section className="db-g2" aria-label="Your stats">
+            <div className="db-c">
+              <span className="db-lb">Questions solved</span>
+              <div>
+                <div className="db-big db-d">
+                  <CountUpNumber value={d1Stats.questionsSolved} />
+                </div>
+                <span className="db-ds">University test banks</span>
               </div>
             </div>
-          </button>
 
-          <div className="db-c">
-            <span className="db-lb">Daily limits</span>
-            <div>
-              <div className="db-val">
-                {`${testsRemainingCount}/${dailyTestLimit}`}
-              </div>
-              <span className="db-ds">
-                Resets in <PKTMidnightCountdown />
+            <button
+              type="button"
+              className="db-c"
+              onClick={() => navigate('/dashboard/streaks')}
+              aria-label={`Study streak: ${streakLabel}. Open streak page`}
+            >
+              <span className="db-lb">
+                Study streak
+                <DashboardIcon name="streak" size={16} />
               </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="db-c"
-            onClick={() => navigate('/dashboard/plans')}
-            aria-label={`Your plan: ${planLabel}, ${creditLabel}. Manage plan`}
-          >
-            <span className="db-lb">Your plan</span>
-            <div>
-              <div className="db-val" style={{ color: planDisplay.color }}>
-                {planLabel}
+              <div style={{ width: '100%' }}>
+                <div className="db-val">{streakLabel}</div>
+                <div className="db-wk" aria-hidden="true">
+                  {streakSummary.segments.map((segClass, idx) => (
+                    <i key={idx} className={segClass} />
+                  ))}
+                </div>
               </div>
-              <span className="db-ds">{creditLabel}</span>
+            </button>
+
+            <div className="db-c">
+              <span className="db-lb">Tests left today</span>
+              <div>
+                <div className="db-val">
+                  {`${testsRemainingCount}/${dailyTestLimit}`}
+                </div>
+                <span className="db-ds">
+                  Resets in <PKTMidnightCountdown />
+                </span>
+              </div>
             </div>
-          </button>
-        </section>
+
+            <button
+              type="button"
+              className="db-c"
+              onClick={() => navigate('/dashboard/plans')}
+              aria-label={`Your plan: ${planLabel}, ${creditLabel}. Manage plan`}
+            >
+              <span className="db-lb">Your plan</span>
+              <div>
+                <div className="db-val" style={{ color: planDisplay.color }}>
+                  {planLabel}
+                </div>
+                <span className="db-ds">{creditLabel}</span>
+              </div>
+            </button>
+          </section>
+        </div>
 
         <AdSlot
           slotId={AD_SLOTS.mcq_hub}
@@ -1225,131 +1227,135 @@ export function OverviewPage() {
         />
 
         {/* 7. Weak Chapters */}
-        <section aria-label="Weak chapters">
-          <div className="db-sh">
-            <h2>Weak chapters</h2>
-            <span>
-              {visibleWeakChapters.length > 0
-                ? `01–${String(visibleWeakChapters.length).padStart(2, '0')}`
-                : '00'}
-            </span>
-          </div>
+        <div className="study-insights">
+          <div className="study-review">
+            <section aria-label="Weak chapters">
+              <div className="db-sh">
+                <h2>Weak chapters</h2>
+                <span>
+                  {visibleWeakChapters.length > 0
+                    ? `01–${String(visibleWeakChapters.length).padStart(2, '0')}`
+                    : '00'}
+                </span>
+              </div>
 
-          {visibleWeakChapters.length === 0 ? (
-            <div className="db-empty">
-              <b>No weak chapters flagged yet</b>
-              <p style={{ margin: 0 }}>
-                Complete a university practice test and topics under 80% accuracy will show here.
-              </p>
-            </div>
-          ) : (
-            visibleWeakChapters.map((item, idx) => {
-              const pct = Math.max(0, Math.min(100, Math.round(Number(item.accuracy || 0))));
-              return (
-                <div key={item.id} className="db-wr">
-                  <span className="db-ix db-d">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  <div className="db-m">
-                    <b>{item.topic}</b>
-                    <small>
-                      {item.universityName} · {item.subject} · {item.answered} · {pct}%
-                    </small>
-                  </div>
-                  <span className="db-pbar" aria-label={`${pct}% accuracy`}>
-                    {pct > 0 && (
-                      <span
-                        className="db-pbar-fill"
-                        style={{ width: `${pct}%` }}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    className="db-rd"
-                    aria-label={`Practice ${item.topic}`}
-                    onClick={() => void handleDrillWeakChapter(item)}
-                  >
-                    <DashboardIcon name="arrow" size={20} />
-                  </button>
+              {visibleWeakChapters.length === 0 ? (
+                <div className="db-empty">
+                  <b>No weak chapters flagged yet</b>
+                  <p style={{ margin: 0 }}>
+                    Complete a university practice test and topics under 80% accuracy will show here.
+                  </p>
                 </div>
-              );
-            })
-          )}
-        </section>
-
-        {/* 8. Recent Attempts */}
-        <section aria-label="Recent attempts">
-          <div className="db-sh">
-            <h2>Recent attempts</h2>
-          </div>
-
-          <div className="db-mini">
-            <div>
-              <small>TESTS</small>
-              <b>{recentSummary.tests}</b>
-            </div>
-            <div>
-              <small>ATTEMPTED ACCURACY</small>
-              <b>{recentSummary.accuracy}</b>
-            </div>
-            <div>
-              <small>BEST SCORE</small>
-              <b>{recentSummary.top}</b>
-            </div>
-          </div>
-
-          {visibleRecentAttempts.length === 0 ? (
-            <div className="db-empty">
-              <b>No practice attempts yet</b>
-              <p style={{ margin: 0 }}>
-                Start any university test bank above to track your scores and accuracy here.
-              </p>
-            </div>
-          ) : (
-            <div>
-              {visibleRecentAttempts.map((att) => {
-                const pct = att.status === 'abandoned' || !(att.maxScore > 0)
-                  ? '—' : `${Math.round(att.score * 100 / att.maxScore)}%`;
-                return (
-                  <button
-                    key={att.id}
-                    type="button"
-                    className="db-at db-at-btn"
-                    onClick={() =>
-                      void handleRetakeFromRecent(
-                        att.universityId,
-                        att.universityName,
-                        att.subject,
-                        att.topic
-                      )
-                    }
-                    aria-label={`Retry ${att.universityName} ${att.subject}`}
-                  >
-                    <span className="db-ring">{pct}</span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <span className="db-rt">RETRY</span>
-                      <b style={{ marginTop: 4 }}>
-                        {att.universityName}{' '}
-                        <small style={{ display: 'inline' }}>· {att.subject}</small>
-                      </b>
-                      <div className="db-cps">
-                        <span>
-                          {att.status === 'abandoned'
-                            ? t('test.attemptIncomplete')
-                            : `${att.correctCount}/${att.totalQuestions} Correct`}
-                        </span>
-                        <span>{formatAttemptDuration(att.durationSeconds)}</span>
-                        <span>{formatShortAttemptDate(att.createdAt)}</span>
+              ) : (
+                visibleWeakChapters.map((item, idx) => {
+                  const pct = Math.max(0, Math.min(100, Math.round(Number(item.accuracy || 0))));
+                  return (
+                    <div key={item.id} className="db-wr">
+                      <span className="db-ix db-d">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="db-m">
+                        <b>{item.topic}</b>
+                        <small>
+                          {item.universityName} · {item.subject} · {item.answered} · {pct}%
+                        </small>
                       </div>
+                      <span className="db-pbar" aria-label={`${pct}% accuracy`}>
+                        {pct > 0 && (
+                          <span
+                            className="db-pbar-fill"
+                            style={{ width: `${pct}%` }}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="db-rd"
+                        aria-label={`Practice ${item.topic}`}
+                        onClick={() => void handleDrillWeakChapter(item)}
+                      >
+                        <DashboardIcon name="arrow" size={20} />
+                      </button>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                  );
+                })
+              )}
+            </section>
+
+            {/* 8. Recent Attempts */}
+            <section aria-label="Recent attempts">
+              <div className="db-sh">
+                <h2>Recent attempts</h2>
+              </div>
+
+              <div className="db-mini">
+                <div>
+                  <small>TESTS</small>
+                  <b>{recentSummary.tests}</b>
+                </div>
+                <div>
+                  <small>ACCURACY</small>
+                  <b>{recentSummary.accuracy}</b>
+                </div>
+                <div>
+                  <small>BEST SCORE</small>
+                  <b>{recentSummary.top}</b>
+                </div>
+              </div>
+
+              {visibleRecentAttempts.length === 0 ? (
+                <div className="db-empty">
+                  <b>No practice attempts yet</b>
+                  <p style={{ margin: 0 }}>
+                    Start any university test bank above to track your scores and accuracy here.
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  {visibleRecentAttempts.map((att) => {
+                    const pct = att.status === 'abandoned' || !(att.maxScore > 0)
+                      ? '—' : `${Math.round(att.score * 100 / att.maxScore)}%`;
+                    return (
+                      <button
+                        key={att.id}
+                        type="button"
+                        className="db-at db-at-btn"
+                        onClick={() =>
+                          void handleRetakeFromRecent(
+                            att.universityId,
+                            att.universityName,
+                            att.subject,
+                            att.topic
+                          )
+                        }
+                        aria-label={`Retry ${att.universityName} ${att.subject}`}
+                      >
+                        <span className="db-ring">{pct}</span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <span className="db-rt">RETRY</span>
+                          <b style={{ marginTop: 4 }}>
+                            {att.universityName}{' '}
+                            <small style={{ display: 'inline' }}>· {att.subject}</small>
+                          </b>
+                          <div className="db-cps">
+                            <span>
+                              {att.status === 'abandoned'
+                                ? t('test.attemptIncomplete')
+                                : `${att.correctCount}/${att.totalQuestions} Correct`}
+                            </span>
+                            <span>{formatAttemptDuration(att.durationSeconds)}</span>
+                            <span>{formatShortAttemptDate(att.createdAt)}</span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
       </div>
 
       {/* 10. Toast */}
