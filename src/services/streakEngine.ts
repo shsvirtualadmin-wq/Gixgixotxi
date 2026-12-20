@@ -1,8 +1,8 @@
+import { collectReportPages, documentPages } from '@/lib/firestorePages';
 import {
   collection,
   doc,
   getDoc,
-  getDocs,
   setDoc,
   updateDoc,
   increment,
@@ -809,10 +809,10 @@ export async function fetchUserStreakActivityMap(uid: string): Promise<StreakAct
   const attemptsRef = collection(db, 'attempts');
   const [serverMap, snapByUserId, snapByUid, activitySnap, usageSnap] = await Promise.all([
     serverPromise,
-    withTimeout(getDocs(query(attemptsRef, where('userId', '==', uid))), 2200, null),
-    withTimeout(getDocs(query(attemptsRef, where('uid', '==', uid))), 2200, null),
-    withTimeout(getDocs(collection(db, 'users', uid, 'activity')), 2200, null),
-    withTimeout(getDocs(collection(db, 'users', uid, 'usage')), 2200, null),
+    withTimeout(collectReportPages(query(attemptsRef, where('userId', '==', uid)), 2100), 2200, null),
+    withTimeout(collectReportPages(query(attemptsRef, where('uid', '==', uid)), 2100), 2200, null),
+    withTimeout(collectReportPages(collection(db, 'users', uid, 'activity'), 2100), 2200, null),
+    withTimeout(collectReportPages(collection(db, 'users', uid, 'usage'), 2100), 2200, null),
   ]);
 
   // 1. Deduplicated Firestore completed attempts
@@ -997,8 +997,7 @@ export async function recalculateAllUserStreaks(): Promise<{ processed: number; 
   let errors = 0;
 
   try {
-    const usersSnap = await getDocs(collection(db, 'users'));
-    for (const uDoc of usersSnap.docs) {
+    for await (const page of documentPages(collection(db, 'users'))) for (const uDoc of page) {
       try {
         await syncUserStreak(uDoc.id);
         processed++;

@@ -1,3 +1,4 @@
+import { observeProfileDocument } from '@/services/livePublicProfile';
 import {
   addDoc,
   collection,
@@ -6,7 +7,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -126,8 +126,8 @@ export function subscribeMyExaminerApplication(
   onUpdate: (app: ExaminerApplicationDoc | null) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  return onSnapshot(
-    doc(db, 'nakamaApplications', uid),
+  return observeProfileDocument(
+    'nakamaApplications', uid,
     (snap) => {
       if (!snap.exists()) {
         onUpdate(null);

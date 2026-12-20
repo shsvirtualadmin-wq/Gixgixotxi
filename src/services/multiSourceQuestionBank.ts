@@ -1,3 +1,4 @@
+import { collectReportPages, documentPages } from '@/lib/firestorePages';
 import {
   collection,
   doc,
@@ -1766,8 +1767,7 @@ export async function scanMisfiledQuestions(): Promise<MisfiledQuestionCandidate
     for (const poolSub of coreSubjects) {
       const collName = getSubjectPoolCollection(poolSub);
       try {
-        const snap = await getDocs(collection(src.db, collName));
-        snap.forEach((d) => {
+        for await (const page of documentPages(collection(src.db, collName))) page.forEach((d) => {
           const data = d.data();
           const docId = d.id;
           const compoundId = `${src.id}:${docId}`;
@@ -2079,7 +2079,7 @@ export async function rebuildCountsAndIndex(_adminEmail: string): Promise<Rebuil
         const aggCount = countSnap.data().count;
 
         if (aggCount > 0) {
-          const docsSnap = await getDocs(query(poolRef, limit(5000)));
+          const docsSnap = await collectReportPages(poolRef, 30000, 5000);
           docsSnap.docs.forEach((d) => {
             docIdsSet.add(d.id);
             const data = d.data();
@@ -2100,9 +2100,7 @@ export async function rebuildCountsAndIndex(_adminEmail: string): Promise<Rebuil
             query(mainRef, where('subject', 'in', subVariants))
           );
           if (mainCountSnap.data().count > 0) {
-            const mainDocsSnap = await getDocs(
-              query(mainRef, where('subject', 'in', subVariants), limit(5000))
-            );
+            const mainDocsSnap = await collectReportPages(query(mainRef, where('subject', 'in', subVariants)), 30000, 5000);
             mainDocsSnap.docs.forEach((d) => {
               // Avoid duplicate count if doc already counted in pool
               if (!docIdsSet.has(d.id)) {

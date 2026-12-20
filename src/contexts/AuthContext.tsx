@@ -1,3 +1,4 @@
+import { observeProfileDocument } from '@/services/livePublicProfile';
 import {
   createContext,
   useContext,
@@ -20,7 +21,6 @@ import {
   signInWithPopup,
   GoogleAuthProvider,
   signOut as firebaseSignOut,
-  sendEmailVerification,
   sendPasswordResetEmail,
   updateProfile as firebaseUpdateProfile,
   type User,
@@ -30,12 +30,10 @@ import {
   getDoc,
   setDoc,
   deleteDoc,
-  onSnapshot,
   collection,
   query,
   where,
   getDocs,
-  runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
 import { auth, db, TARGET_PROJECT_ID } from '@/lib/firebase';
@@ -145,7 +143,6 @@ const ChooseUsernameModal = lazy(() =>
 );
 
 import {
-  normalizeCanonicalRole,
   roleHasPermission,
   type PermissionKey,
   type ActivePermissionGrant,
@@ -2517,11 +2514,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const uid = user.uid;
-    const userDocRef = doc(db, 'users', uid);
     let isInitialSnapshot = true;
 
-    const unsubscribeClaimsSignal = onSnapshot(
-      userDocRef,
+    const unsubscribeClaimsSignal = observeProfileDocument(
+      'users', uid,
       (snap) => {
         if (!snap.exists()) return;
         const data = snap.data();
@@ -2555,7 +2551,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       unsubscribeClaimsSignal();
     };
-  }, [user, isGuest, refreshTokenClaims]);
+  }, [user?.uid, isGuest, refreshTokenClaims]);
 
   // ── Sliding Guest Session Keep-Alive (throttled tab focus + 30m refresh) ──
   useEffect(() => {

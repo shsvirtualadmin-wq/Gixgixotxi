@@ -1,12 +1,9 @@
-import {
+import type {
   D1FormulaCategoryRow,
   D1FormulaChapterRow,
   D1FormulaItemRow,
   D1FormulaReportRow,
   D1FormulaImportLogRow,
-  FORMULA_VAULT_CATEGORIES_SEED,
-  FORMULA_VAULT_CHAPTERS_SEED,
-  FORMULA_VAULT_ITEMS_SEED,
 } from '../constants/formulaVaultSeed';
 import { auth } from '../lib/firebase';
 import { getStoredGuestSessionToken } from '../lib/api';
@@ -251,14 +248,14 @@ export async function fetchFormulaVaultOverview(options?: {
       const data = await res.json();
       if (data && data.success) {
         const sortedChapters = (
-          Array.isArray(data.chapters) ? [...data.chapters] : [...FORMULA_VAULT_CHAPTERS_SEED]
+          Array.isArray(data.chapters) ? [...data.chapters] : [...(await import('../constants/formulaVaultSeed')).FORMULA_VAULT_CHAPTERS_SEED]
         ).sort(
           (a, b) =>
             Number(a.chapter_no || 0) - Number(b.chapter_no || 0) ||
             Number(a.sort_order || 0) - Number(b.sort_order || 0)
         );
         const result: FormulaVaultOverviewResponse = {
-          categories: Array.isArray(data.categories) ? data.categories : FORMULA_VAULT_CATEGORIES_SEED,
+          categories: Array.isArray(data.categories) ? data.categories : (await import('../constants/formulaVaultSeed')).FORMULA_VAULT_CATEGORIES_SEED,
           chapters: sortedChapters,
           formulaOfTheDay: data.formulaOfTheDay || null,
           bookmarkedIds: Array.isArray(data.bookmarkedIds) ? data.bookmarkedIds : [],
@@ -276,6 +273,7 @@ export async function fetchFormulaVaultOverview(options?: {
     // Fallback to local seed
   }
 
+  const { FORMULA_VAULT_CATEGORIES_SEED, FORMULA_VAULT_CHAPTERS_SEED, FORMULA_VAULT_ITEMS_SEED } = await import('../constants/formulaVaultSeed');
   const featured = FORMULA_VAULT_ITEMS_SEED.filter((f) => f.is_featured === 1);
   const fotd = featured[0] || FORMULA_VAULT_ITEMS_SEED[0] || null;
   const fotdCh = fotd ? FORMULA_VAULT_CHAPTERS_SEED.find((c) => c.id === fotd.chapter_id) : null;
@@ -338,6 +336,7 @@ export async function fetchChapterFormulas(
     // Fallback to seed
   }
 
+  const { FORMULA_VAULT_CATEGORIES_SEED, FORMULA_VAULT_CHAPTERS_SEED, FORMULA_VAULT_ITEMS_SEED } = await import('../constants/formulaVaultSeed');
   const ch =
     FORMULA_VAULT_CHAPTERS_SEED.find((c) => c.id === chapterId || c.slug === chapterId) ||
     FORMULA_VAULT_CHAPTERS_SEED[0];
@@ -482,6 +481,7 @@ export async function searchFormulaVault(
     // Local search fallback
   }
 
+  const { FORMULA_VAULT_CATEGORIES_SEED, FORMULA_VAULT_CHAPTERS_SEED, FORMULA_VAULT_ITEMS_SEED } = await import('../constants/formulaVaultSeed');
   const tokens = q.split(' ').filter(Boolean);
   const chapters = FORMULA_VAULT_CHAPTERS_SEED.filter((c) => {
     if (categoryId && categoryId !== 'all' && c.category_id !== categoryId) return false;

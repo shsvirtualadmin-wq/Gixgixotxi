@@ -30,7 +30,7 @@ export function Navbar() {
   const warmMaterial = () => {
     void import('@/pages/material/MaterialLibraryPage').catch(() => {});
     void import('@/pages/material/useMaterialFeed').then(({materialQuery}) =>
-      client.prefetchQuery(materialQuery())
+      client.prefetchInfiniteQuery(materialQuery())
     ).catch(() => {});
   };
   const location = useLocation();

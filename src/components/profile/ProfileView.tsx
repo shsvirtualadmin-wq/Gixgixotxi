@@ -1,3 +1,4 @@
+import { observeProfileDocument } from '@/services/livePublicProfile';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { knownCounter } from '@/utils/studentDashboardState';
 import { tagBodi, rememberPortrait } from './bodiSource';
@@ -11,7 +12,6 @@ import {
   doc,
   getDoc,
   updateDoc,
-  onSnapshot,
 } from 'firebase/firestore';
 import { updateProfile as updateFirebaseAuthProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
@@ -52,9 +52,8 @@ import {
   unfollowUser,
   checkIsFollowing,
   getFollowCounts,
-  getCanonicalFollowList,
-  getCachedCanonicalFollowList,
-  getCachedFollowCount,
+  readMemberPage,
+  type MemberCursor,
 } from '@/services/followService';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { Banner } from '@/components/ui/UserMedia';
@@ -81,7 +80,6 @@ import {
   getVisibleRoleGroups,
   highestStaffRank,
   normalizeProfileStatus,
-  normalizeStaffRank,
   resolveProfileRoleSelection,
   validateProfileBio,
   validateProfileDisplayName,
@@ -99,7 +97,7 @@ import { useProfileLevel } from './useProfileLevel';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 const PROFILE_REQUEST_TIMEOUT_MS = 10_000;
-const FOLLOW_LIST_PAGE_SIZE = 50;
+
 const PROFILE_SWR_PREFIX = 'boardly_profile_swr_v1_';
 
 interface FollowListItem {
@@ -295,7 +293,7 @@ export interface ProfileViewProps {
   onShare?: () => void;
 }
 
-type ProfileTabId = 'overview';
+
 
 interface EquippedCosmeticsMap extends EquippedCosmetics {
   profileBanner?: string | null;
@@ -607,21 +605,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [basicsLoading, setBasicsLoading] = useState<boolean>(() => !previewMode && !profile && Boolean(uid));
   const [basicsError, setBasicsError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  const [activeTab, setActiveTab] = useState<ProfileTabId>('overview');
   const profileLevel = useProfileLevel(uid, isOwnProfile, !previewMode && !isGuest &&
     (isOwnProfile ? currentUser?.uid === uid : Boolean(uid)), reloadToken);
 
-  // Independent follows state (non-blocking; seeded strictly from canonical query cache, never stale user doc counters)
+  // Only confirmed public profile snapshots and committed follow operations provide counters.
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [followsError, setFollowsError] = useState<string | null>(null);
   const [followersCount, setFollowersCount] = useState<number | null>(() => {
     if (previewMode) return toSafeCount(propData?.followersCount);
-    return uid ? getCachedFollowCount(uid, 'followers') : null;
+    return null;
   });
   const [followingCount, setFollowingCount] = useState<number | null>(() => {
     if (previewMode) return toSafeCount(propData?.followingCount);
-    return uid ? getCachedFollowCount(uid, 'following') : null;
+    return null;
   });
   const [postsCount, setPostsCount] = useState<number | null>(null);
   const followsReqIdRef = useRef(0);
@@ -638,11 +635,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [followListLoadingMore, setFollowListLoadingMore] = useState(false);
   const [followListError, setFollowListError] = useState<string | null>(null);
   const [followListHasMore, setFollowListHasMore] = useState(false);
-  const [followListTotal, setFollowListTotal] = useState<number | null>(null);
+
   const followListReqIdRef = useRef(0);
   const followListAbortRef = useRef<AbortController | null>(null);
-  const followListOffsetRef = useRef(0);
-  const followListAllUidsRef = useRef<string[]>([]);
+  const memberCursor = useRef<MemberCursor>({ offset: 0 });
   const followListUsersByIdRef = useRef<Map<string, any>>(new Map());
 
   const closeFollowListModal = useCallback(() => {
@@ -1415,11 +1411,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Reset canonical follow counts on profile switch so stale user counts never flash
   useEffect(() => {
     if (previewMode) return;
-    setFollowersCount(uid ? getCachedFollowCount(uid, 'followers') : null);
-    setFollowingCount(uid ? getCachedFollowCount(uid, 'following') : null);
+    setFollowersCount(null);
+    setFollowingCount(null);
   }, [uid, previewMode]);
 
-  // 2. INDEPENDENT NON-BLOCKING FOLLOWS LOAD (waits for Firebase auth restore; single canonical query shared with modal)
+  // Membership is independent of the displayed totals.
   const currentUserUid = currentUser?.uid ?? null;
   const loadFollows = useCallback(
     async (forceRefresh = false) => {
@@ -1442,7 +1438,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 if (followsReqIdRef.current === reqId) setIsFollowing(following);
               }, () => {})
           : Promise.resolve();
-        const counts = getFollowCounts(uid, undefined, undefined, {
+        const counts = forceRefresh ? getFollowCounts(uid, undefined, undefined, {
           forceRefresh,
           signal: controller.signal,
           timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
@@ -1451,7 +1447,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             if (direction === 'followers') setFollowersCount(count);
             else setFollowingCount(count);
           },
-        });
+        }) : Promise.resolve();
         await Promise.all([counts, status]);
       } catch {
         if (followsReqIdRef.current === reqId) {
@@ -1476,12 +1472,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // 3. Real-time listener for publicProfiles/{uid} (merges cleanly without causing reload flicker)
   useEffect(() => {
     if (!uid || isGuest || previewMode) return;
-    const pubRef = doc(db, 'publicProfiles', uid);
-    const unsub = onSnapshot(
-      pubRef,
+    const fail = () => setFollowsError(tRef.current('profile.followsRefreshError'));
+    const timer = window.setTimeout(fail, PROFILE_REQUEST_TIMEOUT_MS);
+    const unsub = observeProfileDocument(
+      'publicProfiles', uid,
       (snap) => {
-        if (!snap.exists()) return;
+        window.clearTimeout(timer);
+        if (!snap.exists()) { fail(); return; }
         const data = snap.data();
+        const followers = knownCounter(data.followersCount);
+        const following = knownCounter(data.followingCount);
+        setFollowersCount(followers);
+        setFollowingCount(following);
+        if (followers === null || following === null) fail();
+        else setFollowsError(null);
         setProfile((prev) => {
           if (!prev) return prev;
           const nextDisplay = getDisplayName({
@@ -1535,9 +1539,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           return next;
         });
       },
-      () => {}
+      () => { window.clearTimeout(timer); fail(); }
     );
-    return () => unsub();
+    return () => { window.clearTimeout(timer); unsub(); };
   }, [uid, isGuest, previewMode]);
 
   // 4. Keep own profile synced live with AuthContext & WalletContext (zero loading spinner!)
@@ -1718,9 +1722,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   ) => {
     if (!uid || previewMode) return;
     const isAppend = Boolean(options?.append);
-    const forceRefresh = Boolean(options?.forceRefresh);
-    const offset = isAppend ? followListOffsetRef.current : 0;
-
     // Cancel any previous in-flight request so closing & reopening never gets stuck
     const reqId = ++followListReqIdRef.current;
     if (followListAbortRef.current) {
@@ -1735,18 +1736,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       );
     }, PROFILE_REQUEST_TIMEOUT_MS);
 
-    // Fast path: if initial open and canonical list + prehydrated users are already cached from loadFollows(), render immediately with no skeletons
-    const cachedCanonical =
-      !isAppend && !forceRefresh ? getCachedCanonicalFollowList(uid, type, 500) : null;
-    const cachedPageUids = cachedCanonical
-      ? cachedCanonical.ids.slice(0, FOLLOW_LIST_PAGE_SIZE)
-      : [];
-    const cachedPrehydrated = new Map<string, any>();
-    if (cachedCanonical) {
-      for (const u of cachedCanonical.users || []) {
-        if (u?.uid) cachedPrehydrated.set(u.uid, u);
-      }
-    }
     const mergeFollowApiAndProfile = (
       tUid: string,
       apiUser?: any,
@@ -1817,68 +1806,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       };
     };
 
-    const canRenderCachedImmediately = Boolean(cachedCanonical);
-
     setFollowListModal(type);
     setFollowListError(null);
     if (isAppend) {
       setFollowListLoadingMore(true);
-    } else if (canRenderCachedImmediately && cachedCanonical) {
-      const immediateItems = cachedPageUids
-        .map((tUid) => {
-          const apiUser = cachedPrehydrated.get(tUid);
-          return normalizeFollowListItem(mergeFollowApiAndProfile(tUid, apiUser, null));
-        })
-        .filter((item): item is FollowListItem => item !== null);
-      followListAllUidsRef.current = cachedCanonical.ids;
-      followListUsersByIdRef.current = cachedPrehydrated;
-      followListOffsetRef.current = cachedPageUids.length;
-      setFollowListUsers(immediateItems);
-      setFollowListTotal(cachedCanonical.total);
-      setFollowListHasMore(cachedPageUids.length < cachedCanonical.total);
-      setFollowListLoading(false);
-      setFollowListLoadingMore(false);
-      window.clearTimeout(timeoutTimer);
-      if (followListAbortRef.current === controller) {
-        followListAbortRef.current = null;
-      }
-      // Background-enrich any cached follow rows missing an uploaded photoURL/avatarUrl from publicProfiles + resolve-profiles
-      const uidsToEnrich = cachedPageUids.filter((tUid) => {
-        const apiUser = cachedPrehydrated.get(tUid);
-        const hasUrl =
-          sanitizeCustomMediaUrl(apiUser?.customAvatarUrl) ||
-          sanitizeCustomMediaUrl(apiUser?.avatarUrl) ||
-          sanitizeCustomMediaUrl(apiUser?.avatar_url) ||
-          sanitizeCustomMediaUrl(apiUser?.photoURL) ||
-          sanitizeCustomMediaUrl(apiUser?.avatar);
-        return !hasUrl || !apiUser?.planTier || (Boolean(hasUrl) && apiUser.planTier === 'free');
-      });
-      if (uidsToEnrich.length > 0) {
-        void getPublicProfiles(uidsToEnrich)
-          .then((profileMap) => {
-            if (reqId !== followListReqIdRef.current || profileMap.size === 0) return;
-            setFollowListUsers((prev) =>
-              prev.map((row) => {
-                const prof = profileMap.get(row.uid);
-                if (!prof) return row;
-                const merged = normalizeFollowListItem(
-                  mergeFollowApiAndProfile(row.uid, cachedPrehydrated.get(row.uid) ?? row, prof)
-                );
-                return merged || row;
-              })
-            );
-          })
-          .catch(() => {});
-      }
-      return;
     } else {
       setFollowListLoading(true);
       setFollowListLoadingMore(false);
       setFollowListUsers([]);
       setFollowListHasMore(false);
-      setFollowListTotal(null);
-      followListOffsetRef.current = 0;
-      followListAllUidsRef.current = [];
+
+      memberCursor.current = { offset: 0 };
       followListUsersByIdRef.current = new Map();
     }
 
@@ -1900,31 +1838,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }
       if (reqId !== followListReqIdRef.current) return;
 
-      let allUids = followListAllUidsRef.current;
-      let totalCount = allUids.length;
-
-      if (!isAppend) {
-        const canonical = await withTimeout(
-          getCanonicalFollowList(uid, type, 500, {
-            forceRefresh,
-            signal: controller.signal,
-            timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
-          }),
-          PROFILE_REQUEST_TIMEOUT_MS,
-          type === 'followers' ? 'Followers' : 'Following'
-        );
-        if (reqId !== followListReqIdRef.current) return;
-        allUids = canonical.ids;
-        totalCount = canonical.total;
-        followListAllUidsRef.current = allUids;
-        const prehydrated = new Map<string, any>();
-        for (const u of canonical.users || []) {
-          if (u?.uid) prehydrated.set(u.uid, u);
-        }
-        followListUsersByIdRef.current = prehydrated;
-      }
-
-      const pageUids = allUids.slice(offset, offset + FOLLOW_LIST_PAGE_SIZE);
+      const page = await withTimeout(
+        readMemberPage(uid, type, memberCursor.current, controller.signal),
+        PROFILE_REQUEST_TIMEOUT_MS, type
+      );
+      if (reqId !== followListReqIdRef.current) return;
+      memberCursor.current = page.next;
+      for (const user of page.users) followListUsersByIdRef.current.set(user.uid, user);
+      const pageUids = page.ids;
       let normalizedItems: FollowListItem[] = [];
 
       if (pageUids.length > 0) {
@@ -1960,9 +1881,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       if (reqId !== followListReqIdRef.current) return;
 
-      const nextOffset = offset + pageUids.length;
-      const hasMore = nextOffset < totalCount;
-
+      const hasMore = page.next.offset !== null || !!page.next.after;
       if (isAppend) {
         setFollowListUsers((prev) => {
           const seen = new Set(prev.map((u) => u.uid));
@@ -1973,29 +1892,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               merged.push(item);
             }
           }
-          followListOffsetRef.current = nextOffset;
           return merged;
         });
       } else {
-        followListOffsetRef.current = nextOffset;
         setFollowListUsers(normalizedItems);
-        if (type === 'followers') {
-          setFollowersCount(totalCount);
-        } else {
-          setFollowingCount(totalCount);
-        }
-        setProfile((prev) => {
-          if (!prev) return prev;
-          const next =
-            type === 'followers'
-              ? { ...prev, followersCount: totalCount }
-              : { ...prev, followingCount: totalCount };
-          writeCachedProfile(uid, next);
-          return next;
-        });
       }
 
-      setFollowListTotal(totalCount);
       setFollowListHasMore(hasMore);
     } catch (err) {
       if (reqId !== followListReqIdRef.current) return;
@@ -2801,7 +2703,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     username: profile.username,
   });
   const usernameHandle = getUsernameHandle({ username: profile.username });
-  const rawUsername = getRawUsername({ username: profile.username }) || 'student';
 
   const levelInfo = computeLevelFromStats(profile.stats || {});
 
@@ -2832,10 +2733,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     .replace(/^#+/, '')
     .trim();
 
-  // Only show stored counters from the matching signed-in account during revalidation.
-  const ownCounts = isOwnProfile && ownProfile?.uid === uid ? ownProfile : null;
-  const shownFollowers = followersCount ?? knownCounter(ownCounts && 'followersCount' in ownCounts ? ownCounts.followersCount : null);
-  const shownFollowing = followingCount ?? knownCounter(ownCounts && 'followingCount' in ownCounts ? ownCounts.followingCount : null);
+  const shownFollowers = followersCount;
+  const shownFollowing = followingCount;
+  const followListTotal = followListModal === 'followers' ? followersCount : followingCount;
   const kobanDisplayCount = isOwnProfile
     ? (wallet.balanceLoaded && !wallet.walletError ? knownCounter(wallet.kobanBalance) : null)
     : knownCounter(profile.kobans);

@@ -163,7 +163,7 @@ async function getFirebaseAuthToken(): Promise<string | null> {
 
 export function useWallet() {
   const { user, authStatus } = useAuth();
-  const initialMeta = (() => {
+  const [initialMeta] = useState(() => {
     if (authStatus === 'loading' || !user?.uid) {
       return {
         wallet: DEFAULT_WALLET,
@@ -232,7 +232,7 @@ export function useWallet() {
       hasBalanceCache: false,
       hasConfirmedInventory: false,
     };
-  })();
+  });
 
   const [wallet, setWallet] = useState<WalletDoc>(initialMeta.wallet);
   const [balanceLoaded, setBalanceLoaded] = useState<boolean>(

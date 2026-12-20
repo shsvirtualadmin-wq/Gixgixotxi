@@ -1,0 +1,148 @@
+File,Line,Counter reference
+cloudflare/worker.ts,3868,"followersCount: data.total,"
+cloudflare/worker.ts,3913,"followingCount: data.total,"
+cloudflare/worker.ts,3965,"followersCount: data.total,"
+cloudflare/worker.ts,3990,"followingCount: data.total,"
+cloudflare/worker.ts,4075,"followersCount: followSummary.total,"
+firebase-functions/index.js,236,* - Atomically increments/decrements followingCount and followersCount
+firebase-functions/index.js,293,const curCallerFollowing = callerPubSnap.get('followingCount') ?? 0;
+firebase-functions/index.js,294,const curTargetFollowers = targetPubSnap.get('followersCount') ?? 0;
+firebase-functions/index.js,313,"tx.update(callerUserRef, { followingCount: newCallerFollowing, updatedAt: now });"
+firebase-functions/index.js,316,"tx.update(callerPublicRef, { followingCount: newCallerFollowing, updatedAt: now });"
+firebase-functions/index.js,321,"tx.update(targetUserRef, { followersCount: newTargetFollowers, updatedAt: now });"
+firebase-functions/index.js,324,"tx.update(targetPublicRef, { followersCount: newTargetFollowers, updatedAt: now });"
+firebase-functions/index.js,330,"followingCount: newCallerFollowing,"
+firebase-functions/index.js,331,"followersCount: newTargetFollowers,"
+firebase-functions/index.js,355,"tx.update(callerUserRef, { followingCount: newCallerFollowing, updatedAt: now });"
+firebase-functions/index.js,358,"tx.update(callerPublicRef, { followingCount: newCallerFollowing, updatedAt: now });"
+firebase-functions/index.js,362,"followingCount: newCallerFollowing,"
+firebase-functions/index.js,363,"followersCount: 0,"
+firebase-functions/index.js,370,"tx.update(targetUserRef, { followersCount: newTargetFollowers, updatedAt: now });"
+firebase-functions/index.js,373,"tx.update(targetPublicRef, { followersCount: newTargetFollowers, updatedAt: now });"
+firebase-functions/index.js,377,"followersCount: newTargetFollowers,"
+firebase-functions/index.js,378,"followingCount: 0,"
+firebase-functions/index.js,386,"followingCount: newCallerFollowing,"
+firebase-functions/index.js,387,"followersCount: newTargetFollowers,"
+firestore-tests/atomic-follow.mjs,10,"for(const uid of ['alice','bob']) for(const c of ['users','publicProfiles'])await db.doc(c+'/'+uid).set({uid,role:'student',followersCount:uid==='bob'?4:0,followingCount:0})"
+firestore-tests/atomic-follow.mjs,18,"for(const ref of [a,doc(db,'users/alice')])tx.update(ref,{followingCount:delta,lastFollowTargetUid:'bob',updatedAt:1});"
+firestore-tests/atomic-follow.mjs,19,"tx.update(b,{followersCount:delta,updatedAt:1});return tx.commit()"
+firestore-tests/atomic-follow.mjs,21,"await assertSucceeds(toggle(true));assert.equal((await getDocFromServer(b)).data().followersCount,5);"
+firestore-tests/atomic-follow.mjs,22,"await assertSucceeds(toggle(false));assert.equal((await getDocFromServer(b)).data().followersCount,4);"
+firestore-tests/atomic-follow.mjs,23,"await assertFails(writeBatch(db).update(b,{followersCount:2}).commit());"
+firestore-tests/atomic-follow.mjs,24,"await assertFails(writeBatch(db).update(a,{followingCount:5}).commit());"
+firestore-tests/test-rules.mjs,684,"followersCount: 0,"
+firestore-tests/test-rules.mjs,685,"followingCount: 0,"
+firestore-tests/test-rules.mjs,691,"followersCount: 0,"
+firestore-tests/test-rules.mjs,692,"followingCount: 0,"
+firestore-tests/test-rules.mjs,697,"followersCount: 0,"
+firestore-tests/test-rules.mjs,698,"followingCount: 0,"
+firestore-tests/test-rules.mjs,703,".set({uid:'alice-123', followingCount:0}, {merge:true}));"
+firestore-tests/test-rules.mjs,711,"batch.update(aliceDb.doc('publicProfiles/alice-123'), {followingCount:Number(follow), lastFollowTargetUid:'super-001'});"
+firestore-tests/test-rules.mjs,712,"batch.update(aliceDb.doc('publicProfiles/super-001'), {followersCount:Number(follow)});"
+firestore-tests/test-rules.mjs,728,// Normal user (Alice) CANNOT set negative followersCount or tamper with role while updating followersCount
+firestore-tests/test-rules.mjs,730,aliceDb.collection('users').doc('bob-456').update({ followersCount: -1 })
+firestore-tests/test-rules.mjs,733,aliceDb.collection('publicProfiles').doc('bob-456').update({ followersCount: -1 })
+firestore-tests/test-rules.mjs,736,"aliceDb.collection('users').doc('super-001').update({ followersCount: 2, role: 'student' })"
+scripts/audit-follow-counts-dry-run.mjs,6,* `followersCount` and `followingCount` fields on `users/{uid}` and `publicProfiles/{uid}`.
+scripts/audit-follow-counts-dry-run.mjs,125,const storedUsersFollowers = userDoc ? toNullableNonNegInt(userDoc.followersCount) : null;
+scripts/audit-follow-counts-dry-run.mjs,126,const storedUsersFollowing = userDoc ? toNullableNonNegInt(userDoc.followingCount) : null;
+scripts/audit-follow-counts-dry-run.mjs,127,const storedPublicFollowers = pubDoc ? toNullableNonNegInt(pubDoc.followersCount) : null;
+scripts/audit-follow-counts-dry-run.mjs,128,const storedPublicFollowing = pubDoc ? toNullableNonNegInt(pubDoc.followingCount) : null;
+scripts/audit-follow-counts-dry-run.mjs,353,"maskFields: ['displayName', 'display_name', 'username', 'followersCount', 'followingCount'],"
+scripts/audit-follow-counts-dry-run.mjs,360,"maskFields: ['displayName', 'display_name', 'username', 'followersCount', 'followingCount'],"
+scripts/test-profile-follow-counts.mts,16,"assert.deepEqual(await all, {followersCount:7, followingCount:4});"
+src/components/profile/ProfileView.tsx,54,"getFollowCounts,"
+src/components/profile/ProfileView.tsx,336,followersCount?: number;
+src/components/profile/ProfileView.tsx,337,followingCount?: number;
+src/components/profile/ProfileView.tsx,496,"followersCount: toSafeCount(ownProfile?.followersCount),"
+src/components/profile/ProfileView.tsx,497,"followingCount: toSafeCount(ownProfile?.followingCount),"
+src/components/profile/ProfileView.tsx,615,"const [followersCount, setFollowersCount] = useState<number | null>(() => {"
+src/components/profile/ProfileView.tsx,616,if (previewMode) return toSafeCount(propData?.followersCount);
+src/components/profile/ProfileView.tsx,619,"const [followingCount, setFollowingCount] = useState<number | null>(() => {"
+src/components/profile/ProfileView.tsx,620,if (previewMode) return toSafeCount(propData?.followingCount);
+src/components/profile/ProfileView.tsx,951,"followersCount: toSafeCount(propData.followersCount),"
+src/components/profile/ProfileView.tsx,952,"followingCount: toSafeCount(propData.followingCount),"
+src/components/profile/ProfileView.tsx,962,setFollowersCount(toSafeCount(propData.followersCount));
+src/components/profile/ProfileView.tsx,963,setFollowingCount(toSafeCount(propData.followingCount));
+src/components/profile/ProfileView.tsx,1327,"followersCount: toSafeCount(uData?.followersCount ?? immediateSeed?.followersCount),"
+src/components/profile/ProfileView.tsx,1328,"followingCount: toSafeCount(uData?.followingCount ?? immediateSeed?.followingCount),"
+src/components/profile/ProfileView.tsx,1414,setFollowersCount(null);
+src/components/profile/ProfileView.tsx,1415,setFollowingCount(null);
+src/components/profile/ProfileView.tsx,1441,"const counts = forceRefresh ? getFollowCounts(uid, undefined, undefined, {"
+src/components/profile/ProfileView.tsx,1447,if (direction === 'followers') setFollowersCount(count);
+src/components/profile/ProfileView.tsx,1448,else setFollowingCount(count);
+src/components/profile/ProfileView.tsx,1483,const followers = knownCounter(data.followersCount);
+src/components/profile/ProfileView.tsx,1484,const following = knownCounter(data.followingCount);
+src/components/profile/ProfileView.tsx,1485,setFollowersCount(followers);
+src/components/profile/ProfileView.tsx,1486,setFollowingCount(following);
+src/components/profile/ProfileView.tsx,1700,setFollowersCount(result.followersCount);
+src/components/profile/ProfileView.tsx,1703,"const next = { ...prev, followersCount: result.followersCount };"
+src/components/profile/ProfileView.tsx,2736,const shownFollowers = followersCount;
+src/components/profile/ProfileView.tsx,2737,const shownFollowing = followingCount;
+src/components/profile/ProfileView.tsx,2738,const followListTotal = followListModal === 'followers' ? followersCount : followingCount;
+src/server/cloudflarePostsAndAuthRouter.ts,4894,"followersCount: data.total,"
+src/server/cloudflarePostsAndAuthRouter.ts,4930,"followingCount: data.total,"
+src/server/cloudflarePostsAndAuthRouter.ts,4973,"followersCount: data.total,"
+src/server/cloudflarePostsAndAuthRouter.ts,4996,"followingCount: data.total,"
+src/server/cloudflarePostsAndAuthRouter.ts,5087,const followersCount = store.follows.filter((f) => f.following_uid === followingUid).length;
+src/server/cloudflarePostsAndAuthRouter.ts,5088,const followingCount = store.follows.filter((f) => f.follower_uid === followerUid).length;
+src/server/cloudflarePostsAndAuthRouter.ts,5089,"return res.status(200).json({ success: true, following, followersCount, followingCount });"
+src/services/commonsService.ts,1518,"followersCount: norm.followersCount,"
+src/services/commonsService.ts,1519,"followingCount: norm.followingCount,"
+src/services/followService.ts,100,followersCount: number;
+src/services/followService.ts,101,followingCount: number;
+src/services/followService.ts,362,"* subcollection mirrors, and `followersCount`/`followingCount` counters all succeed or"
+src/services/followService.ts,465,"currentTargetFollowers: tgtPubData?.followersCount ?? 0,"
+src/services/followService.ts,466,"currentActorFollowing: curPubData?.followingCount ?? 0,"
+src/services/followService.ts,473,"followersCount: transition.nextTargetFollowersCount,"
+src/services/followService.ts,474,"followingCount: transition.nextActorFollowingCount,"
+src/services/followService.ts,525,"followingCount: nextCount(curUserData?.followingCount),"
+src/services/followService.ts,532,"followingCount: counterWrite(curPubData?.followingCount),"
+src/services/followService.ts,539,"followersCount: counterWrite(tgtPubData?.followersCount),"
+src/services/followService.ts,549,"followersCount: transition.nextTargetFollowersCount,"
+src/services/followService.ts,550,"followingCount: transition.nextActorFollowingCount,"
+src/services/followService.ts,623,"followersCount: txResult.followersCount,"
+src/services/followService.ts,624,"followingCount: txResult.followingCount,"
+src/services/followService.ts,1145,export async function getFollowCounts(
+src/services/followService.ts,1155,): Promise<{ followersCount: number; followingCount: number }> {
+src/services/followService.ts,1156,"if (!userId) return { followersCount: 0, followingCount: 0 };"
+src/services/followService.ts,1163,const followersCount = data.followersCount;
+src/services/followService.ts,1164,const followingCount = data.followingCount;
+src/services/followService.ts,1165,"if (![followersCount, followingCount].every(n => Number.isSafeInteger(n) && n >= 0)) {"
+src/services/followService.ts,1168,"options?.onCount?.('followers', followersCount);"
+src/services/followService.ts,1169,"options?.onCount?.('following', followingCount);"
+src/services/followService.ts,1170,"return { followersCount, followingCount };"
+src/services/publicProfileService.ts,986,followersCount:
+src/services/publicProfileService.ts,987,typeof p.followersCount === 'number'
+src/services/publicProfileService.ts,988,"? Math.max(0, p.followersCount)"
+src/services/publicProfileService.ts,989,: typeof u.followersCount === 'number'
+src/services/publicProfileService.ts,990,"? Math.max(0, u.followersCount)"
+src/services/publicProfileService.ts,992,followingCount:
+src/services/publicProfileService.ts,993,typeof p.followingCount === 'number'
+src/services/publicProfileService.ts,994,"? Math.max(0, p.followingCount)"
+src/services/publicProfileService.ts,995,: typeof u.followingCount === 'number'
+src/services/publicProfileService.ts,996,"? Math.max(0, u.followingCount)"
+src/services/publicProfileService.ts,1811,"tx.set(pubRef, { ...payload, followersCount: 0, followingCount: 0 });"
+src/tests/followCacheCoverage.test.mjs,45,"export const getDocFromServer = async () => ({exists: () => true, data: () => ({ followersCount: 4, followingCount: 8 })}), increment = (n) => n, getDoc = noop, runTransaction = noop, serverTimestamp "
+src/tests/followCacheCoverage.test.mjs,84,"assert.deepEqual(await service.getFollowCounts('student'), { followersCount: 4, followingCount: 8 });"
+src/tests/followConsistency.test.ts,111,"{ id: 'u1', data: { displayName: 'Alice', username: 'alice', followersCount: 1, followingCount: 1 } },"
+src/tests/followConsistency.test.ts,113,"{ id: 'u2', data: { displayName: 'Bob', username: 'bob', followersCount: 0, followingCount: 1 } },"
+src/tests/followConsistency.test.ts,115,"{ id: 'u3', data: { displayName: 'Charlie', username: 'charlie', followersCount: 5, followingCount: 0 } },"
+src/tests/followConsistency.test.ts,119,"{ id: 'u1', data: { displayName: 'Alice', username: 'alice', followersCount: 1, followingCount: 1 } },"
+src/tests/followConsistency.test.ts,121,"{ id: 'u2', data: { displayName: 'Bob', username: 'bob', followersCount: 2, followingCount: 1 } },"
+src/tests/followConsistency.test.ts,123,"{ id: 'u3', data: { displayName: 'Charlie', username: 'charlie', followersCount: 4, followingCount: 0 } },"
+src/tests/followConsistency.test.ts,177,"assert.match(profileViewSrc, /getFollowCounts\(/);"
+src/tests/followConsistency.test.ts,184,"assert.match(rulesSrc, /getAfter\(b\)\.data\.get\('followersCount'/);"
+src/tests/followConsistency.test.ts,186,"assert.doesNotMatch(profileViewSrc, /setFollowersCount\([^)]*\.length/);"
+src/tests/followsList.test.ts,305,"assert.equal(data.followersCount, 5);"
+src/tests/followsList.test.ts,354,"assert.equal(data.followingCount, 1);"
+src/tests/followsList.test.ts,371,"assert.equal(data.followersCount, 0);"
+src/tests/followsList.test.ts,482,"assert.equal(followersData.followersCount, 2);"
+src/tests/followsList.test.ts,498,"assert.equal(followingData.followingCount, 1);"
+src/tests/runtimeFixes.test.ts,99,"test('ProfileView does not seed followersCount from stale user doc counts and shares canonical query', () => {"
+src/tests/runtimeFixes.test.ts,104,"assert.doesNotMatch(src, /setFollowersCount\(toSafeCount\(immediateSeed\.followersCount\)\)/);"
+src/tests/runtimeFixes.test.ts,105,"assert.doesNotMatch(src, /setFollowersCount\(toSafeCount\(enriched\.followersCount\)\)/);"
+src/types/commons.ts,241,followersCount?: number;
+src/types/commons.ts,242,followingCount?: number;
+src/types/index.ts,184,followersCount: number;
+src/types/index.ts,185,followingCount: number;

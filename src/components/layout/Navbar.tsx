@@ -31,7 +31,7 @@ export function Navbar({ member }: { member: boolean }) {
   const warmMaterial = () => {
     void import('@/pages/material/MaterialLibraryPage').catch(() => {});
     void import('@/pages/material/useMaterialFeed')
-      .then(({ materialQuery }) => client.prefetchQuery(materialQuery(user?.uid)))
+      .then(({ materialQuery }) => client.prefetchInfiniteQuery(materialQuery(user?.uid)))
       .catch(() => {});
   };
   return (

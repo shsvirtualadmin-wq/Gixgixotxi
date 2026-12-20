@@ -1,8 +1,8 @@
+import { collectReportPages } from '@/lib/firestorePages';
 import {
   collection,
   doc,
   getDoc,
-  getDocs,
   setDoc,
   query,
   where,
@@ -80,7 +80,7 @@ export async function getAmbassadorDashboardData(ambassadorUid: string): Promise
       collection(db, 'referrals'),
       where('referrerUid', '==', ambassadorUid)
     );
-    const snap = await getDocs(q);
+    const snap = await collectReportPages(q);
 
     referralsList = snap.docs.map((d) => {
       const data = d.data();
@@ -157,8 +157,8 @@ export async function getAllCaptainsAdminData(): Promise<CaptainAdminSummary[]> 
   try {
     // 1 & 2. Fetch captains and referrals in parallel
     const [usersSnap, refsSnap] = await Promise.all([
-      getDocs(collection(db, 'users')),
-      getDocs(collection(db, 'referrals')),
+      collectReportPages(collection(db, 'users')),
+      collectReportPages(collection(db, 'referrals')),
     ]);
     const captainMap = new Map<string, CaptainAdminSummary>();
 

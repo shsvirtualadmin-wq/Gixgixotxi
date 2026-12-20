@@ -30,6 +30,7 @@ import { commonsCommentText, commonsViewerFlag } from '@/lib/commonsDisplay';
 export type CommonsBackendMode = 'cloudflare-d1-r2' | 'preview-demo';
 
 export interface FetchCommonsPostsParams {
+  signal?: AbortSignal;
   feedTab?: string;
   sortBy?: 'newest' | 'trending' | 'top' | string;
   sort?: string;
@@ -551,7 +552,9 @@ export async function fetchCommonsPosts(
     if (params.currentUid) qs.set('currentUid', params.currentUid);
 
     const headers = await buildAuthHeaders(false);
+    if (params.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     const resp = await fetch(`/api/posts?${qs.toString()}`, {
+      signal: params.signal,
       method: 'GET',
       headers,
       credentials: 'include',
@@ -559,6 +562,7 @@ export async function fetchCommonsPosts(
 
     if (!resp.ok) {
       const errBody = await resp.json().catch(() => ({}));
+      if (feedTab === 'material' && [401, 403].includes(resp.status)) throw new Error('Study material access denied. Check your sign-in and retry.');
       throw new Error(errBody?.error || `Failed to load posts (HTTP ${resp.status})`);
     }
     data = await resp.json();
@@ -570,6 +574,7 @@ export async function fetchCommonsPosts(
   const rawPosts = data.posts;
   const normalizedAll: CommonsPost[] = rawPosts.map((p: any) => {
     const normalized = normalizeCloudflarePost(p);
+    if (feedTab === 'material') return normalized;
     syncPostIntoLikeStore(normalized, params.currentUid);
     if (normalized.id) {
       postByIdCache.set(normalized.id, { post: normalized, timestamp: Date.now() });
@@ -580,12 +585,12 @@ export async function fetchCommonsPosts(
     ? normalizedAll
     : normalizedAll.filter((p) => !isAutomatedBotPost(p));
 
-  const hasMore = Boolean(data?.hasMore);
+  const hasMore = Boolean(data?.hasMore) && (feedTab !== 'material' || rawPosts.length > 0);
   const nextOffset =
     typeof data?.nextOffset === 'number'
       ? data.nextOffset
       : hasMore
-      ? offset + posts.length
+      ? offset + rawPosts.length
       : null;
   const backendMode: CommonsBackendMode =
     data?.backendMode === 'preview-demo' ? 'preview-demo' : 'cloudflare-d1-r2';
@@ -607,12 +612,14 @@ export async function fetchCommonsPosts(
   };
 }
 
-export async function fetchCommonsPostById(postIdOrSlug: string): Promise<CommonsPost | null> {
+export async function fetchCommonsPostById(postIdOrSlug: string, signal?: AbortSignal): Promise<CommonsPost | null> {
   const cleanId = String(postIdOrSlug || '').trim();
   if (!cleanId) return null;
 
   const headers = await buildAuthHeaders(false);
+  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   const resp = await fetch(`/api/posts/${encodeURIComponent(cleanId)}`, {
+    signal,
     method: 'GET',
     headers,
     credentials: 'include',

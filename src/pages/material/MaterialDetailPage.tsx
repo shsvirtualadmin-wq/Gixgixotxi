@@ -1,7 +1,9 @@
 import { getStudyMaterialSubjectLabel, getStudyMaterialSubjectSlug } from '@/utils/studyMaterialSubjects';
 import { SYLLABUS_MAP } from '@/constants/syllabusMap';
 import { publicChapterPosition, publicChapterSlug } from '@/pages/mcqs/publicChapters';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useMaterialFeed, MATERIAL_TIMEOUT } from './useMaterialFeed';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import {
   FileText,
@@ -25,7 +27,7 @@ import { CommonsImageViewerModal } from '@/components/commons/CommonsImageViewer
 import { CommonsReportModal } from '@/components/commons/CommonsReportModal';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { GonePage } from '@/pages/GonePage';
-import { fetchCommonsPostById, fetchCommonsPosts } from '@/services/commonsService';
+import { fetchCommonsPostById } from '@/services/commonsService';
 import { downloadCommonsAttachment } from '@/services/commonsUploadService';
 import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind, hasStudyMaterialContent } from '@/utils/studyMaterialAttachments';
 import { stripMarkdown } from '@/utils/stripMarkdown';
@@ -47,7 +49,6 @@ import {
   buildEntitySlug,
 } from '@/utils/privacy';
 import { routes } from '@/utils/routes';
-import type { CommonsPost } from '@/types/commons';
 import { COMMONS_POST_TYPES } from '@/types/commons';
 import { MaterialLibraryPage } from './MaterialLibraryPage';
 
@@ -88,9 +89,41 @@ export const MaterialDetailPage: React.FC = () => {
   const { requireAuth } = useAuthGate();
   const effectivePlan = useEffectivePlan();
 
-  const [material, setMaterial] = useState<CommonsPost | null>(null);
-  const [relatedMaterials, setRelatedMaterials] = useState<CommonsPost[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'not_found' | 'gone' | 'error'>('loading');
+  const detail = useQuery({
+    queryKey: ['material-detail', user?.uid ?? null, materialId],
+    enabled: Boolean(materialId && !isSubjectRoute),
+    queryFn: async ({ signal }) => {
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      signal.addEventListener('abort', cancel, { once: true });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          fetchCommonsPostById(materialId, controller.signal),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              reject(new Error('Material request timed out'));
+              cancel();
+            }, MATERIAL_TIMEOUT);
+          }),
+        ]);
+      } catch (error) {
+        if (!signal.aborted) console.error('[material] detail request failed', error);
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
+      }
+    },
+    networkMode: 'always', retry: false, staleTime: 60000, refetchOnWindowFocus: false,
+  });
+  const material = detail.data;
+  const status = !materialId ? 'not_found' : detail.isPending ? 'loading' : detail.isError ? 'error'
+    : !material ? 'not_found' : material.isHidden || ('status' in material && material.status === 'removed') ? 'gone' : 'ready';
+  const related = useMaterialFeed(user?.uid, '', 'all', status === 'ready');
+  const relatedMaterials = React.useMemo(() =>
+    (related.data?.pages[0]?.posts ?? []).filter(post => post.id !== material?.id).slice(0, 4),
+    [related.data, material?.id]);
   const [copied, setCopied] = useState(false);
   const [viewerImage, setViewerImage] = useState<{ url: string; name?: string } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -98,49 +131,7 @@ export const MaterialDetailPage: React.FC = () => {
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [guestUpgradeOpen, setGuestUpgradeOpen] = useState(false);
 
-  const request = React.useRef(0);
-  const loadMaterial = useCallback(async () => {
-    const version = ++request.current;
-    setRelatedMaterials([]);
-    setViewerImage(null);
-    if (isSubjectRoute) {
-      return;
-    }
-    if (!materialId) {
-      setStatus('not_found');
-      return;
-    }
-    setStatus('loading');
-    try {
-      const doc = await fetchCommonsPostById(materialId);
-      if (version !== request.current) return;
-      if (!doc) {
-        setStatus('not_found');
-        return;
-      }
-      if ((doc as any).isHidden || (doc as any).status === 'removed') {
-        setStatus('gone');
-        return;
-      }
-      setMaterial(doc);
-      setStatus('ready');
-
-      try {
-        const feed = await fetchCommonsPosts({ feedTab: 'all', pageSize: 8 });
-        if (version !== request.current) return;
-        setRelatedMaterials(feed.posts.filter((p) => p.id !== doc.id).slice(0, 4));
-      } catch {
-        // non-fatal related feed error
-      }
-    } catch {
-      if (version === request.current) setStatus('error');
-    }
-  }, [materialId, isSubjectRoute]);
-
-  useEffect(() => {
-    void loadMaterial();
-    return () => { request.current++; };
-  }, [loadMaterial]);
+  useEffect(() => { setViewerImage(null); }, [materialId]);
 
   if (isSubjectRoute) {
     return <MaterialLibraryPage />;
@@ -166,7 +157,7 @@ export const MaterialDetailPage: React.FC = () => {
           <div className="flex items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => void loadMaterial()}
+              onClick={() => void detail.refetch()}
               className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw size={14} />

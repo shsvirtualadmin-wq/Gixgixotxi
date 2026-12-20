@@ -1,8 +1,11 @@
-import { loadProfileFollowCounts } from '@/utils/profileFollowCounts';
 import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
+  startAfter,
+  type QueryDocumentSnapshot,
+  increment,
   getDocs,
   runTransaction,
   serverTimestamp,
@@ -286,41 +289,7 @@ export function getCachedCanonicalFollowList(
   return entry.result;
 }
 
-// Only cache confirmed totals for the current account and tab. Never persist
-// names, profile data or lists here. Revalidate via getCanonicalFollowList.
-const totalKey = (direction: string) => 'boardly:own-count:v1:' + direction;
-function clearStoredTotals(uid?: string) {
-  for (const direction of ['followers', 'following']) {
-    try {
-      const key = totalKey(direction);
-      const raw = sessionStorage.getItem(key);
-      if (raw && (!uid || JSON.parse(raw)?.uid === uid)) sessionStorage.removeItem(key);
-    } catch { /* unavailable storage */ }
-  }
-}
-
-export function getCachedFollowCount(
-  userId?: string | null,
-  direction: 'followers' | 'following' = 'followers'
-): number | null {
-  if (!userId) return null;
-  const entry = canonicalFollowListCache.get(`${userId}:${direction}:${DEFAULT_CANONICAL_FOLLOW_LIMIT}`);
-  // A recent confirmed count can render while the canonical list revalidates.
-  if (entry && Date.now() - entry.ts < 5 * 60_000) return entry.result.total;
-  if (auth.currentUser?.uid !== userId) return null;
-  try {
-    const cached = JSON.parse(sessionStorage.getItem(totalKey(direction)) || 'null');
-    const age = Date.now() - cached?.ts;
-    if (cached?.uid === userId && age >= 0 && age < 300_000 &&
-        Number.isInteger(cached.total) && cached.total >= 0 && cached.total <= DEFAULT_CANONICAL_FOLLOW_LIMIT) {
-      return cached.total;
-    }
-  } catch { /* no usable snapshot */ }
-  return null;
-}
-
 export function invalidateFollowCache(uid?: string): void {
-  clearStoredTotals(uid);
   if (!uid) {
     followingCacheEpoch = Symbol();
     followingCacheGeneration.clear();
@@ -487,11 +456,14 @@ async function performFollowStateChange(
         actorName = 'A student';
       }
 
+      if (!curPubSnap.exists() || !tgtPubSnap.exists()) {
+        throw new Error('Public profile unavailable. Refresh and try again.');
+      }
       const transition = computeAtomicFollowTransition({
         currentlyFollowing: followSnap.exists(),
         nextFollowing,
         currentTargetFollowers: tgtPubData?.followersCount ?? 0,
-        currentActorFollowing: curPubData?.followingCount ?? curUserData?.followingCount ?? 0,
+        currentActorFollowing: curPubData?.followingCount ?? 0,
       });
 
       if (!transition.changed) {
@@ -545,6 +517,9 @@ async function performFollowStateChange(
 
       const delta = nextFollowing ? 1 : -1;
       const nextCount = (value: unknown) => Math.max(0, (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0) + delta);
+      const counterWrite = (value: unknown) =>
+        typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value + delta >= 0
+          ? increment(delta) : nextCount(value);
       if (curUserSnap.exists()) {
         tx.update(currentUserDoc, {
           followingCount: nextCount(curUserData?.followingCount),
@@ -554,19 +529,19 @@ async function performFollowStateChange(
       }
       if (curPubSnap.exists()) {
         tx.update(currentPublicDoc, {
-          followingCount: nextCount(curPubData?.followingCount),
+          followingCount: counterWrite(curPubData?.followingCount),
           lastFollowTargetUid: targetUserId,
           updatedAt: serverTimestamp(),
         });
       }
       if (tgtPubSnap.exists()) {
         tx.update(targetPublicDoc, {
-          followersCount: transition.nextTargetFollowersCount,
+          followersCount: counterWrite(tgtPubData?.followersCount),
           updatedAt: serverTimestamp(),
         });
       }
       // Target's private profile is not client-writable; public counter and canonical edge
-      // are authoritative. Reads below refresh the displayed counts from the actual edges.
+      // are authoritative. Never substitute a list length.
 
       return {
         changed: true,
@@ -581,15 +556,13 @@ async function performFollowStateChange(
 
   const txResult = await executeAtomicTransaction();
 
-  // Re-read authoritative counts from the canonical `follows` sources so UI counts
-  // immediately match the exact list length even if a pre-existing stored counter was drifted.
   const previousFollowingIds = getCachedFollowingIds(currentUserId);
   invalidateFollowCache(targetUserId);
   invalidateFollowCache(currentUserId);
   invalidatePublicProfileCache(targetUserId);
   invalidatePublicProfileCache(currentUserId);
 
-  // Sync D1 mirror promptly (bounded at 2.5s) before re-reading canonical follow lists so unfollow/follow parity holds immediately
+  // Sync D1 mirror promptly (bounded at 2.5s) after the Firestore commit
   if (txResult.changed) {
     const mirrorPromise = (async () => {
       try {
@@ -631,41 +604,13 @@ async function performFollowStateChange(
     }
   }
 
-  let authoritativeTargetFollowers = txResult.followersCount;
-  let authoritativeActorFollowing = txResult.followingCount;
-
-  try {
-    const [targetFollowersList, actorFollowingList] = await Promise.all([
-      getCanonicalFollowList(targetUserId, 'followers', DEFAULT_CANONICAL_FOLLOW_LIMIT, {
-        forceRefresh: true,
-      }),
-      getCanonicalFollowList(currentUserId, 'following', DEFAULT_CANONICAL_FOLLOW_LIMIT, {
-        forceRefresh: true,
-      }),
-    ]);
-    authoritativeTargetFollowers = targetFollowersList.total;
-    authoritativeActorFollowing = actorFollowingList.total;
-    setCachedFollowingIds(currentUserId, actorFollowingList.ids, DEFAULT_CANONICAL_FOLLOW_LIMIT);
-
-    updateNotificationStoreFollowingIds(
-      currentUserId,
-      new Set(actorFollowingList.ids),
-      !nextFollowing ? targetUserId : undefined
-    );
-  } catch {
-    // Keep atomic transaction counts if the post-commit count read is transiently unavailable
-    const cachedActorFollowing = new Set(getCachedFollowingIds(currentUserId) ?? previousFollowingIds ?? []);
-    if (nextFollowing) {
-      cachedActorFollowing.add(targetUserId);
-    } else {
-      cachedActorFollowing.delete(targetUserId);
-    }
-    setCachedFollowingIds(currentUserId, cachedActorFollowing);
-    updateNotificationStoreFollowingIds(
-      currentUserId,
-      cachedActorFollowing,
-      !nextFollowing ? targetUserId : undefined
-    );
+  // Never promote a partial list into a complete count or overwrite transaction results.
+  if (previousFollowingIds) {
+    const ids = new Set(previousFollowingIds);
+    if (nextFollowing) ids.add(targetUserId);
+    else ids.delete(targetUserId);
+    setCachedFollowingIds(currentUserId, ids);
+    updateNotificationStoreFollowingIds(currentUserId, ids, nextFollowing ? undefined : targetUserId);
   }
 
   isFollowingMemoryCache.set(`${currentUserId}_${targetUserId}`, {
@@ -675,8 +620,8 @@ async function performFollowStateChange(
 
   return {
     following: nextFollowing,
-    followersCount: authoritativeTargetFollowers,
-    followingCount: authoritativeActorFollowing,
+    followersCount: txResult.followersCount,
+    followingCount: txResult.followingCount,
     changed: txResult.changed,
   };
 }
@@ -724,12 +669,13 @@ async function fetchFollowListFromD1Api(
   userId: string,
   direction: 'followers' | 'following',
   maxCount: number,
-  options?: { signal?: AbortSignal; timeoutMs?: number }
+  options?: { signal?: AbortSignal; timeoutMs?: number; offset?: number }
 ): Promise<{
   ids: string[];
   users: FollowUserSummary[];
   aliasMap: Record<string, string>;
   excludedAliasIds: string[];
+  nextOffset: number | null;
 }> {
   if (typeof fetch !== 'function') {
     throw new Error('fetch unavailable');
@@ -758,14 +704,15 @@ async function fetchFollowListFromD1Api(
     }
 
     const endpoint = direction === 'followers' ? '/api/followers' : '/api/following';
-    const pageLimit = Math.min(50, Math.max(1, maxCount));
+    const pageLimit = Math.min(20, Math.max(1, maxCount));
     const collectedUsers: FollowUserSummary[] = [];
     const collectedIds: string[] = [];
     const seenIds = new Set<string>();
     const mergedAliasMap: Record<string, string> = {};
     const mergedExcludedAliases = new Set<string>([userId]);
 
-    let offset = 0;
+    let offset = options?.offset ?? 0;
+    let nextOffset: number | null = null;
     let hasMore = true;
     const maxPages = Math.ceil(Math.max(1, maxCount) / pageLimit);
 
@@ -865,10 +812,12 @@ async function fetchFollowListFromD1Api(
 
       const pageAdvanced = rawList.length > 0 ? rawList.length : rawIds.length;
       hasMore = Boolean(json.hasMore) && pageAdvanced > 0 && collectedIds.length < maxCount;
-      offset += pageAdvanced > 0 ? pageAdvanced : pageLimit;
+      offset += pageAdvanced;
+      nextOffset = json.hasMore && pageAdvanced ? offset : null;
     }
 
     return {
+      nextOffset,
       ids: collectedIds.slice(0, maxCount),
       users: collectedUsers.slice(0, maxCount),
       aliasMap: mergedAliasMap,
@@ -1084,11 +1033,6 @@ export async function getCanonicalFollowList(
     };
     if (current() && canonicalFollowInFlight.get(cacheKey) === promise) {
       canonicalFollowListCache.set(cacheKey, { result, ts: Date.now() });
-      if (maxCount === DEFAULT_CANONICAL_FOLLOW_LIMIT && auth.currentUser?.uid === userId) {
-        try {
-          sessionStorage.setItem(totalKey(direction), JSON.stringify({ uid: userId, total: result.total, ts: Date.now() }));
-        } catch { /* memory cache still works */ }
-      }
       if (direction === 'following' && maxCount >= DEFAULT_CANONICAL_FOLLOW_LIMIT &&
           followingIdsMemoryCache.get(userId) === snapshotAtStart) {
         setCachedFollowingIds(userId, finalIds, maxCount);
@@ -1196,7 +1140,7 @@ export async function getUsersByIds(
 }
 
 /**
- * Uses the canonical lists, but publishes each count as soon as its direction resolves.
+ * Explicit retry from the server. Membership pagination never supplies counts.
  */
 export async function getFollowCounts(
   userId: string,
@@ -1211,14 +1155,45 @@ export async function getFollowCounts(
 ): Promise<{ followersCount: number; followingCount: number }> {
   if (!userId) return { followersCount: 0, followingCount: 0 };
 
-  const current = captureFollowingCache(userId);
-  return loadProfileFollowCounts(async (direction) => {
-    const result = await getCanonicalFollowList(userId, direction, DEFAULT_CANONICAL_FOLLOW_LIMIT, options);
-    if (current() && !options?.signal?.aborted && direction === 'following') {
-      updateNotificationStoreFollowingIds(userId, new Set(result.ids));
-    }
-    return result.total;
-  }, (direction, count) => {
-    if (current() && !options?.signal?.aborted) options?.onCount?.(direction, count);
-  });
+  const snapshot = await withFollowSignalTimeout(
+    getDocFromServer(doc(db, 'publicProfiles', userId)), options?.timeoutMs, options?.signal, 'Profile counts'
+  );
+  if (!snapshot.exists()) throw new Error('Profile counts unavailable');
+  const data = snapshot.data();
+  const followersCount = data.followersCount;
+  const followingCount = data.followingCount;
+  if (![followersCount, followingCount].every(n => Number.isSafeInteger(n) && n >= 0)) {
+    throw new Error('Missing or invalid server counters');
+  }
+  options?.onCount?.('followers', followersCount);
+  options?.onCount?.('following', followingCount);
+  return { followersCount, followingCount };
+}
+
+
+// The two stores can have different ordering. Advance each independently and
+// merge at most ten rows per source. Membership never determines a total.
+export type MemberCursor = { offset: number | null; after?: QueryDocumentSnapshot | null };
+
+export async function readMemberPage(uid: string, type: 'followers' | 'following', cursor: MemberCursor, signal: AbortSignal) {
+  const field = type === 'followers' ? 'followingId' : 'followerId';
+  const [api, edges] = await Promise.allSettled([
+    cursor.offset === null ? null : fetchFollowListFromD1Api(uid, type, 10, { signal, offset: cursor.offset }),
+    cursor.after === null ? null : getDocs(query(collection(db, 'follows'), where(field, '==', uid),
+      ...(cursor.after ? [startAfter(cursor.after)] : []), limit(10))),
+  ]);
+  const data = api.status === 'fulfilled' ? api.value : null;
+  const snap = edges.status === 'fulfilled' ? edges.value : null;
+  if (!snap && api.status === 'rejected') throw api.reason;
+  if (!data && edges.status === 'rejected') throw edges.reason;
+  const ids = new Set(data?.ids ?? []);
+  for (const id of extractCanonicalFollowIds(snap?.docs ?? [], uid, type)) {
+    const canonical = data?.aliasMap[id] || id;
+    if (canonical !== uid && !data?.excludedAliasIds.includes(canonical)) ids.add(canonical);
+  }
+  const next: MemberCursor = {
+    offset: data?.nextOffset ?? null,
+    after: snap?.size === 10 ? snap.docs[9] : null,
+  };
+  return { ids: [...ids], users: data?.users ?? [], next };
 }

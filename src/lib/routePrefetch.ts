@@ -65,10 +65,7 @@ export function prefetchTabRouteAndData(tabId: string, uid?: string | null): voi
       void import('@/pages/AggregateCalculatorPage').catch(() => {});
       break;
     }
-    case 'ai': {
-      void import('@/pages/dashboard/AiMentorsPage').catch(() => {});
-      break;
-    }
+    case 'ai': break;
     case 'admin': {
       void import('@/components/admin/AdminGuard').catch(() => {});
       void import('@/components/admin/AdminLayout').catch(() => {});
@@ -82,26 +79,7 @@ export function prefetchTabRouteAndData(tabId: string, uid?: string | null): voi
 
 /** Stagger mobile code downloads without initiating student data requests. */
 export function scheduleIdleTabPrefetch(): () => void {
-  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) return () => {};
-    const pages = [
-      () => import('@/pages/dashboard/ProfilePage'),
-      () => import('@/pages/commons/CommonsFeedPage'),
-      () => import('@/pages/dashboard/StreaksPage'),
-    ];
-    let stopped = false;
-    let timer: number;
-    const warm = async () => {
-      if (stopped || document.hidden) return;
-      const page = pages.shift();
-      if (!page) return;
-      try { await page(); } catch { /* Navigation retries on demand. */ }
-      if (!stopped && pages.length) timer = window.setTimeout(warm, 800);
-    };
-    timer = window.setTimeout(warm, 1200);
-    return () => { stopped = true; window.clearTimeout(timer); };
-  }
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) return () => {};
   return warmDesktopRoutes([
     () => import('@/pages/dashboard/PracticePage'),
     () => import('@/pages/dashboard/StreaksPage'),
@@ -119,7 +97,6 @@ export function warmStudentRoute(tab: string) {
     case 'profile': void import('@/pages/dashboard/ProfilePage').catch(() => {}); break;
     case 'rewards': void import('@/pages/RewardsPage').catch(() => {}); break;
     case 'aggregate': void import('@/pages/AggregateCalculatorPage').catch(() => {}); break;
-    case 'ai': void import('@/pages/dashboard/AiMentorsPage').catch(() => {}); break;
     case 'streaks': void import('@/pages/dashboard/StreaksPage').catch(() => {}); break;
   }
 }

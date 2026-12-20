@@ -10,7 +10,6 @@ import {
   Filter,
   Lock,
   Search,
-  Sparkles,
   Upload,
   Eye,
   RefreshCw,
@@ -23,7 +22,7 @@ import {
 import { PageMeta } from '@/components/ui/PageMeta';
 import { useAuth } from '@/contexts/AuthContext';
 import { postingName } from '@/lib/profilePostPresentation';
-import { useWallet } from '@/hooks/useWallet';
+import { getKobans, subscribeKobans } from '@/utils/userStateSource';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { getHourlyPdfLimitForPlan } from '@/constants/limits';
 import { routes, resolveValidMcqSubject } from '@/utils/routes';
@@ -127,7 +126,11 @@ export const MaterialLibraryPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const { user, profile, isGuest, authStatus } = useAuth();
   const effectivePlan = useEffectivePlan();
-  const wallet = useWallet();
+  const account = user?.uid;
+  const subscribeBalance = React.useCallback((notify: () => void) =>
+    subscribeKobans(account, notify), [account]);
+  const balance = React.useSyncExternalStore(subscribeBalance,
+    () => account ? getKobans(account).balance : null, () => null);
 
   const isSignedIn = Boolean(user && !isGuest);
   const rawSubjectParam = (subject || idSlug || itemId || 'all').toLowerCase();
@@ -135,10 +138,19 @@ export const MaterialLibraryPage: React.FC = () => {
   const activeSilo =
     activeSubjectSlug !== 'all' ? SUBJECT_SILOS.find((silo) => silo.slug === activeSubjectSlug) : undefined;
 
-  const { data, isPending: loading, refetch: loadMaterials, isError } = useMaterialFeed(user?.uid);
-  const fetchError = isError && !data ? 'Could not refresh study materials. Please try again.' : null;
   const searchQuery = params.get('q') || '';
   const selectedType = params.get('type') || 'all';
+  const [query, setQuery] = useState(() => searchQuery.trim().toLowerCase());
+  React.useEffect(() => {
+    const timer = setTimeout(() => setQuery(searchQuery.trim().toLowerCase()), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+  const { data, isPending: loading, refetch: loadMaterials, isError, error,
+    fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = useMaterialFeed(user?.uid, query, selectedType);
+  const fetchError = isError
+    ? (error instanceof Error && error.message.startsWith('Study material ')
+      ? error.message : 'Could not refresh study materials. Please try again.')
+    : null;
   const selectedBoard = normalizeMaterialBoard(params.get('board') || undefined);
   const selectedClass = normalizeMaterialClass(params.get('class') || undefined);
   const updateFilter = (key: string, value: string) => {
@@ -155,7 +167,8 @@ export const MaterialLibraryPage: React.FC = () => {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
   const materials = useMemo(() => {
-      const rawPosts = Array.isArray(data?.posts) ? data.posts.filter(Boolean) : [];
+      const rawPosts = Array.from(new Map((data?.pages ?? []).flatMap(page => page.posts)
+        .map(post => [post.id, post] as const)).values());
       const normalized: MaterialItem[] = rawPosts.map((p: any) => {
         let parsedFiles: any[] = [];
         if (Array.isArray(p.files)) {
@@ -196,7 +209,7 @@ export const MaterialLibraryPage: React.FC = () => {
 
       const studyItems = normalized.filter((item) => item.id && item.title);
       return studyItems;
-  }, [data?.posts]);
+  }, [data?.pages]);
 
   const boardOptions = useMemo(() => listMaterialFilterValues(materials.map((item) => item.board)), [materials]);
   const classOptions = useMemo(() => listMaterialFilterValues(materials.map((item) => item.classLevel)), [materials]);
@@ -209,7 +222,7 @@ export const MaterialLibraryPage: React.FC = () => {
   const { config: adsConfig } = useAdsConfig();
   const materialFirstAfter = Math.max(1, adsConfig.slots.material_feed?.firstAfter || 4);
   const materialFeedEveryN = Math.max(2, adsConfig.slots.material_feed?.everyN || 5);
-  const query = React.useDeferredValue(searchQuery.trim().toLowerCase());
+
   const filteredMaterials = useMemo(() => {
     return materials.filter((item) => {
       const description = maskPublicUserText(item.description).slice(0, 2000);
@@ -254,7 +267,13 @@ export const MaterialLibraryPage: React.FC = () => {
   const [cursor, setCursor] = React.useState({ key: filterKey, page: 0 });
   const pageCount = Math.ceil(filteredMaterials.length / 10);
   const page = cursor.key === filterKey ? Math.min(cursor.page, Math.max(0, pageCount - 1)) : 0;
-  const goToPage = (next: number) => {
+  const goToPage = async (next: number) => {
+    if (next >= pageCount && hasNextPage) {
+      const result = await fetchNextPage({ cancelRefetch: false });
+      if (result.isError) return;
+      // Stay on a partially filled page until ten matching rows exist.
+      next = Math.min(next, Math.floor(filteredMaterials.length / 10));
+    }
     setCursor({key:filterKey,page:next});
     gridRef.current?.scrollIntoView({block:'start', behavior:'instant'});
   };
@@ -498,7 +517,7 @@ export const MaterialLibraryPage: React.FC = () => {
               className="ml-auto press-scale min-h-11 px-3 rounded-full bg-[var(--surface)] border border-[var(--border)] inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text)] font-inter-num cursor-pointer"
             >
               <KobanIcon size={16} decorative />
-              <span>{Number(wallet.balance || 0).toLocaleString()}</span>
+              <span>{Number(balance || 0).toLocaleString()}</span>
             </button>
           )}
         </div>
@@ -612,7 +631,7 @@ export const MaterialLibraryPage: React.FC = () => {
           {!loading && !fetchError && (
             <div className="library-tools">
             <p role="status" className="text-xs text-[var(--text-secondary)]">
-              {filteredMaterials.length} {filteredMaterials.length === 1 ? 'resource' : 'resources'}
+              {filteredMaterials.length}{hasNextPage ? '+' : ''} {filteredMaterials.length === 1 && !hasNextPage ? 'resource' : 'resources'}
             </p>
             <button type="button" aria-pressed={compact} onClick={() => setCompact(value => !value)}>Compact view</button>
             </div>
@@ -648,14 +667,14 @@ export const MaterialLibraryPage: React.FC = () => {
             <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto">{fetchError}</p>
             <button
               type="button"
-              onClick={() => void loadMaterials()}
+              onClick={() => void (isFetchNextPageError ? fetchNextPage() : loadMaterials())}
               className="boardly-red-pill press-scale min-h-[48px] px-6 rounded-full text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               <span>Retry</span>
             </button>
           </div>
-        ) : filteredMaterials.length === 0 ? (
+        ) : filteredMaterials.length === 0 && !hasNextPage ? (
           hasActiveFilterOrSearch ? (
             <div className="boardly-glass-card rounded-[28px] p-10 text-center space-y-3">
               <BookOpen className="w-10 h-10 text-[var(--text-muted)] mx-auto" />
@@ -696,11 +715,11 @@ export const MaterialLibraryPage: React.FC = () => {
         ) : (
           <div ref={gridRef} data-compact={compact} className="library-grid grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 w-full scroll-mt-32">
             {visibleCards}
-            {pageCount > 1 && (
+            {(pageCount > 1 || hasNextPage) && (
               <nav aria-label="Material pages" className="md:col-span-2 flex items-center justify-center gap-3 flex-wrap py-3 text-sm">
                 <button type="button" disabled={!page} onClick={()=>goToPage(page-1)} className="rounded-full border px-4 min-h-11 disabled:opacity-40">Previous</button>
-                <span aria-live="polite">{page+1} / {pageCount}</span>
-                <button type="button" disabled={page+1>=pageCount} onClick={()=>goToPage(page+1)} className="rounded-full bg-[var(--accent)] text-[var(--text-on-accent)] px-5 min-h-11 disabled:opacity-40">Next</button>
+                <span aria-live="polite">{page+1} / {Math.max(1, pageCount)}{hasNextPage ? '+' : ''}</span>
+                <button type="button" disabled={isFetching || (!hasNextPage && page+1>=pageCount)} onClick={()=>goToPage(page+1)} className="rounded-full bg-[var(--accent)] text-[var(--text-on-accent)] px-5 min-h-11 disabled:opacity-40">{isFetching ? 'Loading…' : page+1 >= pageCount && hasNextPage ? 'Load more' : 'Next'}</button>
               </nav>
             )}
             {filteredMaterials.length > 0 && filteredMaterials.length < materialFirstAfter && (

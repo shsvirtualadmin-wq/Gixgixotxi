@@ -699,19 +699,20 @@ async function runTests() {
       });
     });
 
-    // Normal user (Alice) CAN create canonical follow doc + update followersCount on BOTH Bob and SuperAdmin
-    await assertSucceeds(
-      aliceDb.collection('follows').doc('alice-123_super-001').set({
-        followerId: 'alice-123',
-        followingId: 'super-001',
-      })
-    );
-    await assertSucceeds(
-      aliceDb.collection('users').doc('super-001').update({ followersCount: 1 })
-    );
-    await assertSucceeds(
-      aliceDb.collection('publicProfiles').doc('super-001').update({ followersCount: 1 })
-    );
+    await testEnv.withSecurityRulesDisabled(ctx => ctx.firestore().doc('publicProfiles/alice-123')
+      .set({uid:'alice-123', followingCount:0}, {merge:true}));
+    const edge = aliceDb.doc('follows/alice-123_super-001');
+    const record = {followerId:'alice-123', followingId:'super-001'};
+    await assertFails(edge.set(record));
+    const toggle = (follow) => {
+      const batch = aliceDb.batch();
+      if (follow) batch.set(edge, record);
+      else batch.delete(edge);
+      batch.update(aliceDb.doc('publicProfiles/alice-123'), {followingCount:Number(follow), lastFollowTargetUid:'super-001'});
+      batch.update(aliceDb.doc('publicProfiles/super-001'), {followersCount:Number(follow)});
+      return batch.commit();
+    };
+    await assertSucceeds(toggle(true));
 
     // Public/guest read of canonical follows succeeds (matches publicProfiles visibility)
     await assertSucceeds(unauthDb.collection('follows').doc('alice-123_super-001').get());
@@ -735,16 +736,8 @@ async function runTests() {
       aliceDb.collection('users').doc('super-001').update({ followersCount: 2, role: 'student' })
     );
 
-    // Normal user (Alice) CAN unfollow SuperAdmin and decrement followersCount back to 0
-    await assertSucceeds(
-      aliceDb.collection('follows').doc('alice-123_super-001').delete()
-    );
-    await assertSucceeds(
-      aliceDb.collection('users').doc('super-001').update({ followersCount: 0 })
-    );
-    await assertSucceeds(
-      aliceDb.collection('publicProfiles').doc('super-001').update({ followersCount: 0 })
-    );
+    await assertFails(edge.delete());
+    await assertSucceeds(toggle(false));
   });
 
   await testEnv.cleanup();

@@ -42,8 +42,8 @@ test('a bounded feed read does not shrink broader following lists', async () => 
             'firebase/firestore': `
               const noop = () => {};
               export const collection = (...args) => args, doc = collection;
-              export const getDoc = noop, runTransaction = noop, serverTimestamp = noop;
-              export const query = (...args) => args, where = (...args) => ['where', ...args], limit = (n) => ['limit', n];
+              export const getDocFromServer = async () => ({exists: () => true, data: () => ({ followersCount: 4, followingCount: 8 })}), increment = (n) => n, getDoc = noop, runTransaction = noop, serverTimestamp = noop;
+              export const startAfter = x => x; export const query = (...args) => args, where = (...args) => ['where', ...args], limit = (n) => ['limit', n];
               export const getDocs = (query) => globalThis.followCacheFixture(query);
             `,
             '@/lib/firebase': 'export const auth = { currentUser: null }; export const db = {};',
@@ -81,7 +81,7 @@ test('a bounded feed read does not shrink broader following lists', async () => 
     resume();
     await priorRefresh;
     assert.equal(getCachedFollowingIds('student'), null, 'an old response cannot recreate an invalidated cache');
-    assert.equal(service.getCachedFollowCount('student', 'following'), null);
+    assert.deepEqual(await service.getFollowCounts('student'), { followersCount: 4, followingCount: 8 });
   } finally {
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;

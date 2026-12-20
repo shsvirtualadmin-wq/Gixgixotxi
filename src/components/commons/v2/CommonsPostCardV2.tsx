@@ -22,7 +22,6 @@ import {
   burstParticles,
   formatFileSize,
   getSavedPostReactionIndex,
-  nameHue,
   resolveSubjectTheme,
   setSavedPostReactionIndex,
   triggerCardFlash,
@@ -60,7 +59,7 @@ interface CommonsPostCardV2Props {
   onUnsaveFromSavedTab?: (postId: string) => void;
 }
 
-export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
+export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = React.memo<CommonsPostCardV2Props>(({
   post,
   index,
   currentUserId,
@@ -81,6 +80,16 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
   const nowMs = useSharedNow();
   const theme = useMemo(() => resolveSubjectTheme(post.subject), [post.subject]);
   const cardRef = useRef<HTMLElement | null>(null);
+
+  const [near, setNear] = useState(() => index < 4 || typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (!cardRef.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setNear(entry.isIntersecting);
+    }, { rootMargin: '650px 0px' });
+    observer.observe(cardRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   const initialSnap = getPostLikeSnapshot(post.id, post.upvotes || 0, currentUserId);
   const [likesCount, setLikesCount] = useState<number>(initialSnap.count);
@@ -145,13 +154,14 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
   }, [post.id, post.upvotes, currentUserId]);
 
   useEffect(() => {
+    if (!near) return;
     const baseCount = post.shareCount ?? post.sharesCount ?? 0;
     const snap = getPostShareSnapshot(post.id, baseCount, currentUserId);
     setShareCount(snap.shareCount);
     return subscribePostShare(post.id, baseCount, currentUserId, ({ shareCount: next }) => {
       setShareCount(next);
     });
-  }, [post.id, post.shareCount, post.sharesCount, currentUserId]);
+  }, [near, post.id, post.shareCount, post.sharesCount, currentUserId]);
 
   useEffect(() => {
     if (!currentUserId || !post.id) return;
@@ -329,6 +339,8 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
         {
           '--cm-ac': theme.color,
           '--cm-i': Math.min(index, 8),
+          contentVisibility: menuOpen ? 'visible' : 'auto',
+          containIntrinsicBlockSize: 'auto 320px',
         } as React.CSSProperties
       }
       onClick={() => onOpenPost(post, false)}
@@ -481,7 +493,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
               }}
               aria-label={`View image ${img.name}`}
             >
-              <img className="cm-pimg" src={img.url} alt={img.name} loading="lazy" />
+              <img className="cm-pimg" src={img.url} alt={img.name} loading="lazy" decoding="async" width={800} height={450} />
             </button>
           ))}
         </div>
@@ -577,4 +589,4 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
       </div>
     </article>
   );
-};
+});

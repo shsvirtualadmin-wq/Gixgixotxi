@@ -278,7 +278,7 @@ exports.toggleFollow = functions.https.onCall(async (data, context) => {
   return await db.runTransaction(async (tx) => {
     // Read all relevant documents in the transaction
     const [followingSnap, callerUserSnap, targetUserSnap, callerPubSnap, targetPubSnap] = await Promise.all([
-      tx.get(callerFollowingDoc),
+      tx.get(legacyFollowDoc),
       tx.get(callerUserRef),
       tx.get(targetUserRef),
       tx.get(callerPublicRef),
@@ -287,19 +287,13 @@ exports.toggleFollow = functions.https.onCall(async (data, context) => {
 
     const isCurrentlyFollowing = followingSnap.exists;
 
-    // Determine current counter values
-    let curCallerFollowing = 0;
-    if (callerPubSnap.exists && typeof callerPubSnap.data()?.followingCount === 'number') {
-      curCallerFollowing = callerPubSnap.data().followingCount;
-    } else if (callerUserSnap.exists && typeof callerUserSnap.data()?.followingCount === 'number') {
-      curCallerFollowing = callerUserSnap.data().followingCount;
+    if (!callerPubSnap.exists || !targetPubSnap.exists) {
+      throw new functions.https.HttpsError('failed-precondition', 'Public profile unavailable');
     }
-
-    let curTargetFollowers = 0;
-    if (targetPubSnap.exists && typeof targetPubSnap.data()?.followersCount === 'number') {
-      curTargetFollowers = targetPubSnap.data().followersCount;
-    } else if (targetUserSnap.exists && typeof targetUserSnap.data()?.followersCount === 'number') {
-      curTargetFollowers = targetUserSnap.data().followersCount;
+    const curCallerFollowing = callerPubSnap.get('followingCount') ?? 0;
+    const curTargetFollowers = targetPubSnap.get('followersCount') ?? 0;
+    if (![curCallerFollowing, curTargetFollowers].every(value => Number.isSafeInteger(value) && value >= 0)) {
+      throw new functions.https.HttpsError('failed-precondition', 'Invalid public counters');
     }
 
     const now = admin.firestore.FieldValue.serverTimestamp();

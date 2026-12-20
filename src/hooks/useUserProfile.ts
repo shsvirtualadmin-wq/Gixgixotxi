@@ -1,5 +1,6 @@
+import { observeProfileDocument } from '@/services/livePublicProfile';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { updateProfile as firebaseUpdateProfile } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -288,8 +289,8 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
   }, 8000);
 
   let cancelled = false;
-  const unsubSnapshot = onSnapshot(
-    doc(db, 'users', uid),
+  const unsubSnapshot = observeProfileDocument(
+    'users', uid,
     (snap) => {
       if (cancelled) return;
       if (activeTimeoutTimer) {
@@ -375,6 +376,10 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
 
   activeUnsub = () => {
     cancelled = true;
+    if (activeTimeoutTimer) {
+      clearTimeout(activeTimeoutTimer);
+      activeTimeoutTimer = null;
+    }
     try {
       unsubSnapshot();
     } catch {
@@ -433,7 +438,7 @@ function releaseSubscription() {
       }
       detachGlobalProfileRefreshListeners();
     }
-  }, 15000);
+  }, 0);
 }
 
 export function teardownSharedUserProfile(): void {
@@ -654,7 +659,6 @@ export function useUserProfile(): UserProfileHookResult {
   const updateProfileData = useCallback(
     async (updates: UserProfileUpdates) => {
       if (!user?.uid) throw new Error('Cannot update profile: Unauthenticated user');
-      const path = `users/${user.uid}`;
       const nowIso = new Date().toISOString();
 
       // Serializable client payload (no Firestore FieldValue objects in state/localStorage)
@@ -857,7 +861,6 @@ export function useUserProfile(): UserProfileHookResult {
       broadcastPublicProfileUpdate(user.uid, nextSharedProfile);
       invalidateCommonsPostsCache();
 
-      console.log(`[useUserProfile] Confirmed profile update to ${path}:`, localPayload);
     },
     [user?.uid, user?.email, profile, isGuest, syncGuestProgress]
   );

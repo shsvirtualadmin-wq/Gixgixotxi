@@ -1,7 +1,7 @@
+import { collectReportPages } from '@/lib/firestorePages';
 import {
   collection,
   doc,
-  getDocs,
   getDoc,
   setDoc,
   updateDoc,
@@ -9,7 +9,6 @@ import {
   where,
   orderBy,
   serverTimestamp,
-  writeBatch,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { syncPublicProfile } from '@/services/publicProfileService';
@@ -103,7 +102,7 @@ export async function fetchNameRequests(filterStatus?: 'pending' | 'approved' | 
       q = query(colRef, orderBy('createdAt', 'desc'));
     }
 
-    const snap = await getDocsWithTimeout(getDocs(q), 8000);
+    const snap = await getDocsWithTimeout(collectReportPages(q, 7900), 8000);
     return snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<NameRequestDoc, 'id'>),
@@ -115,7 +114,7 @@ export async function fetchNameRequests(filterStatus?: 'pending' | 'approved' | 
     }
     // Fallback without orderBy if index is still building
     try {
-      const snap = await getDocsWithTimeout(getDocs(collection(db, 'nameRequests')), 6000);
+      const snap = await getDocsWithTimeout(collectReportPages(collection(db, 'nameRequests'), 5900), 6000);
       const list = snap.docs.map((d) => ({
         id: d.id,
         ...(d.data() as Omit<NameRequestDoc, 'id'>),

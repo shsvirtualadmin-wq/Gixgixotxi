@@ -414,23 +414,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       setFollowingIds([]);
       return;
     }
-    const cached = getCachedFollowingIds(user.uid);
-    if (cached !== null) {
-      setFollowingIds(cached);
-    } else {
-      setFollowingIds(null);
-    }
-    let cancelled = false;
-    void getFollowingIds(user.uid)
-      .then((ids) => {
-        if (!cancelled) setFollowingIds(ids);
-      })
-      .catch(() => {
-        if (!cancelled) setFollowingIds((prev) => prev ?? []);
-      });
-    return () => {
-      cancelled = true;
-    };
+    setFollowingIds(getCachedFollowingIds(user.uid));
   }, [isGuestOrAnon, user?.uid]);
 
   // Per-tab feed states
@@ -628,21 +612,6 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         }
 
         const syncFollowing = getCachedFollowingIds(user.uid);
-        if (syncFollowing !== null && syncFollowing.length === 0 && !forceLoadingState) {
-          setFollowingIds([]);
-          setPostsByTab((prev) => ({ ...prev, following: [] }));
-          setLoadingByTab((prev) => ({ ...prev, following: false }));
-          setLoadedByTab((prev) => ({ ...prev, following: true }));
-          setHasMoreByTab((prev) => ({ ...prev, following: false }));
-          setLastDocByTab((prev) => ({ ...prev, following: null }));
-          setLoadErrorByTab((prev) => ({ ...prev, following: null }));
-          void getFollowingIds(user.uid, 200, { forceRefresh: true }).then((freshIds) => {
-            if (requestIdByTabRef.current.following !== reqId) return;
-            if (freshIds.length > 0) setFollowingIds(freshIds);
-          });
-          return;
-        }
-
         if (syncFollowing === null || forceLoadingState) {
           setLoadingByTab((prev) => ({ ...prev, following: true }));
         }
@@ -650,7 +619,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
         try {
           const resolvedFollowingIds =
-            syncFollowing !== null && !forceLoadingState
+            syncFollowing !== null && syncFollowing.length > 0 && !forceLoadingState
               ? syncFollowing
               : await getFollowingIds(user.uid, 200, { forceRefresh: forceLoadingState });
 
@@ -792,7 +761,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
   useEffect(() => {
     void loadPosts(false, feedTab);
-  }, [loadPosts, feedTab, followingIds?.length]);
+  }, [loadPosts, feedTab]);
 
   const activePosts = postsByTab[feedTab];
   const loading = loadingByTab[feedTab] || !loadedByTab[feedTab];
@@ -1797,7 +1766,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                     onOpenImage={handleOpenImage}
                     onTagClick={handleOpenTag}
                     onAuthorClick={handleAuthorClick}
-                    onReportPost={(p) => setReportPost(p)}
+                    onReportPost={setReportPost}
                     onDeletePost={requestDeletePost}
                     onRequireAuth={requireAuth}
                     onToast={showToast}
@@ -1894,7 +1863,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         onOpenImage={handleOpenImage}
         onTagClick={handleOpenTag}
         onAuthorClick={handleAuthorClick}
-        onReportPost={(p) => setReportPost(p)}
+        onReportPost={setReportPost}
         onRequireAuth={(reason) => requireAuth(reason)}
         onToast={showToast}
         onCommentCountChange={handleCommentCountChange}
@@ -1921,7 +1890,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         onPostAsDoubt={handlePostAsDoubtFromSearch}
         onRequireAuth={(reason) => requireAuth(reason)}
         onToast={showToast}
-        onReportPost={(p) => setReportPost(p)}
+        onReportPost={setReportPost}
         onDeletePost={requestDeletePost}
       />
 

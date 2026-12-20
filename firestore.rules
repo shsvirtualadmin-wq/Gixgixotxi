@@ -378,6 +378,17 @@ service cloud.firestore {
       return previous + delta >= 0 ? previous + delta : 0;
     }
 
+    // Require both public counters in the same commit as the canonical edge.
+    function hasFollowCounters(actor, target, delta) {
+      let a = /databases/$(database)/documents/publicProfiles/$(actor);
+      let b = /databases/$(database)/documents/publicProfiles/$(target);
+      return getAfter(a).data.get('lastFollowTargetUid', '') == target &&
+        getAfter(a).data.get('followingCount', -1) ==
+          followCounterValue(get(a).data.get('followingCount', 0), delta) &&
+        getAfter(b).data.get('followersCount', -1) ==
+          followCounterValue(get(b).data.get('followersCount', 0), delta);
+    }
+
     function validFollowCounterUpdate(userId) {
       let keys = request.resource.data.diff(resource.data).affectedKeys();
       let actor = request.auth.uid;
@@ -1236,10 +1247,13 @@ service cloud.firestore {
         request.resource.data.followerId == request.auth.uid &&
         request.resource.data.followingId is string &&
         request.resource.data.followingId != request.auth.uid &&
+        hasFollowCounters(request.auth.uid, request.resource.data.followingId, 1) &&
         followId == request.auth.uid + '_' + request.resource.data.followingId &&
         request.resource.data.keys().hasOnly(['followerId','followingId','followerName','followerAvatar','followerFrame','createdAt']));
       allow update: if isAdmin();
-      allow delete: if isAdmin() || (signedIn() && resource.data.get('followerId',resource.data.get('followerUid','')) == request.auth.uid && followId == request.auth.uid + '_' + resource.data.get('followingId',resource.data.get('followingUid','')));
+      allow delete: if isAdmin() || (signedIn() && resource.data.get('followerId',resource.data.get('followerUid','')) == request.auth.uid &&
+        followId == request.auth.uid + '_' + resource.data.get('followingId',resource.data.get('followingUid','')) &&
+        hasFollowCounters(request.auth.uid, resource.data.get('followingId',resource.data.get('followingUid','')), -1));
     }
 
     match /notifications/{notifId} {

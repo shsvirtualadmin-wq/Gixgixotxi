@@ -1,3 +1,4 @@
+import { collectReportPages } from '@/lib/firestorePages';
 import { AdminVerificationCancelled, type RequestAdminVerification } from '@/lib/verifiedAdminMutation';
 import {
   collection,
@@ -58,7 +59,6 @@ import {
   getChaptersForSubject,
 } from '@/constants/taxonomy';
 import { normalizeCorrectAnswer } from './testEngine';
-import { recordCrewPaymentActionServer } from './crewBackend';
 import { formatPaymentMethodLabel } from '@/constants/branding';
 import { calculatePlanExpiryPkt, getProPlanById, buildPlansCatalog } from '@/config/plans';
 import {
@@ -91,8 +91,6 @@ import {
 } from '@/lib/adminUsersHelpers';
 import {
   notifyApplicationDecision,
-  notifyKobanPurchaseApproved,
-  notifyKobanPurchaseRejected,
   notifyPlanReceipt,
   notifyProActivated,
   notifyProRequestRejected,
@@ -486,19 +484,19 @@ async function enrichUsersWithRealActivity(
               'publicProfiles-chunk'
             ),
             queryWithTimeout(
-              getDocs(query(collection(db, 'attempts'), where('userId', 'in', chunk))),
+              collectReportPages(query(collection(db, 'attempts'), where('userId', 'in', chunk)), 4900),
               'attempts-userId-chunk'
             ),
             queryWithTimeout(
-              getDocs(query(collection(db, 'attempts'), where('uid', 'in', chunk))),
+              collectReportPages(query(collection(db, 'attempts'), where('uid', 'in', chunk)), 4900),
               'attempts-uid-chunk'
             ),
             queryWithTimeout(
-              getDocs(query(collection(db, 'testAttempts'), where('userId', 'in', chunk))),
+              collectReportPages(query(collection(db, 'testAttempts'), where('userId', 'in', chunk)), 4900),
               'testAttempts-userId-chunk'
             ),
             queryWithTimeout(
-              getDocs(query(collection(db, 'testAttempts'), where('uid', 'in', chunk))),
+              collectReportPages(query(collection(db, 'testAttempts'), where('uid', 'in', chunk)), 4900),
               'testAttempts-uid-chunk'
             ),
           ]);
@@ -3366,7 +3364,7 @@ export interface UserResetPreview {
 }
 
 export async function previewResetUsers(): Promise<UserResetPreview> {
-  const usersSnap = await getDocs(collection(db, 'users'));
+  const usersSnap = await collectReportPages(collection(db, 'users'));
   const usersToDelete: { uid: string; email: string; displayName?: string | null }[] = [];
   const superadminsKept: { uid: string; email: string; role?: string }[] = [];
   const currentUid = auth?.currentUser?.uid;
@@ -3921,8 +3919,8 @@ export async function cleanupOrphanUserProfiles(
 
   // 2. Scan users and publicProfiles in Firestore for duplicate emails or orphan publicProfiles
   const [usersSnap, pubSnap] = await Promise.all([
-    getDocs(collection(db, 'users')),
-    getDocs(collection(db, 'publicProfiles')),
+    collectReportPages(collection(db, 'users')),
+    collectReportPages(collection(db, 'publicProfiles')),
   ]);
 
   const usersByUid = new Map<string, { uid: string; email: string; createdAtMs: number; data: any }>();

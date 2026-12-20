@@ -2,6 +2,8 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
+  runTransaction,
   getDocs,
   setDoc,
   updateDoc,
@@ -1665,7 +1667,7 @@ export async function syncUserPublicProfile(
 
   try {
     const pubRef = doc(db, 'publicProfiles', uid);
-    const existingSnap = await getDoc(pubRef).catch(() => null);
+    const existingSnap = await getDocFromServer(pubRef);
     const existingData = existingSnap?.exists() ? existingSnap.data() : {};
 
     const cleanUsername = input.username ? String(input.username).trim() : existingData.username;
@@ -1804,9 +1806,10 @@ export async function syncUserPublicProfile(
     if (!existingSnap?.exists()) {
       payload.role = input.role && ['student', 'Student'].includes(input.role) ? input.role : 'student';
       payload.isVerified = false;
-      payload.followersCount = typeof input.followersCount === 'number' ? input.followersCount : 0;
-      payload.followingCount = typeof input.followingCount === 'number' ? input.followingCount : 0;
-      await setDoc(pubRef, payload);
+      await runTransaction(db, async tx => {
+        if ((await tx.get(pubRef)).exists()) return;
+        tx.set(pubRef, { ...payload, followersCount: 0, followingCount: 0 });
+      });
     } else {
       await updateDoc(pubRef, payload);
     }

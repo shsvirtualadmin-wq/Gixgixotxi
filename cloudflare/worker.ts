@@ -40,19 +40,15 @@ import {
 import { BOARDLY_BOT_ACCOUNTS } from '../src/config/botsConfig';
 import {
   BotKeyPoolState,
-  BotKeyStatusEntry,
-  BotKeyStatusType,
   DELAY_BETWEEN_BOT_RUNS_MS,
   GeminiKeyStatusRecord,
   buildBotKeyPoolState,
   enqueueBotRun,
   formatCleanBotErrorMessage,
-  formatRetryAfterShort,
   generateVerifiedBotComment,
   generateVerifiedBotStudyPost,
   getTotalGeminiCallsToday,
   parseGeminiApiKeys,
-  redactApiKeysFromText,
   resolvePinnedGeminiModels,
   sleep,
   toPublicKeyStatusList,
@@ -8920,6 +8916,8 @@ ${[...urls]
             else if (availableCols?.has('content')) searchCols.push('content LIKE ?');
             if (hasCol('subject')) searchCols.push('subject LIKE ?');
             if (hasCol('tags_json')) searchCols.push('tags_json LIKE ?');
+            if (materialOnly && hasCol('board')) searchCols.push('board LIKE ?');
+            if (materialOnly && hasCol('class_level')) searchCols.push('class_level LIKE ?');
             if (searchCols.length > 0) {
               qClauses.push(`(${searchCols.join(' OR ')})`);
               const like = `%${search}%`;
@@ -9051,7 +9049,7 @@ ${[...urls]
             postsDb,
             pageRows.map((r: any) => (r.is_anonymous ? null : r.author_uid))
           ),
-          verifiedViewer?.uid
+          !materialOnly && verifiedViewer?.uid
             ? resolveViewerPostStatusBatch(
                 postsDb,
                 verifiedViewer.uid,

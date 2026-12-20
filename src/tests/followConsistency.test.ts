@@ -175,18 +175,15 @@ test('Architecture & Firestore rules invariants for Item 22 hold', () => {
   assert.match(profileViewSrc, /followUser\(/);
   assert.match(profileViewSrc, /unfollowUser\(/);
   assert.match(profileViewSrc, /getFollowCounts\(/);
-  assert.match(profileViewSrc, /getCanonicalFollowList\(/);
+  assert.match(profileViewSrc, /readMemberPage\(/);
   assert.doesNotMatch(profileViewSrc, /Math\.max\s*\(\s*d1Followers/);
   assert.doesNotMatch(profileViewSrc, /deleteDoc\s*\(\s*followRef/);
 
-  // 3. firestore.rules lets signed-in users update followersCount/followingCount even on SuperAdmin docs (outside clientDoesNotGrantSuperAdmin) with int >= 0 checks
-  const counterRuleMatches = rulesSrc.match(
-    /affectedKeys\(\)\.hasOnly\(\['followersCount', 'followingCount', 'updatedAt'\]\)/g
-  );
-  assert.equal(counterRuleMatches?.length, 2, 'Both users and publicProfiles must have the follow counter rule');
-  assert.match(rulesSrc, /match \/follows\/\{followId\}[\s\S]*?allow read: if true;/);
-  assert.match(rulesSrc, /request\.resource\.data\.get\('followingId', ''\) != request\.auth\.uid/);
-  assert.match(rulesSrc, /request\.resource\.data\.followersCount is int && request\.resource\.data\.followersCount >= 0/);
+  // A canonical edge requires both counters in the same commit.
+  assert.equal(rulesSrc.match(/hasFollowCounters\(request\.auth\.uid,/g)?.length, 2);
+  assert.match(rulesSrc, /getAfter\(b\)\.data\.get\('followersCount'/);
+  assert.match(followServiceSrc, /getDocFromServer/);
+  assert.doesNotMatch(profileViewSrc, /setFollowersCount\([^)]*\.length/);
 
   // 4. Dry-run audit script contains zero Firestore write methods (strictly GET + OAuth token POST)
   assert.doesNotMatch(auditScriptSrc, /method:\s*['"](PATCH|DELETE|PUT)['"]/);
