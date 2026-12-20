@@ -138,3 +138,57 @@ body:has(> dialog.boardly-navigation[open]) header.bah-bar[data-app-header="true
   visibility: hidden;
   pointer-events: none;
 }
+
+body:has(> dialog.boardly-navigation[open]) .sdn-dock-wrap {
+  visibility: hidden;
+  pointer-events: none;
+}
+.boardly-navigation nav { box-shadow: none; padding: 10px 12px; }
+.boardly-navigation .bm-grid { gap: 6px; padding-block: 6px 10px; }
+.boardly-navigation .bm-grid a {
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  min-height: 48px;
+  overflow-wrap: anywhere;
+}
+.boardly-navigation .bm-grid a svg { flex: none; color: var(--accent); }
+.boardly-navigation .bm-grid a[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.student-links > h2 {
+  font-weight: 700;
+  font-size: 15px;
+  padding-inline-start: 6px;
+}
+.student-links > div:first-of-type { box-shadow: none !important; }
+.student-links.study-links > div:first-of-type {
+  background-image: linear-gradient(125deg, #875aff10, transparent 65%);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border)) !important;
+}
+.student-links.study-links button > span:first-child svg { color: var(--accent); }
+.student-links button:focus-visible, .boardly-navigation nav a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+@keyframes boardly-menu-arrive {
+  from { opacity: .75; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .student-links, .boardly-navigation[data-motion-state="open"] nav > section {
+    animation: boardly-menu-arrive 380ms cubic-bezier(.2,.8,.2,1) backwards;
+  }
+  .student-links + .student-links,
+  .boardly-navigation[data-motion-state="open"] nav > section:nth-of-type(2) {
+    animation-delay: 55ms;
+  }
+  .student-links button, .boardly-navigation .bm-grid a {
+    transition: background-color 180ms ease, scale 160ms ease;
+  }
+  .student-links button:active, .boardly-navigation .bm-grid a:active { scale: .985; }
+}
+@media (hover: hover) {
+  .student-links button:hover, .boardly-navigation .bm-grid a:hover {
+    background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+}

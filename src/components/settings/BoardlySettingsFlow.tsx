@@ -1,3 +1,4 @@
+import '../layout/mobileMenu.css';
 import { DelayedRoutePlaceholder } from '@/components/layout/DelayedRoutePlaceholder';
 import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
@@ -1591,14 +1592,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         onClick={() => setSection('usage')}
       />
     ),
-    matchesSearch(t('settings.boardlyAi'), 'boardly ai', 'ai mentors', 'chat') && (
-      <SettingsRow
-        key="boardly-ai"
-        icon={<AiMentorIcon />}
-        label="AI Mentors"
-        onClick={() => navigateTo('/dashboard/ai')}
-      />
-    ),
     normalizedSearch &&
       matchesSearch(t('ai.history'), 'save chat history', 'delete all ai chats', 'ai privacy', 'ai history') && (
         <SettingsRow
@@ -1638,6 +1631,17 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         icon={<Shield />}
         label={t('settings.privacy')}
         onClick={() => setSection('privacy')}
+      />
+    ),
+  ].filter(Boolean);
+
+  const studyRows = [
+    matchesSearch(t('settings.boardlyAi'), 'boardly ai', 'ai mentors', 'chat') && (
+      <SettingsRow
+        key="boardly-ai"
+        icon={<AiMentorIcon />}
+        label="AI Mentors"
+        onClick={() => navigateTo('/dashboard/ai')}
       />
     ),
     matchesSearch(t('nav.commons'), 'boardly commons', 'community', 'posts', 'feed') && (
@@ -1715,6 +1719,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   const showSignOut = matchesSearch(t('settings.logOut'), 'sign out', 'log out', 'logout', 'version');
   const hasAnyResults =
+    studyRows.length > 0 ||
     showArenaShortcut ||
     card1Rows.length > 0 ||
     showAdFreeSection ||
@@ -1756,16 +1761,18 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         </div>
       ) : (
         <>
-          {showArenaShortcut && (
-            <SettingsGroup>
+          <SettingsGroup className="student-links study-links" radius="compact"
+            label={String(language).startsWith('ur') ? 'مطالعہ اور کمیونٹی' : 'Study & community'}>
+            {showArenaShortcut && (
               <SettingsRow
                 icon={<Compass />}
                 label={t('nav.grandLine')}
                 onClick={() => navigateTo(isGuest || !user?.uid ? '/grand-line' : '/dashboard/arena?tab=mock-exams')}
               />
-            </SettingsGroup>
-          )}
-          {card1Rows.length > 0 && <SettingsGroup>{card1Rows}</SettingsGroup>}
+            )}
+            {studyRows}
+          </SettingsGroup>
+          {card1Rows.length > 0 && <SettingsGroup className="student-links" radius="compact" label={String(language).startsWith('ur') ? 'اکاؤنٹ اور پلان' : 'Account & plan'}>{card1Rows}</SettingsGroup>}
           {showAdFreeSection && (
             <SettingsGroup label={t('plans.adFree')}>
               <SettingsToggleRow
@@ -1795,9 +1802,9 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               )}
             </SettingsGroup>
           )}
-          {card2Rows.length > 0 && <SettingsGroup>{card2Rows}</SettingsGroup>}
-          {card3Rows.length > 0 && <SettingsGroup>{card3Rows}</SettingsGroup>}
-          {card4Rows.length > 0 && <SettingsGroup>{card4Rows}</SettingsGroup>}
+          {card2Rows.length > 0 && <SettingsGroup className="student-links" radius="compact">{card2Rows}</SettingsGroup>}
+          {card3Rows.length > 0 && <SettingsGroup className="student-links" radius="compact" label={String(language).startsWith('ur') ? 'ترجیحات اور رازداری' : 'Preferences & privacy'}>{card3Rows}</SettingsGroup>}
+          {card4Rows.length > 0 && <SettingsGroup className="student-links" radius="compact" label={String(language).startsWith('ur') ? 'انتظامیہ' : 'Management'}>{card4Rows}</SettingsGroup>}
 
           {showSignOut && (
             <SettingsGroup
