@@ -20,8 +20,7 @@
 .bp-cover {
   height: calc(193px + env(safe-area-inset-top, 0px));
 }
-.bp-customize,
-.bp-earned {
+.bp-customize {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -54,13 +53,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-}
-.bp-earned {
-  padding: 0;
-  width: fit-content;
-  max-width: 100%;
-  background: transparent;
-  gap: 5px;
 }
 .bp-stats {
   display: grid;
@@ -206,12 +198,10 @@
   .bp-nav span {
     transition: transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1.12);
   }
-  .bp-customize,
-  .bp-earned {
+  .bp-customize {
     transition: transform 140ms ease;
   }
-  .bp-customize:active,
-  .bp-earned:active {
+  .bp-customize:active {
     transform: scale(0.98);
   }
 }

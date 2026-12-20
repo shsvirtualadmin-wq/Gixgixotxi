@@ -88,7 +88,7 @@ import { getDisplayName, getUsernameHandle, getRawUsername } from '@/utils/displ
 import { getEquippedLoadout } from '@/utils/userStateSource';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { ProfilePostsSection } from './ProfilePostsSection';
-import { ProfileLevelCollection, ProfileLevelShield } from './ProfileLevelBadge';
+import { ProfileCurrentLevel, ProfileLevelCollection, ProfileLevelShield } from './ProfileLevelBadge';
 import { PracticeEmailPreference } from './PracticeEmailPreference';
 import { MockExamEmailPreference } from "./MockExamEmailPreference";
 import { useProfileLevel } from './useProfileLevel';
@@ -2766,7 +2766,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     : knownCounter(profile.kobans);
 
   const earned = profileLevels.filter(b=>profileLevel && b.level <= profileLevel.level);
-  const latest = earned[earned.length - 1];
   const sections = ['Posts','Comments','Achievements','About'] as const;
   const current = previewMode ? 'About' : section;
   const openEditAction = () => {
@@ -2870,16 +2869,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             {profile.bio?.trim() && <p className="bp-bio">{profile.bio}</p>}
-            {latest && !previewMode && (
-              <button type="button" className="bp-earned" onClick={()=>setSection('Achievements')}>
-                <span className="flex -space-x-1.5" aria-hidden="true">
-                  {earned.slice(-3).map(b=><ProfileLevelShield key={b.level} level={b.level} decorative size={28} />)}
-                </span>
-                <span>{latest.name} · Level {latest.level}</span>
-                <ChevronLeft size={16} className="ms-auto rotate-180 rtl:rotate-0"/>
-              </button>
-            )}
-            {/* Stats Row: Level, Kobans, Followers, Following */}
+            {/* Stats row: posts, followers, following, and Kobans. */}
             <div className="bp-stats">
               <button type="button" disabled={previewMode} onClick={()=>setSection('Posts')}>
                 <strong>{postsCount===null ? '—' : formatNumber(postsCount)}</strong>
@@ -3062,15 +3052,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </nav>
         )}
         {current==='Achievements' && (
-          <>
-            {isOwnProfile ? <ProfileLevelCollection progress={profileLevel} /> :
-              profileLevel ? <section className="bp-collection"><h3>Earned badges</h3><ul>
-                {earned.map(b=><li key={b.level}><ProfileLevelShield level={b.level} size={58}/>{b.name}</li>)}
-              </ul></section> :
-              <p>No public badges available.</p>}
-
-
-          </>
+          isOwnProfile ? <ProfileLevelCollection progress={profileLevel} /> :
+            profileLevel ? <section className="bp-collection" aria-label="Earned badges">
+              <ProfileCurrentLevel level={profileLevel.level} />
+              <p className="mt-3 text-sm font-semibold text-[var(--text-muted)]">Earned badges</p>
+              <ul>
+                {earned.map(b => <li key={b.level}><ProfileLevelShield level={b.level} size={58} />{b.name}</li>)}
+              </ul>
+            </section> :
+            <p>No public badges available.</p>
         )}
         <div className="space-y-4">
           {current==='About' && <>

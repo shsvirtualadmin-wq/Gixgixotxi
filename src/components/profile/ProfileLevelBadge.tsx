@@ -21,6 +21,20 @@ export function ProfileLevelShield({ level, animated = false, size = 38, decorat
   );
 }
 
+export function ProfileCurrentLevel({ level }: { level: number }) {
+  const badge = profileLevels[level - 1];
+  if (!badge) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <ProfileLevelShield level={badge.level} size={42} decorative />
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-[var(--text-muted)]">Current level</p>
+        <h3 className="break-words text-base font-bold text-[var(--text)]">{badge.name} · Level {badge.level}</h3>
+      </div>
+    </div>
+  );
+}
+
 function LevelMeter({ label, value, goal }: { label: string; value: number; goal: number }) {
   return (
     <div className="min-w-0 space-y-1.5">
@@ -38,11 +52,11 @@ export function ProfileLevelCollection({ progress }: { progress: ProfileLevelSum
   const solved = progress?.solved ?? 0;
   const posts = progress?.posts ?? 0;
   return (
-    <section className="rounded-[24px] bg-[var(--card)] border border-[var(--border)] px-4 py-5 sm:px-6">
-      <h3 className="font-bold text-[var(--text)]">Level badges</h3>
-      <p className="mt-1 text-xs text-[var(--text-muted)]" role="status">
+    <section aria-label="Level badges" className="rounded-[24px] bg-[var(--card)] border border-[var(--border)] px-4 py-5 sm:px-6">
+      {progress ? <ProfileCurrentLevel level={progress.level} /> : <h3 className="font-bold text-[var(--text)]">Level badges</h3>}
+      <p className="mt-2 text-xs text-[var(--text-muted)]" role="status">
         {progress
-          ? `Level ${badge.level}: ${badge.name}. ${next ? `Next: ${next.name}. Badges unlock automatically.` : 'All level badges unlocked.'}`
+          ? (next ? `Next: ${next.name}. Badges unlock automatically.` : 'All level badges unlocked.')
           : 'Badge progress not available yet. Badges unlock automatically.'}
       </p>
       {progress && next && (
