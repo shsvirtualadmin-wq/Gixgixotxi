@@ -1,3 +1,4 @@
+import './commonsFeed.css';
 import { rankRecentCommonsPosts as rankTrendingPosts } from '@/lib/commonsTrending';
 import { useCommonsStories } from '@/hooks/useCommonsStories';
 import { isStoryPost, storyExpiresAt } from '@/lib/storyLifetime';
@@ -1257,11 +1258,20 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   ]);
 
   const commonsFeedEveryN = Math.max(2, adsConfig.slots.commons_feed?.everyN || 5);
+  const clearFeedFilters = () => {
+    const params = new URLSearchParams(searchParams);
+    params.delete('class');
+    params.delete('subject');
+    if (feedTab === 'all') params.delete('tab');
+    else params.set('tab', feedTab);
+    navigate({ pathname: baseCommonsPath, search: params.toString(), hash: location.hash }, { replace: true });
+  };
+
   const hasActiveFilters = subjectFilter !== 'all' || classFilter !== 'all';
 
   return (
     <div
-      className="cm-root"
+      className="cm-root community-feed"
       data-student-page="commons"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -1524,11 +1534,11 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
               aria-pressed={subjectFilter === 'all'}
               onClick={() => setSubjectFilter('all')}
             >
-              All
+              All subjects
             </button>
 
             {/* Subject chips */}
-            {FILTER_SUBJECT_NAMES.map((subjName) => {
+            {Array.from(new Set(FILTER_SUBJECT_NAMES)).filter(name => !['all', 'all-subjects'].includes(subjectNameToSlug(name))).map((subjName) => {
               const theme = resolveSubjectTheme(subjName);
               const slug = subjectNameToSlug(subjName);
               const isSelected =
@@ -1582,6 +1592,15 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
         {/* 6. FEED */}
         <section className="cm-feed-sec" aria-label="Community posts">
+          {hasActiveFilters && (
+            <div className="community-filters">
+              <span aria-live="polite">
+                {[classFilter !== 'all' && shortUniversityLabel(classFilter),
+                  subjectFilter !== 'all' && activeSubjectName].filter(Boolean).join(' · ')}
+              </span>
+              <button type="button" onClick={clearFeedFilters}>Clear filters</button>
+            </div>
+          )}
           {loading && visibleDisplayedPosts.length === 0 ? (
             <div aria-busy="true" aria-label="Loading posts">
               {[0, 1, 2].map((i) => (
@@ -1723,10 +1742,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                     <button
                       type="button"
                       className="cm-ch k"
-                      onClick={() => {
-                        setSubjectFilter('all');
-                        setClassFilter('all');
-                      }}
+                      onClick={clearFeedFilters}
                     >
                       Clear filters
                     </button>

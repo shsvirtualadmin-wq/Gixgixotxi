@@ -550,7 +550,8 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
           }}
         >
           <CommonsIcon name="chat" size={19} />
-          <span className="cm-n">{post.commentCount || ''}</span>
+          <span className="community-caption hidden">Comments</span>
+          <span className="cm-n">{post.commentCount || 0}</span>
         </button>
 
         <button
@@ -560,6 +561,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
           onClick={(e) => void handleShare(e)}
         >
           <CommonsIcon name="send" size={19} />
+          <span className="community-caption hidden">Share</span>
           <span className="cm-n">{shareCount || ''}</span>
         </button>
 
