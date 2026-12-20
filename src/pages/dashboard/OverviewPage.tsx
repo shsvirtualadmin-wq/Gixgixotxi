@@ -239,21 +239,27 @@ export function OverviewPage() {
   );
   const [universitiesError, setUniversitiesError] = useState<string | null>(null);
 
+  const universityRequestId = useRef(0);
+  const hasUniversityRows = useRef(Boolean(initialCachedUnis?.length));
   const loadUniversitiesFromD1 = useCallback(async (background = false, forceRefresh = false) => {
+    const requestId = ++universityRequestId.current;
     if (!background) {
       setLoadingUniversities(true);
     }
     setUniversitiesError(null);
     try {
       const rows = await fetchUniversities(forceRefresh);
+      if (requestId !== universityRequestId.current) return;
       if (Array.isArray(rows)) {
         const sorted = [...rows].sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999));
+        hasUniversityRows.current = sorted.length > 0;
         setUniversities(sorted);
       } else if (!background) {
+        hasUniversityRows.current = false;
         setUniversities([]);
       }
     } catch (err: any) {
-      if (!background) {
+      if (requestId === universityRequestId.current && (!background || !hasUniversityRows.current)) {
         const rawMsg = String(err?.message || '');
         const cleanMsg = /d1|cloudflare|worker|firestore|firebase|database/i.test(rawMsg)
           ? 'Unable to load universities right now. Please try again.'
@@ -261,12 +267,13 @@ export function OverviewPage() {
         setUniversitiesError(cleanMsg);
       }
     } finally {
-      setLoadingUniversities(false);
+      if (requestId === universityRequestId.current) setLoadingUniversities(false);
     }
   }, []);
 
   useEffect(() => {
     void loadUniversitiesFromD1(Boolean(initialCachedUnis && initialCachedUnis.length > 0));
+    return () => { universityRequestId.current++; };
   }, [loadUniversitiesFromD1, initialCachedUnis]);
 
   useEffect(() => {
