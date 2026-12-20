@@ -52,9 +52,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px 6px 20px;
-  background: var(--bodi-inverse-chrome);
-  color: var(--text-on-accent, white);
+  padding: 5px 7px 5px 16px;
+  background: #fff;
+  border: 1px solid #d5d7df;
+  color: #202632;
   border-radius: 40px;
 }
 .boardly-navigation .bm-top button {
@@ -63,8 +64,9 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: color-mix(in srgb, currentColor 15%, transparent);
-  color: var(--text-on-accent, white);
+  background: #f4f5f8;
+  border: 1px solid #d5d7df;
+  color: #202632;
 }
 .boardly-navigation nav {
   overflow-y: auto;
@@ -117,7 +119,7 @@
 .boardly-navigation .bm-actions a {
   justify-content: center;
   border: 1px solid var(--border);
-  border-radius: 40px;
+  border-radius: 14px;
 }
 .boardly-navigation .bm-actions a:nth-child(2) { background: var(--accent); color: var(--text-on-accent, white); }
 .boardly-navigation .bm-actions button { justify-content: center; font-size: 13px; }
@@ -190,4 +192,29 @@ body:has(> dialog.boardly-navigation[open]) .sdn-dock-wrap {
   .student-links button:hover, .boardly-navigation .bm-grid a:hover {
     background-color: var(--surface-muted);
   }
+}
+
+header.bah-bar button.bah-rb[aria-haspopup="dialog"] {
+  min-width: 44px;
+  min-height: 44px;
+}
+.boardly-navigation .bm-top > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.boardly-navigation .bm-actions { gap: 8px; }
+.boardly-navigation .bm-actions > button {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 14px;
+  color: var(--text-primary);
+}
+.boardly-navigation :is(button, summary, .bm-top a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+@media (max-width: 360px) {
+  .boardly-navigation nav { padding-inline: 9px; }
+  .boardly-navigation .bm-grid a { gap: 5px; font-size: 13px; }
 }
