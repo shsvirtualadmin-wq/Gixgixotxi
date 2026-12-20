@@ -27,8 +27,8 @@ function ArenaStartReminder({ startedAt }: { startedAt: number }) {
   }, [now, seconds]);
 
   return <div className="db-arena-toast-timing" title="No closing time set">
-    <span>Reminder<span className="sr-only">, not a deadline</span></span>
-    <strong>{seconds ? countdown : 'Ready'}</strong>
+    <span>Start reminder<span className="sr-only">, not a deadline</span></span>
+    <strong>{seconds ? countdown : 'Anytime'}</strong>
   </div>;
 }
 
@@ -184,7 +184,10 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
         <div className="db-arena-toast-primary">
           <span className="db-arena-toast-icon" aria-hidden="true"><Trophy size={19} /></span>
           <div className="db-arena-toast-copy" key={test.id}>
-            <div className="db-arena-toast-eyebrow"><span className="db-arena-toast-dot" /> LIVE · BOARDLY ARENA</div>
+            <div className="db-arena-toast-eyebrow">
+              <span>Arena</span>
+              <span className="db-arena-toast-live"><span className="db-arena-toast-dot" />Live now</span>
+            </div>
             <h2 id="db-arena-notice-title">
               <Link to={routes.grandLineTest(test.id, test.title)} className="db-arena-toast-link" title={test.title}>
                 <span>{test.title}</span><ArrowRight size={15} aria-hidden="true" />
@@ -207,7 +210,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
               </div>
             ) : reminderStart !== null ? <ArenaStartReminder startedAt={reminderStart} /> : (
               <div className="db-arena-toast-timing" title="No closing time set">
-                <span>Reminder<span className="sr-only">, not a deadline</span></span><strong>15:00</strong>
+                <span>Start reminder<span className="sr-only">, not a deadline</span></span><strong>15:00</strong>
               </div>
             )}
             {test.durationMinutes > 0 && <span className="sr-only">{test.durationMinutes} minutes per attempt.</span>}
@@ -217,7 +220,7 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
                   <button type="button" aria-label="Previous live mock" onClick={() => showAdjacent(-1)}>
                     <ChevronLeft size={18} aria-hidden="true" />
                   </button>
-                  <span aria-live="polite">{index + 1} / {live.length}</span>
+                  <span aria-live="polite">{index + 1} of {live.length}</span>
                   <button type="button" aria-label="Next live mock" onClick={() => showAdjacent(1)}>
                     <ChevronRight size={18} aria-hidden="true" />
                   </button>
