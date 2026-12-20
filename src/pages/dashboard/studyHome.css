@@ -1,5 +1,5 @@
 .db-root .db-wrap.study-home {
-  --study-line: color-mix(in srgb, var(--accent, #6948ef) 13%, var(--border));
+  --study-line: var(--border);
   display: flex;
   flex-direction: column;
   gap: clamp(20px, 3vw, 32px);
@@ -16,7 +16,7 @@
   padding: clamp(16px, 3vw, 24px);
   border-radius: 22px;
   border: 1px solid var(--study-line);
-  background: linear-gradient(115deg, #8964ff14, transparent 80%), var(--surface);
+  background: var(--surface);
 }
 .db-root .study-home .study-welcome .bodi-greeting {
   display: flex;
@@ -61,20 +61,41 @@
   min-width: 0;
 }
 .db-root .study-welcome .db-chs .db-ch {
-  min-height: 44px;
+  min-height: 46px;
+  min-width: 0;
+  border: 1px solid var(--border-strong, var(--border));
+  gap: 6px;
   background: var(--surface);
   box-shadow: none;
   border-radius: 14px;
   font-size: 14px;
-  padding-inline: 12px;
+  padding-inline: 10px;
 }
+.db-root .study-welcome .db-chs .db-ch span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.db-root .study-welcome .db-chs .db-ch > svg { flex: none; }
 @media (max-width: 560px) {
-  .db-root .study-home .study-welcome .db-chs { width: 100%; }
-  .db-root .study-welcome .db-chs .db-ch { flex: 1 1 auto; justify-content: center; }
+  .db-root .study-home .study-welcome { padding: 14px; gap: 12px; }
+  .db-root .study-home .study-welcome .db-chs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+  .db-root .study-welcome .db-chs .db-ch {
+    justify-content: center;
+    height: auto;
+    padding: 8px 5px;
+    font-size: 13px;
+  }
 }
 .db-root .study-home .db-next-practice {
-  background: radial-gradient(ellipse at 85% 0%, #9874ff26, transparent 60%),
-    color-mix(in srgb, var(--accent, #6948ef) 6%, var(--surface, white));
+  background: var(--surface);
   border: 1px solid var(--study-line);
   border-radius: 22px;
   padding: clamp(16px, 3vw, 28px);
@@ -106,11 +127,8 @@
   border: 1px solid var(--study-line);
   border-radius: 18px;
   box-shadow: none;
-  background: linear-gradient(135deg, var(--tint, #805aff14), transparent 80%), var(--surface, white);
+  background: var(--surface);
 }
-.study-home .db-g2 > :nth-child(2) { --tint: #ff91221a; }
-.study-home .db-g2 > :nth-child(3) { --tint: #00b58a15; }
-.study-home .db-g2 > :nth-child(4) { --tint: #438aff17; }
 .db-root .study-home .db-g2 :is(.db-big, .db-val) {
   font-size: clamp(21px, 2.5vw, 30px);
   line-height: 1.2;
@@ -120,7 +138,7 @@
 .study-home .db-g2 :is(.db-lb, .db-ds) { white-space: normal; overflow-wrap: anywhere; }
 .study-home .study-review { display: grid; gap: 24px; }
 .study-home .study-review > section { min-width: 0; }
-.study-home .study-review .db-mini { border-radius: 16px; background: #8764ff0f; }
+.study-home .study-review .db-mini { border-radius: 16px; background: var(--surface); border: 1px solid var(--study-line); }
 .study-home .study-review .db-mini small { white-space: normal; }
 @media (min-width: 800px) {
   .db-root .study-home .db-g2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -149,4 +167,15 @@
       border-color: var(--accent);
     }
   }
+}
+
+.db-root .study-home .db-arena-spotlight::before { box-shadow: none; }
+.study-home :is(.db-ch, .db-next-practice-button, .db-arena-spotlight-cta):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .study-home .db-arena-spotlight-footer > .db-arena-spotlight-cta { width: 100%; }
+  .study-home .db-arena-spotlight-pager { width: 100%; }
+  .study-home .db-arena-spotlight-time { width: 100%; justify-content: center; }
 }
