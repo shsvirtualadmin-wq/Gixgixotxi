@@ -1,8 +1,10 @@
+import { PlanPicker } from '@/components/plans/PlanPicker';
 import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -154,20 +156,7 @@ export function PlansBillingPage() {
   const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
   const annualSavings = catalogAnnualPkrSavingsLabel(catalog);
 
-  useEffect(() => {
-    if (
-      location.hash === '#boardly-pro-card' ||
-      location.hash === '#boardly-plus-card' ||
-      location.hash === '#boardly-max-card'
-    ) {
-      const targetId = location.hash.slice(1);
-      const timer = window.setTimeout(() => {
-        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 120);
-      return () => window.clearTimeout(timer);
-    }
-  }, [location.hash]);
-
+  const [selectedTier, setSelectedTier] = useState<PlanTier | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [selectedCheckoutPlan, setSelectedCheckoutPlan] = useState<ProPlanId>('pro_monthly');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
@@ -296,6 +285,23 @@ export function PlansBillingPage() {
         ? 'pro'
         : 'free';
 
+  const showPlans = !isPendingVerification && isPlanKnown;
+  useEffect(() => {
+    if (!showPlans) return;
+    const target = (['free', 'pro', 'plus', 'max'] as const)
+      .find(tier => location.hash === `#boardly-${tier}-card`);
+    if (!target) return;
+    setSelectedTier(target);
+    const frame = requestAnimationFrame(() => {
+      document.getElementById('billing-plan-options')?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        block: 'start',
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.hash, showPlans]);
+  const visibleTier = selectedTier ?? currentPersonalTier;
+
   useEffect(() => {
     if (!user?.uid || isGuest) return;
     let active = true;
@@ -371,6 +377,10 @@ export function PlansBillingPage() {
   const hourlyPdfLimit = HOURLY_PDF_LIMITS[currentPersonalTier];
   const hourlyPdfLeft = hourlyPdfLimit > 0 ? Math.max(0, hourlyPdfLimit - pdfsUsedThisHour) : 0;
 
+  const viewUpgrades = () => {
+    setSelectedTier('pro');
+    document.getElementById('billing-plan-options')?.scrollIntoView({ block: 'start' });
+  };
   const paidTiers: PaidPlanTier[] = ['pro', 'plus', 'max'];
   const showTrialOffer = currentPersonalTier === 'free' && trial.offerTrial;
   const showTrialRetry = currentPersonalTier === 'free' && trial.failed;
@@ -407,7 +417,7 @@ export function PlansBillingPage() {
         : 'Not recorded';
 
   return (
-    <SettingsPage title={t('plans.title')} onBack={handleBack} contentWidthClassName="max-w-[640px] xl:max-w-[1040px]">
+    <SettingsPage title={t('plans.title')} onBack={handleBack} contentWidthClassName="max-w-[720px] xl:max-w-[1160px]">
       <PageMeta
         title={`${t('plans.title')} — Boardly`}
         description="Review your current Boardly plan, remaining usage, and payment options."
@@ -508,7 +518,7 @@ export function PlansBillingPage() {
           </div>
         </section>
       ) : (
-        <section className="mb-6" data-testid="your-plan-card">
+        <section className="billing-summary mb-6" data-testid="your-plan-card">
           <h2
             className="mb-2 text-base font-bold leading-snug"
             style={{ color: 'var(--text-muted)' }}
@@ -593,7 +603,7 @@ export function PlansBillingPage() {
                   type="button"
                   onClick={() =>
                     currentPersonalTier === 'free'
-                      ? document.getElementById('boardly-pro-card')?.scrollIntoView({ block: 'center' })
+                      ? viewUpgrades()
                       : openCheckout(activePlanIdForTier(isPersonalPlusOnly ? 'max' : 'plus'))
                   }
                   className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95"
@@ -620,7 +630,7 @@ export function PlansBillingPage() {
       )}
 
       {/* Remaining activity is shown beside the current plan on wider screens. */}
-      {isPlanKnown && <section className="mb-6" data-testid="plans-usage-card">
+      {isPlanKnown && <section className="billing-usage mb-6" data-testid="plans-usage-card">
         <h2
           className="mb-2 text-base font-bold leading-snug"
           style={{ color: 'var(--text-muted)' }}
@@ -656,7 +666,7 @@ export function PlansBillingPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-4 gap-2.5">
             {[
               {
                 key: 'credits',
@@ -847,14 +857,14 @@ export function PlansBillingPage() {
       </>}
 
       {/* 3. CHOOSE YOUR PLAN — hidden until plan is resolved so paid users never see Get Pro while loading */}
-      {!isPendingVerification && isPlanKnown && (
-        <section className="mb-8 space-y-5" id="billing-plan-options" data-testid="choose-your-plan-section">
+      {showPlans && (
+        <section className="pricing-page mb-8 space-y-5" id="billing-plan-options" data-testid="choose-your-plan-section">
           <div className="text-center space-y-1 pt-1">
             <h2 className="text-[22px] font-bold tracking-tight" style={{ color: 'var(--text)' }}>
               Choose your plan
             </h2>
             <p className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
-              Review upgrade options or compare features below.
+              All prices in PKR. Select a billing cycle.
             </p>
           </div>
 
@@ -862,7 +872,7 @@ export function PlansBillingPage() {
           <div
             role="tablist"
             aria-label={t('plans.billingCycle')}
-            className="mx-auto grid max-w-[440px] grid-cols-2 gap-1.5 rounded-full p-1.5"
+            className="pricing-cycle mx-auto grid max-w-[440px] grid-cols-2 gap-1.5 rounded-full p-1.5"
             style={{
               backgroundColor: 'var(--card)',
               border: '1px solid var(--border)',
@@ -905,13 +915,14 @@ export function PlansBillingPage() {
             </button>
           </div>
 
-          {/* 4-Plan Cards Grid */}
+          <PlanPicker selected={visibleTier} setSelected={setSelectedTier} catalog={catalog} billingCycle={billingCycle} />
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 pt-2">
             {/* FREE PLAN CARD */}
             <div
               id="boardly-free-card"
               data-testid="boardly-free-card"
-              className="relative flex flex-col rounded-[22px] px-5 pt-7 pb-6 text-center"
+              className="price-card"
+              data-visible={visibleTier === 'free'}
               style={{
                 backgroundColor: 'var(--card)',
                 border:
@@ -932,17 +943,16 @@ export function PlansBillingPage() {
                   Current plan
                 </span>
               )}
-              <h3 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text)' }}>
-                {basePlans.free.name}
-              </h3>
-              <div className="mt-1.5 text-[16px] font-bold" style={{ color: 'var(--text)' }}>
-                {basePlans.free.tagline}
+              <div className="price-heading">
+                <div className="price-icon"><BookOpen size={26} /></div>
+                <div>
+                  <h3>{basePlans.free.name}</h3>
+                  <span>{basePlans.free.tagline}</span>
+                </div>
               </div>
-              <p className="mt-0.5 mb-4 text-[14px]" style={{ color: 'var(--text-muted)' }}>
-                {basePlans.free.description}
-              </p>
+              <p className="price-description">{basePlans.free.description}</p>
 
-              <div className="text-[14px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+              <div className="price-amount text-[14px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
                 PKR
                 <strong
                   className="mx-1 text-[44px] font-bold tracking-tight"
@@ -950,10 +960,10 @@ export function PlansBillingPage() {
                 >
                   0
                 </strong>
-                /mo
+                {billingCycle === 'annual' ? '/yr' : '/mo'}
               </div>
               <div className="mt-0.5 mb-4 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                &nbsp;
+                No payment required
               </div>
 
               <button
@@ -1030,7 +1040,8 @@ export function PlansBillingPage() {
                   key={tier}
                   id={`boardly-${tier}-card`}
                   data-testid={`boardly-${tier}-card`}
-                  className="relative flex flex-col rounded-[22px] px-5 pt-7 pb-6 text-center"
+                  className="price-card"
+                  data-visible={visibleTier === tier}
                   style={{
                     backgroundColor: 'var(--card)',
                     border: `${isCurrentOrSuperAdminMax ? '2px' : '1.5px'} solid ${visual.borderColor}`,
@@ -1051,22 +1062,17 @@ export function PlansBillingPage() {
                     </span>
                   )}
 
-                  <div className="mb-1.5 flex h-[96px] items-center justify-center">
-                    <PlanSeal tier={tier} size={76} />
+                  <div className="price-heading">
+                    <div className="price-icon"><PlanSeal tier={tier} size={52} /></div>
+                    <div>
+                      <h3>{spec.shortName}</h3>
+                      <span>{spec.tagline}</span>
+                    </div>
                   </div>
-
-                  <h3 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text)' }}>
-                    {spec.shortName}
-                  </h3>
-                  <div className="mt-1.5 text-[16px] font-bold" style={{ color: 'var(--text)' }}>
-                    {spec.tagline}
-                  </div>
-                  <p className="mt-0.5 mb-3.5 text-[14px]" style={{ color: 'var(--text-muted)' }}>
-                    {spec.description}
-                  </p>
+                  <p className="price-description">{spec.description}</p>
 
                   <div
-                    className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] sm:text-[14px] tabular-nums ltr-nums whitespace-nowrap"
+                    className="price-amount flex flex-wrap items-baseline gap-x-1 text-[13.5px] sm:text-[14px] tabular-nums ltr-nums whitespace-nowrap"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <span>PKR</span>

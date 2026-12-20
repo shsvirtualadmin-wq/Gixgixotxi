@@ -5,7 +5,7 @@ import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { PlanSeal } from '@/components/ui/PlanSeal';
-import './PricingPage.css';
+import { PlanPicker } from '@/components/plans/PlanPicker';
 import { BookOpen, ChevronDown, Check, X, Shield } from 'lucide-react';
 import { PlanTrialCardAction, TrialStartSheet, parseTrialSelection, useTrialStatus } from '@/components/plans/PlanTrial';
 import { ProLockedStateCard } from '@/components/plans/ProLockedStateCard';
@@ -247,18 +247,7 @@ export function PricingPage() {
           </div>
         ) : (
           <section aria-label="Plans" className="pricing-options max-w-7xl mx-auto">
-            <div role="group" aria-label="View plan details" className="pricing-picker">
-              {(['free', 'pro', 'plus', 'max'] as const).map(tier => {
-                const price = tier === 'free' ? 0 : catalog[`${tier}_${billingCycle}`].price_pkr;
-                return (
-                  <button key={tier} type="button" aria-pressed={tier === visibleTier}
-                    onClick={() => setSelected(tier)}>
-                    {BOARDLY_PLANS[tier].shortName}
-                    <span>{price.toLocaleString('en-PK')}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <PlanPicker selected={visibleTier} setSelected={setSelected} catalog={catalog} billingCycle={billingCycle} />
             <div className="pricing-deck grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-start">
             {/* Free Tier Card */}
             <div

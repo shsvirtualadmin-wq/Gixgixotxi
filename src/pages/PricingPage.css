@@ -13,7 +13,7 @@
   background-image: linear-gradient(155deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 36%);
 }
 .price-heading { display: flex; gap: 14px; align-items: center; }
-.price-heading h2 { font: 800 26px/1.16 var(--font-heading); letter-spacing: -.035em; }
+.price-heading :is(h2,h3) { font: 800 26px/1.16 var(--font-heading); letter-spacing: -.035em; }
 .price-heading > div > span, .price-description { font-size: 14px; color: var(--muted); }
 .price-icon {
   width: 54px; height: 54px; display: grid; place-items: center;
@@ -60,4 +60,20 @@
   .price-expand svg, .pricing-picker button { transition: transform .2s, background-color .2s; }
   .pricing-picker button:active { transform: scale(.96); }
   @keyframes pricing-in { from { opacity: 0; transform: translateY(6px); } }
+}
+
+#billing-plan-options { scroll-margin-top: 88px; }
+.billing-summary > div {
+  background-image: linear-gradient(125deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
+}
+.billing-summary dl > div { background: color-mix(in srgb, var(--card) 76%, transparent); }
+.billing-summary > h2, .billing-usage > h2 { color: var(--text) !important; font-size: 18px; }
+.billing-usage [data-usage-key] { display: flex; flex-direction: column; gap: 5px; }
+.billing-usage [data-usage-key] > :first-child { flex-direction: column; align-items: flex-start; gap: 8px; }
+.billing-usage [data-usage-key] > :first-child > span:last-child { font-size: 15px; overflow-wrap: anywhere; }
+.billing-usage [data-usage-key] > [aria-hidden] { margin-top: 4px; }
+.billing-usage [data-usage-key] > :last-child { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  #billing-plan-options .pricing-cycle button { padding-inline: 4px; }
+  .billing-usage > div { padding: 12px; }
 }
