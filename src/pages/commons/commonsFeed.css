@@ -1,6 +1,6 @@
 .community-feed {
-  --feed-tint: color-mix(in srgb, var(--bodi-accent, #6948ef) 8%, var(--surface));
-  --feed-line: color-mix(in srgb, var(--bodi-accent, #6948ef) 10%, var(--border));
+  --feed-tint: var(--surface-2);
+  --feed-line: var(--border);
 }
 .community-feed .cm-wrap .cm-c {
   border: 1px solid var(--feed-line);
@@ -8,7 +8,7 @@
   border-radius: 20px;
 }
 .community-feed .cm-wrap .cm-cp {
-  background: linear-gradient(125deg, var(--feed-tint), var(--surface) 80%);
+  background: var(--surface);
   padding: clamp(12px, 3vw, 18px);
 }
 .community-feed .cm-cr .cm-pill { min-width: 0; min-height: 44px; background: var(--surface); }
@@ -22,8 +22,9 @@
 .community-feed .cm-chs .cm-ch {
   flex: none;
   white-space: nowrap;
-  min-height: 38px;
-  border-radius: 99px;
+  min-height: 44px;
+  border: 1px solid var(--feed-line);
+  border-radius: 13px;
 }
 .community-feed .cm-tbs .cm-tb { min-height: 44px; font-weight: 600; }
 .community-feed .cm-tbs .cm-tb.on { font-weight: 800; }
@@ -31,8 +32,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-inline: 14px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border: 1px solid var(--feed-line);
+  padding: 6px 10px;
   background: var(--feed-tint);
   border-radius: 14px;
   font-size: 14px;
@@ -40,7 +43,16 @@
   overflow-wrap: anywhere;
   margin-block: 10px;
 }
-.community-filters button { flex: none; min-height: 44px; font-weight: 700; text-decoration: underline; }
+.community-feed .community-filters button {
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding-inline: 12px;
+  border: 1px solid var(--border-strong, var(--feed-line));
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--accent-text);
+  font-weight: 700;
+}
 .community-feed .cm-feed-sec article.cm-post {
   padding: clamp(14px, 3vw, 22px);
   margin-block: 14px;
@@ -73,8 +85,9 @@
   min-width: 44px;
   gap: 6px;
   padding-inline: 10px;
-  border-radius: 99px;
-  background: var(--surface-2);
+  border-radius: 13px;
+  border: 1px solid var(--feed-line);
+  background: var(--surface);
   font-size: 13px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -82,7 +95,8 @@
 .community-feed .cm-pa .cm-ab.bk { margin-inline-start: auto; }
 .community-feed .cm-pa .cm-ab[aria-pressed="true"] {
   background: var(--feed-tint);
-  box-shadow: inset 0 0 0 1px var(--bodi-accent, #6948ef);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 .community-feed :is(.cm-pa, .community-filters, .cm-stk) button:focus-visible {
   outline: 2px solid var(--bodi-accent, #6948ef);
@@ -130,4 +144,21 @@
   height: 42px;
   border-radius: 50%;
   background: var(--feed-tint);
+}
+
+.community-feed .cm-cr .cm-pill { border: 1px solid var(--feed-line); }
+.community-feed .cm-chs .cm-ch:is(.on, .k) { border-color: var(--accent); }
+.community-feed .cm-pa .cm-ab .cm-n { font-variant-numeric: tabular-nums; }
+@container post-card (max-width: 380px) {
+  .community-feed .cm-post .cm-pa { gap: 5px; padding-top: 10px; }
+  .community-feed .cm-pa .cm-ab {
+    flex: 1 0 auto;
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .community-feed .cm-pa .cm-ab.bk { flex: 0 0 44px; }
+}
+@media (hover: hover) {
+  .community-feed .cm-pa .cm-ab:enabled:hover,
+  .community-feed .community-filters button:hover { border-color: var(--accent); }
 }
