@@ -169,7 +169,7 @@ export function TestResultPage() {
   return (
     <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col gap-6 min-w-0 max-w-full overflow-x-hidden">
       {/* Hero Scorecard */}
-      <div className="exam-summary glass-panel rounded-[32px] p-5 sm:p-8 flex flex-col items-center text-center gap-4 w-full max-w-full min-w-0">
+      <div className="exam-summary border border-[var(--border)] bg-[var(--surface)] rounded-3xl p-3.5 sm:p-8 flex flex-col items-center text-center gap-4 w-full max-w-full min-w-0">
         {percentage >= 75 && <img src="/bodi-proud.webp" alt="" width={64} height={64} className="inline-block shrink-0 align-middle" />}
         <span className="section-chip break-words max-w-full text-center">
           {t('test.resultsTitle')} · {attempt.subject ?? t('nav.practice')}
@@ -263,23 +263,23 @@ export function TestResultPage() {
 
         {/* Key Metrics Row: 2-column grid on mobile, 4-column on desktop */}
         <div className="exam-metrics grid grid-cols-2 sm:grid-cols-4 gap-3 w-full max-w-xl mt-2 min-w-0">
-          <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
+          <div className="bg-[var(--surface-2)] border border-[var(--border)] rounded-2xl px-1.5 py-3 sm:p-3.5 min-w-0 text-center tabular-nums">
             <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--success)] ltr-nums">{formatNumber(correctCount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.correct')}</p>
           </div>
 
-          <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
+          <div className="bg-[var(--surface-2)] border border-[var(--border)] rounded-2xl px-1.5 py-3 sm:p-3.5 min-w-0 text-center tabular-nums">
             <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--danger)] ltr-nums">{formatNumber(wrongCount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.incorrect')}</p>
           </div>
 
-          <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
+          <div className="bg-[var(--surface-2)] border border-[var(--border)] rounded-2xl px-1.5 py-3 sm:p-3.5 min-w-0 text-center tabular-nums">
             <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--text-muted)] ltr-nums">{formatNumber(unansweredCount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.skipped')}</p>
           </div>
 
-          <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
-            <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--text)] ltr-nums">
+          <div className="bg-[var(--surface-2)] border border-[var(--border)] rounded-2xl px-1.5 py-3 sm:p-3.5 min-w-0 text-center tabular-nums">
+            <p className="font-heading text-base sm:text-xl font-extrabold text-[var(--text)] ltr-nums">
               {formatTime(attempt.timeTakenSeconds)}
             </p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.timeTaken')}</p>
@@ -447,7 +447,7 @@ export function TestResultPage() {
             return (
               <div
                 key={`${q.id}-${idx}`}
-                className={`glass rounded-2xl p-4 sm:p-6 flex flex-col gap-4 min-w-0 max-w-full overflow-hidden ${
+                className={`border border-[var(--border)] bg-[var(--surface)] rounded-2xl p-3 sm:p-6 flex flex-col gap-4 min-w-0 max-w-full overflow-hidden ${
                   isCorrect
                     ? 'border-s-4 border-s-[var(--success)]'
                     : isSkipped || !hasValidKey
