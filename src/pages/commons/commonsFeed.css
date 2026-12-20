@@ -102,3 +102,32 @@
   }
   .community-feed :is(.cm-ab, .cm-q, .cm-ch):active { scale: .96; }
 }
+
+.community-feed .cm-stories-slot:has(.cm-study-tip) {
+  min-height: 44px;
+  height: auto;
+  padding: 0;
+}
+.community-feed .cm-stories-slot .cm-study-tip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 10px;
+  color: var(--accent-text, var(--text));
+  font-size: 14px;
+  font-weight: 650;
+}
+.community-feed .cm-pill > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.community-feed .cm-avatar-pending {
+  display: block;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--feed-tint);
+}

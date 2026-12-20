@@ -902,7 +902,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
       <div className="flex items-center justify-between px-1">
         <h3 className="text-[14px] font-medium text-[var(--text-muted)]">{t('profile.posts')}</h3>
         <span className="inline-flex items-center px-3 py-1 rounded-full text-[12px] font-semibold font-inter-num ltr-nums text-[var(--text-muted)] bg-[var(--card)] border border-[var(--border)]">
-          {totalPostsCount === 1
+          {loading || loadError ? '—' : totalPostsCount === 1
             ? t('profile.postSingleCount', { count: formatNumber(totalPostsCount) })
             : t('profile.postsCount', { count: formatNumber(totalPostsCount) })}
         </span>

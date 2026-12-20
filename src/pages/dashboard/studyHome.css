@@ -6,32 +6,72 @@
   min-width: 0;
 }
 .db-root .study-home > * { min-width: 0; margin-block: 0; }
-.study-home .study-welcome {
+.db-root .study-home .study-welcome {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 16px;
+  margin-top: 10px;
+  padding: clamp(16px, 3vw, 24px);
+  border-radius: 22px;
+  border: 1px solid var(--study-line);
+  background: linear-gradient(115deg, #8964ff14, transparent 80%), var(--surface);
 }
-.study-home .study-welcome .bodi-greeting,
-.study-home .study-welcome .db-chs {
+.db-root .study-home .study-welcome .bodi-greeting {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.study-greeting-copy { min-width: 0; }
+.db-root .study-welcome .bodi-greeting .db-h1 {
+  margin: 0;
+  font-size: clamp(20px, 4.8vw, 28px);
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.study-greeting-copy p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.db-root .study-welcome .bodi-greeting img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  box-shadow: none;
+  border-radius: 15px;
+}
+.db-root .study-home .study-welcome .db-chs {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 0;
   padding: 0;
-  min-width: 0;
   width: auto;
+  min-width: 0;
 }
-.study-home .study-welcome .db-h1 {
-  font-size: clamp(21px, 3vw, 32px);
-  line-height: 1.18;
-  letter-spacing: -.035em;
-  overflow-wrap: anywhere;
-  margin: 0;
+.db-root .study-welcome .db-chs .db-ch {
+  min-height: 44px;
+  background: var(--surface);
+  box-shadow: none;
+  border-radius: 14px;
+  font-size: 14px;
+  padding-inline: 12px;
 }
-.study-home .study-welcome img { flex: none; width: 50px; height: 50px; }
-.study-home .study-welcome .db-ch { min-height: 44px; box-shadow: none; }
+@media (max-width: 560px) {
+  .db-root .study-home .study-welcome .db-chs { width: 100%; }
+  .db-root .study-welcome .db-chs .db-ch { flex: 1 1 auto; justify-content: center; }
+}
 .db-root .study-home .db-next-practice {
   background: radial-gradient(ellipse at 85% 0%, #9874ff26, transparent 60%),
     color-mix(in srgb, var(--accent, #6948ef) 6%, var(--surface, white));

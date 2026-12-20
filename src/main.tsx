@@ -125,7 +125,7 @@ if (rootElement) {
       <StrictMode>
         <DashboardErrorBoundary>
           <QueryClientProvider client={queryClient}>
-            <BrowserRouter future={{ v7_startTransition: true }}>
+            <BrowserRouter future={{ v7_startTransition: false }}>
               <App />
             </BrowserRouter>
           </QueryClientProvider>

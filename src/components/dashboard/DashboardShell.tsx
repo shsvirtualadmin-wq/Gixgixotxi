@@ -15,7 +15,7 @@ import { DashboardErrorBoundary } from './DashboardErrorBoundary';
 import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { BoardlyLoader } from '@/components/ui/BoardlyLoader';
-import { scheduleIdleTabPrefetch } from '@/lib/routePrefetch';
+import { scheduleIdleTabPrefetch, warmStudentRoute } from '@/lib/routePrefetch';
 import { perfMarkEnd } from '@/lib/perfMetrics';
 import React, { Suspense, useEffect, useState } from 'react';
 import { ensureWelcomeNotificationForUser } from '@/services/notificationService';
@@ -131,6 +131,12 @@ export function DashboardShell() {
 
   // Warm only desktop route bundles; cancel queued work when leaving the shell.
   useEffect(() => scheduleIdleTabPrefetch(), []);
+  // The private profile's parent is the dashboard. Warm only its code.
+  useEffect(() => {
+    if (location.pathname !== '/profile') return;
+    const net = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (!net?.saveData && !/2g|3g/.test(net?.effectiveType ?? '')) warmStudentRoute('home');
+  }, [location.pathname]);
 
   const signingOutNow =
     isSigningOut ||

@@ -44,7 +44,6 @@ import { getDisplayName } from '@/utils/displayName';
 import { getPageScrollY, scrollPageToTop, subscribePageScroll } from '@/utils/scrollContainer';
 import {
   FILTER_SUBJECT_NAMES,
-  prefersReducedMotion,
   resolveSubjectTheme,
   shortUniversityLabel,
   subjectNameToSlug,
@@ -82,11 +81,6 @@ const TAB_ITEMS: Array<{ key: FeedTabKey; label: string }> = [
   { key: 'saved', label: 'Saved' },
 ];
 
-const COMPOSER_PROMPTS = [
-  'Share a note, doubt or paper…',
-  'Ask a doubt from your past paper…',
-  'Post your solved notes…',
-];
 
 function matchesClassOrUniversity(post: CommonsPost, filterValue: string): boolean {
   const cf = filterValue.trim().toLowerCase();
@@ -143,7 +137,7 @@ function matchesClassOrUniversity(post: CommonsPost, filterValue: string): boole
 
 export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: boolean }) {
   const mentorIdeas = useCommonsMentorIdeas();
-  const { user, profile } = useUserProfile();
+  const { user, profile, loading: identityPending } = useUserProfile();
   const { equipped: walletEquipped } = useWallet();
   const { isAdmin, isGuest } = useAuth();
   const { requireAuth } = useAuthGate();
@@ -522,16 +516,6 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   const [lightboxImage, setLightboxImage] = useState<{ url: string; alt?: string } | null>(null);
   const [storyId, setStoryId] = useState<string | null>(null);
   const [reportPost, setReportPost] = useState<CommonsPost | null>(null);
-
-  // Rotating composer prompt (stops when composer is open or reduced-motion)
-  const [promptIndex, setPromptIndex] = useState(0);
-  useEffect(() => {
-    if (composerOpen || prefersReducedMotion()) return;
-    const timer = window.setInterval(() => {
-      setPromptIndex((prev) => (prev + 1) % COMPOSER_PROMPTS.length);
-    }, 3200);
-    return () => window.clearInterval(timer);
-  }, [composerOpen]);
 
   // Sliding tab indicator measurement
   const tabsRowRef = useRef<HTMLDivElement | null>(null);
@@ -1397,7 +1381,9 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
               }
               aria-label={user && !isGuestOrAnon ? 'Open your profile' : 'Create a post'}
             >
-              <UserAvatar
+              {identityPending && !currentUserPayload?.equippedAvatar && !currentUserPayload?.avatarUrl ? (
+                <span aria-hidden="true" className="cm-avatar-pending" />
+              ) : <UserAvatar
                 user={
                   currentUserPayload || {
                     displayName: currentUserDisplayName,
@@ -1407,7 +1393,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 preferExplicitProps={Boolean(
                   currentUserPayload?.equippedAvatar || currentUserPayload?.avatarUrl
                 )}
-              />
+              />}
             </button>
 
             <button
@@ -1415,9 +1401,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
               className="cm-pill"
               onClick={() => openComposer({})}
             >
-              <span key={promptIndex} className="cm-pill-anim">
-                {COMPOSER_PROMPTS[promptIndex]}
-              </span>
+              <span>Share a note or ask a question…</span>
             </button>
 
             <button
@@ -1481,8 +1465,8 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
         {/* 4. STORIES ROW */}
         <div className="cm-stories-slot">
-          {stories.length === 0 && !loadingStories && !storyError ? (
-            <button type="button" className="px-4 py-2 text-sm font-medium" onClick={() => openComposer({ isStory: true })}>+ Share a study tip</button>
+          {stories.length === 0 && !storyError ? (
+            <button type="button" className="cm-study-tip" onClick={() => openComposer({ isStory: true })}>+ Share a study tip</button>
           ) : <CommonsStoriesRow
             pending={loadingStories}
             retry={storyError ? () => void retryStories() : undefined}

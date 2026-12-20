@@ -1087,7 +1087,7 @@ export function OverviewPage() {
       document.removeEventListener('visibilitychange', refreshHour);
     };
   }, []);
-  const greetingHeading = dashboardGreeting(greetingHour, firstName, profileLoading);
+  const greetingHeading = dashboardGreeting(greetingHour, firstName, profileLoading, true);
 
   return (
     <div data-student-page="dashboard" className="db-root">
@@ -1096,24 +1096,10 @@ export function OverviewPage() {
         <header className="study-welcome">
           <div className="bodi-greeting">
             <img src="/bodi-192.png" width={56} height={56} alt="" />
-            <h1 className="db-h1">
-            {greetingHeading ?? (
-              <>
-                <span
-                  className="db-skel-bar"
-                  style={{
-                    display: 'inline-block',
-                    width: 140,
-                    height: 26,
-                    verticalAlign: 'middle',
-                    marginRight: 8,
-                  }}
-                  aria-hidden="true"
-                />
-                Ready to practice today?
-              </>
-            )}
-            </h1>
+            <div className="study-greeting-copy">
+              <h1 className="db-h1">{greetingHeading ?? 'Welcome'}</h1>
+              <p>Ready to practice today?</p>
+            </div>
           </div>
           <div className="db-chs" role="navigation" aria-label="Quick shortcuts">
             <button

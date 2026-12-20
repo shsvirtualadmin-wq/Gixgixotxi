@@ -19,10 +19,11 @@ export function dashboardStreakSummary(
   return { count: snapshot.state.current, unavailable: false, segments };
 }
 
-export function dashboardGreeting(hour: number, firstName: string, profileLoading: boolean): string | null {
+export function dashboardGreeting(hour: number, firstName: string, profileLoading: boolean, short = false): string | null {
   if (!firstName && profileLoading) return null;
   const salutation = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  return `${salutation}${firstName ? `, ${firstName}` : ''}! Ready to practice today?`;
+  const title = `${salutation}${firstName ? `, ${firstName}` : ''}`;
+  return short ? title : `${title}! Ready to practice today?`;
 }
 
 export function knownCounter(value: unknown): number | null {
