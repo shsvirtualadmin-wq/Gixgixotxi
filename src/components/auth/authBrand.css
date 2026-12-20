@@ -165,3 +165,13 @@
 @media (max-height: 540px) {
   .boardly-auth-screen > main { justify-content: flex-start; padding-block: 12px; }
 }
+
+/* Both Google and guest actions use a white button surface. */
+.boardly-auth-screen .boardly-auth-card button.auth-google-btn {
+  border: 1px solid #b8bdc8 !important;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+.boardly-auth-screen .boardly-auth-card button.auth-google-btn:is(:focus-visible, :hover:not(:disabled)) {
+  border-color: var(--accent) !important;
+}
