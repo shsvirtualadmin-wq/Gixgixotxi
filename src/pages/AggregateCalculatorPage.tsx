@@ -251,37 +251,56 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
   );
 }
 
+// Small versions of the default first six crests; the originals are also used in PDFs.
+const compactCrests = new Set([
+  'fast-nuces', 'nust-net', 'giki', 'comsats', 'uet-ecat', 'tcat',
+]);
+
 function AdmissionTrackLogo({
   id,
   compact,
+  eager = false,
+  priority = false,
 }: {
   id: string;
   compact?: boolean;
+  eager?: boolean;
+  priority?: boolean;
 }) {
-  const [unavailable, setUnavailable] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [useOriginal, setUseOriginal] = useState(false);
+  const optimized = compact && compactCrests.has(id) && !useOriginal;
+  const src = `/pdf-bank-logos/${id}${optimized ? '-list.webp' : '.png'}`;
 
   return (
     <div
+      aria-hidden="true"
       className={
         compact
-          ? 'grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1'
-          : 'grid size-28 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white p-2 sm:size-36'
+          ? 'relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1'
+          : 'relative grid size-28 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white p-2 sm:size-36'
       }
     >
-      {unavailable ? (
-        <Calculator aria-hidden className="size-10 text-[var(--accent-text)]" />
-      ) : (
-        <img
-          src={`/pdf-bank-logos/${id}.png`}
-          alt=""
-          width={176}
-          height={176}
-          decoding="async"
-          loading={compact ? 'lazy' : 'eager'}
-          className="h-full w-full object-contain"
-          onError={() => setUnavailable(true)}
-        />
-      )}
+      {!loaded && <Calculator className="pointer-events-none absolute size-8 text-slate-400" />}
+      <img
+        key={src}
+        ref={(image) => {
+          if (image?.complete && image.naturalWidth > 0) setLoaded(true);
+        }}
+        src={src}
+        alt=""
+        width={176}
+        height={176}
+        decoding="async"
+        loading={!compact || eager ? 'eager' : 'lazy'}
+        fetchPriority={!compact || priority ? 'high' : 'auto'}
+        className={`relative h-full w-full object-contain ${loaded ? '' : 'opacity-0'}`}
+        onLoad={() => setLoaded(true)}
+        onError={() => {
+          setLoaded(false);
+          if (optimized) setUseOriginal(true);
+        }}
+      />
     </div>
   );
 }
@@ -369,6 +388,7 @@ export default function AggregateCalculatorPage() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+  const hasUniversityResults = filtered.some(([, row]) => !row.examOnly);
   if (!track)
     return (
       <div ref={root} className="boardly-dotted-surface w-full flex-1">
@@ -395,14 +415,19 @@ export default function AggregateCalculatorPage() {
                   {exams && (
                     <h2 className="mt-4 text-xl font-bold">Other exams</h2>
                   )}
-                  {rows.map(([key, item]) => (
+                  {rows.map(([key, item], index) => (
                     <Link
                       className="admission-card"
                       data-track={key}
                       key={key}
                       to={destination(key)}
                     >
-                      <AdmissionTrackLogo compact id={key} />
+                      <AdmissionTrackLogo
+                        compact
+                        id={key}
+                        eager={index < 6 && (!exams || !hasUniversityResults)}
+                        priority={index < 3 && (!exams || !hasUniversityResults)}
+                      />
                       <span className="min-w-0 flex-1 border-s border-[var(--border)] ps-3 [overflow-wrap:anywhere]">
                         <strong className="block text-lg">
                           {item.name.split(' (')[0]}
