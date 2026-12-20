@@ -853,7 +853,6 @@ test('ProfileView, BoardlyAvatar, and followService invariants prevent empty dar
   assert.ok(!profileViewSrc.includes('BoardlyAvatar'));
   const userAvatarMatches = profileViewSrc.match(/<UserAvatar\b/g) || [];
   assert.equal(userAvatarMatches.length, 3);
-  assert.ok(profileViewSrc.includes('getPublicProfiles(uidsToEnrich)'));
   assert.ok(profileViewSrc.includes('getPublicProfiles(uidsNeedingProfile)'));
   assert.ok(profileViewSrc.includes('mergeFollowApiAndProfile'));
 

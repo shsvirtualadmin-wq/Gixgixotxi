@@ -174,8 +174,9 @@ test('Architecture & Firestore rules invariants for Item 22 hold', () => {
   // 2. ProfileView uses followService for follow/unfollow, counts, and modal lists — NO Math.max(d1, fs) or raw setDoc/deleteDoc
   assert.match(profileViewSrc, /followUser\(/);
   assert.match(profileViewSrc, /unfollowUser\(/);
-  assert.match(profileViewSrc, /getFollowCounts\(/);
-  assert.match(profileViewSrc, /readMemberPage\(/);
+  assert.equal(profileViewSrc.match(/readMemberPage\(/g)?.length, 2);
+  assert.match(profileViewSrc, /applyFollowEvidence\(direction, page\)/);
+  assert.match(followServiceSrc, /getDocsFromServer\(query/);
   assert.doesNotMatch(profileViewSrc, /Math\.max\s*\(\s*d1Followers/);
   assert.doesNotMatch(profileViewSrc, /deleteDoc\s*\(\s*followRef/);
 

@@ -51,7 +51,6 @@ import {
   followUser,
   unfollowUser,
   checkIsFollowing,
-  getFollowCounts,
   readMemberPage,
   type MemberCursor,
 } from '@/services/followService';
@@ -625,8 +624,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const followsAbortRef = useRef<AbortController | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
-  const authStatusRef = useRef(authStatus);
-  authStatusRef.current = authStatus;
+  const followEvidence = useRef<Partial<Record<'followers' | 'following', { uid: string; exact: number | null; minimum: number }>>>({});
+  const followFirstPages = useRef<Partial<Record<'followers' | 'following', {
+    uid: string;
+    viewer: string | undefined;
+    timestamp: number;
+    page: Awaited<ReturnType<typeof readMemberPage>>;
+  }>>>({});
+  const followListIds = useRef(new Set<string>());
+  const [followLowerBounds, setFollowLowerBounds] = useState<Partial<Record<'followers' | 'following', { uid: string; count: number }>>>({});
+  const applyFollowEvidence = useCallback((direction: 'followers' | 'following', page: { exactTotal: number | null; ids: string[]; partial: boolean }) => {
+    if (!uid) return;
+    const previous = followEvidence.current[direction];
+    if (page.exactTotal === null && previous && previous.uid === uid && previous.exact !== null && previous.exact >= page.ids.length) return;
+    followEvidence.current[direction] = { uid, exact: page.exactTotal, minimum: page.ids.length };
+    setFollowLowerBounds((prev) => ({
+      ...prev,
+      [direction]: page.partial && page.ids.length ? { uid, count: page.ids.length } : undefined,
+    }));
+    const update = direction === 'followers' ? setFollowersCount : setFollowingCount;
+    update((count) => page.exactTotal ?? (count !== null && count < page.ids.length ? null : count));
+  }, [uid]);
 
   // Followers / Following Modal state
   const [followListModal, setFollowListModal] = useState<'followers' | 'following' | null>(null);
@@ -1438,17 +1456,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 if (followsReqIdRef.current === reqId) setIsFollowing(following);
               }, () => {})
           : Promise.resolve();
-        const counts = forceRefresh ? getFollowCounts(uid, undefined, undefined, {
-          forceRefresh,
-          signal: controller.signal,
-          timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
-          onCount(direction, count) {
-            if (controller.signal.aborted || followsReqIdRef.current !== reqId) return;
-            if (direction === 'followers') setFollowersCount(count);
-            else setFollowingCount(count);
-          },
-        }) : Promise.resolve();
-        await Promise.all([counts, status]);
+        const counts = (['followers', 'following'] as const).map(async (direction) => {
+          const page = await readMemberPage(uid, direction, { offset: 0 }, controller.signal);
+          if (controller.signal.aborted || followsReqIdRef.current !== reqId) return;
+          if (!page.partial) followFirstPages.current[direction] = { uid, viewer: currentUserUid ?? undefined, timestamp: Date.now(), page };
+          applyFollowEvidence(direction, page);
+        });
+        const results = await Promise.allSettled([...counts, status]);
+        if (results.slice(0, 2).some((result) => result.status === 'rejected')) {
+          throw new Error('Follow totals temporarily unavailable');
+        }
       } catch {
         if (followsReqIdRef.current === reqId) {
           setFollowsError(tRef.current('profile.followsRefreshError'));
@@ -1458,7 +1475,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         if (followsAbortRef.current === controller) followsAbortRef.current = null;
       }
     },
-    [uid, isGuest, previewMode, authStatus, currentUserUid, isOwnProfile]
+    [uid, isGuest, previewMode, authStatus, currentUserUid, isOwnProfile, applyFollowEvidence]
   );
 
   useEffect(() => {
@@ -1474,6 +1491,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (!uid || isGuest || previewMode) return;
     const fail = () => setFollowsError(tRef.current('profile.followsRefreshError'));
     const timer = window.setTimeout(fail, PROFILE_REQUEST_TIMEOUT_MS);
+    let lastCounters: [number | null, number | null] | undefined;
     const unsub = observeProfileDocument(
       'publicProfiles', uid,
       (snap) => {
@@ -1482,10 +1500,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         const data = snap.data();
         const followers = knownCounter(data.followersCount);
         const following = knownCounter(data.followingCount);
-        setFollowersCount(followers);
-        setFollowingCount(following);
-        if (followers === null || following === null) fail();
-        else setFollowsError(null);
+        const countersChanged = !!lastCounters && (lastCounters[0] !== followers || lastCounters[1] !== following);
+        lastCounters = [followers, following];
+        const resolveCount = (direction: 'followers' | 'following', stored: number | null) => {
+          const evidence = followEvidence.current[direction];
+          if (!evidence || evidence.uid !== uid) return stored;
+          if (evidence.exact !== null) return evidence.exact;
+          return stored !== null && stored >= evidence.minimum ? stored : null;
+        };
+        setFollowersCount(resolveCount('followers', followers));
+        setFollowingCount(resolveCount('following', following));
+        if (followers !== null && following !== null) setFollowsError(null);
+        if (countersChanged) {
+          followFirstPages.current = {};
+          void loadFollows(false);
+        }
         setProfile((prev) => {
           if (!prev) return prev;
           const nextDisplay = getDisplayName({
@@ -1542,7 +1571,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       () => { window.clearTimeout(timer); fail(); }
     );
     return () => { window.clearTimeout(timer); unsub(); };
-  }, [uid, isGuest, previewMode]);
+  }, [uid, isGuest, previewMode, loadFollows]);
 
   // 4. Keep own profile synced live with AuthContext & WalletContext (zero loading spinner!)
   useEffect(() => {
@@ -1697,7 +1726,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           );
 
       setIsFollowing(result.following);
+      delete followEvidence.current.followers;
+      delete followFirstPages.current.followers;
       setFollowersCount(result.followersCount);
+      void loadFollows(false);
       setProfile((prev) => {
         if (!prev) return prev;
         const next = { ...prev, followersCount: result.followersCount };
@@ -1817,6 +1849,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setFollowListHasMore(false);
 
       memberCursor.current = { offset: 0 };
+      followListIds.current = new Set();
       followListUsersByIdRef.current = new Map();
     }
 
@@ -1824,26 +1857,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       type === 'followers' ? t('profile.loadFollowersError') : t('profile.loadFollowingError');
 
     try {
-      // Wait briefly for Firebase Auth restore if still initializing so D1 receives Bearer token
-      if (authStatusRef.current === 'loading') {
-        const authWaitStart = Date.now();
-        while (
-          authStatusRef.current === 'loading' &&
-          !controller.signal.aborted &&
-          reqId === followListReqIdRef.current &&
-          Date.now() - authWaitStart < 4000
-        ) {
-          await new Promise<void>((r) => window.setTimeout(r, 120));
-        }
-      }
-      if (reqId !== followListReqIdRef.current) return;
-
-      const page = await withTimeout(
-        readMemberPage(uid, type, memberCursor.current, controller.signal),
-        PROFILE_REQUEST_TIMEOUT_MS, type
-      );
+      const cached = followFirstPages.current[type];
+      const page = !isAppend && !options?.forceRefresh && cached && cached.uid === uid &&
+        cached.viewer === currentUser?.uid && Date.now() - cached.timestamp < 15_000
+        ? cached.page
+        : await withTimeout(
+            readMemberPage(uid, type, memberCursor.current, controller.signal),
+            PROFILE_REQUEST_TIMEOUT_MS, type
+          );
       if (reqId !== followListReqIdRef.current) return;
       memberCursor.current = page.next;
+      for (const id of page.ids) followListIds.current.add(id);
+      if (!isAppend && !page.partial && options?.forceRefresh) {
+        followFirstPages.current[type] = { uid, viewer: currentUser?.uid, timestamp: Date.now(), page };
+      }
+      const allIds = [...followListIds.current];
+      const finished = !page.partial && page.next.offset === null && page.next.after === null;
+      applyFollowEvidence(type, {
+        ids: allIds, exactTotal: finished ? allIds.length : page.exactTotal, partial: page.partial,
+      });
       for (const user of page.users) followListUsersByIdRef.current.set(user.uid, user);
       const pageUids = page.ids;
       let normalizedItems: FollowListItem[] = [];
@@ -2733,9 +2765,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     .replace(/^#+/, '')
     .trim();
 
-  const shownFollowers = followersCount;
-  const shownFollowing = followingCount;
-  const followListTotal = followListModal === 'followers' ? followersCount : followingCount;
+  const showFollowCount = (direction: 'followers' | 'following', value: number | null) => {
+    const lower = followLowerBounds[direction];
+    if (lower && lower.uid === uid) return `${formatNumber(lower.count)}+`;
+    const evidence = followEvidence.current[direction];
+    if (!previewMode && (!evidence || evidence.uid !== uid || (value === 0 && evidence.exact === null))) return null;
+    return value === null ? null : formatNumber(value);
+  };
+  const shownFollowers = showFollowCount('followers', followersCount);
+  const shownFollowing = showFollowCount('following', followingCount);
+  const followListTotal = followListModal === 'followers' ? shownFollowers : shownFollowing;
   const kobanDisplayCount = isOwnProfile
     ? (wallet.balanceLoaded && !wallet.walletError ? knownCounter(wallet.kobanBalance) : null)
     : knownCounter(profile.kobans);
@@ -2866,7 +2905,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-transparent px-1 py-1 text-center hover:bg-[var(--settings-row-hover)] rounded-lg transition-colors cursor-pointer"
               >
                 <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {shownFollowers === null ? '—' : formatNumber(shownFollowers)}
+                  {shownFollowers ?? '—'}
                 </div>
                 <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
                   {t('profile.followers')}
@@ -2879,7 +2918,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-transparent px-1 py-1 text-center hover:bg-[var(--settings-row-hover)] rounded-lg transition-colors cursor-pointer"
               >
                 <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {shownFollowing === null ? '—' : formatNumber(shownFollowing)}
+                  {shownFollowing ?? '—'}
                 </div>
                 <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
                   {t('profile.following')}
@@ -3137,7 +3176,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </h3>
                 {!followListLoading && followListTotal !== null && (
                   <span className="font-inter-num ltr-nums text-[12px] font-semibold text-[var(--text-muted)]">
-                    {formatNumber(followListTotal)}
+                    {followListTotal}
                   </span>
                 )}
               </div>

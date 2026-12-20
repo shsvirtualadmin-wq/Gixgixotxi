@@ -45,6 +45,7 @@ test('a bounded feed read does not shrink broader following lists', async () => 
               export const getDocFromServer = async () => ({exists: () => true, data: () => ({ followersCount: 4, followingCount: 8 })}), increment = (n) => n, getDoc = noop, runTransaction = noop, serverTimestamp = noop;
               export const startAfter = x => x; export const query = (...args) => args, where = (...args) => ['where', ...args], limit = (n) => ['limit', n];
               export const getDocs = (query) => globalThis.followCacheFixture(query);
+              export const getDocsFromServer = getDocs;
             `,
             '@/lib/firebase': 'export const auth = { currentUser: null }; export const db = {};',
             '@/services/notificationService': 'export const notifyUserOfNewFollower = () => {}; export const updateNotificationStoreFollowingIds = () => {};',
@@ -82,6 +83,19 @@ test('a bounded feed read does not shrink broader following lists', async () => 
     await priorRefresh;
     assert.equal(getCachedFollowingIds('student'), null, 'an old response cannot recreate an invalidated cache');
     assert.deepEqual(await service.getFollowCounts('student'), { followersCount: 4, followingCount: 8 });
+    // A stale public zero must not hide the member returned by D1 when Firestore stalls.
+    globalThis.followCacheFixture = () => new Promise(() => {});
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      success: true, followingIds: ['real-member'], following: [{ uid: 'real-member', displayName: 'Real Member' }],
+      hasMore: false,
+    }));
+    const started = performance.now();
+    const page = await service.readMemberPage('student', 'following', { offset: 0 }, new AbortController().signal);
+    assert.deepEqual(page.ids, ['real-member']);
+    assert.equal(page.partial, true);
+    assert.equal(page.exactTotal, null);
+    assert.ok(performance.now() - started < 7000, 'do not hit the whole-profile timeout');
+
   } finally {
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;

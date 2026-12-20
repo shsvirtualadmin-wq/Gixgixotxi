@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocsFromServer,
   startAfter,
   type QueryDocumentSnapshot,
   increment,
@@ -25,6 +26,7 @@ import {
 } from '@/services/publicProfileService';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { sanitizeCustomMediaUrl } from '@/lib/userMedia';
+import { resolveProfileFollowPage } from '@/utils/profileFollowPage';
 
 export interface FollowUserSummary {
   uid: string;
@@ -1171,29 +1173,33 @@ export async function getFollowCounts(
 }
 
 
-// The two stores can have different ordering. Advance each independently and
-// merge at most ten rows per source. Membership never determines a total.
+// The two stores can have different ordering. Bound each independently so a
+// stalled source cannot prevent valid rows from the other one from rendering.
 export type MemberCursor = { offset: number | null; after?: QueryDocumentSnapshot | null };
+const PROFILE_FOLLOW_SOURCE_TIMEOUT_MS = 3200;
 
 export async function readMemberPage(uid: string, type: 'followers' | 'following', cursor: MemberCursor, signal: AbortSignal) {
   const field = type === 'followers' ? 'followingId' : 'followerId';
   const [api, edges] = await Promise.allSettled([
-    cursor.offset === null ? null : fetchFollowListFromD1Api(uid, type, 10, { signal, offset: cursor.offset }),
-    cursor.after === null ? null : getDocs(query(collection(db, 'follows'), where(field, '==', uid),
-      ...(cursor.after ? [startAfter(cursor.after)] : []), limit(10))),
+    cursor.offset === null ? null : fetchFollowListFromD1Api(uid, type, 10, {
+      signal, offset: cursor.offset, timeoutMs: PROFILE_FOLLOW_SOURCE_TIMEOUT_MS,
+    }),
+    cursor.after === null ? null : withFollowSignalTimeout(
+      getDocsFromServer(query(collection(db, 'follows'), where(field, '==', uid),
+        ...(cursor.after ? [startAfter(cursor.after)] : []), limit(10))),
+      PROFILE_FOLLOW_SOURCE_TIMEOUT_MS, signal, 'Follow membership',
+    ),
   ]);
+  if (signal.aborted) throw signal.reason ?? new Error('Follow request aborted');
+
   const data = api.status === 'fulfilled' ? api.value : null;
   const snap = edges.status === 'fulfilled' ? edges.value : null;
-  if (!snap && api.status === 'rejected') throw api.reason;
-  if (!data && edges.status === 'rejected') throw edges.reason;
-  const ids = new Set(data?.ids ?? []);
-  for (const id of extractCanonicalFollowIds(snap?.docs ?? [], uid, type)) {
-    const canonical = data?.aliasMap[id] || id;
-    if (canonical !== uid && !data?.excludedAliasIds.includes(canonical)) ids.add(canonical);
+  const page = resolveProfileFollowPage(uid, data, snap ? {
+    ids: extractCanonicalFollowIds(snap.docs, uid, type),
+    next: snap.size === 10 ? snap.docs[9] : null,
+  } : null, cursor);
+  if (!page.ids.length && page.partial && (api.status === 'rejected' || edges.status === 'rejected')) {
+    throw new Error('Follow membership unavailable');
   }
-  const next: MemberCursor = {
-    offset: data?.nextOffset ?? null,
-    after: snap?.size === 10 ? snap.docs[9] : null,
-  };
-  return { ids: [...ids], users: data?.users ?? [], next };
+  return page;
 }
