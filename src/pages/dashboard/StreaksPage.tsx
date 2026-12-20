@@ -129,6 +129,7 @@ function useResetClock(todayKey: string, timezone: string) {
 
 /** Renders a supplied snapshot without reading or changing account data. */
 export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnapshot; countedNow?: boolean }) {
+  const [badgeFilter, setBadgeFilter] = useState<'All' | 'Earned' | 'Remaining'>('All');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const today = snap.days[snap.todayKey] || createEmptyDayDoc();
   const doneCount = today.doneCount;
@@ -164,6 +165,9 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
     return { key, date: dayKeyToNoonLocalDate(key), count: snap.days[key]?.doneCount || 0 };
   }), [historyReady, snap.todayKey, snap.days]);
   const unlocked = new Set(STREAK_MILESTONES.filter((m) => current >= m.days || snap.state.unlocked.includes(m.days)).map((m) => m.days));
+  const visibleBadges = STREAK_MILESTONES.filter(m =>
+    badgeFilter === 'All' || unlocked.has(m.days) === (badgeFilter === 'Earned')
+  );
   const next = STREAK_MILESTONES.find((m) => !unlocked.has(m.days));
 
   const selectedDate = calendar.find((entry) => entry.key === selectedDay && !entry.future);
@@ -270,8 +274,7 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
       </>}
 
       <section className="stx-panel stx-badges" aria-labelledby="stx-badges">
-        <div className="stx-section-top"><p className="stx-kicker"><Trophy size={15} aria-hidden="true" /> Milestones</p><span className="stx-chip">{unlocked.size} / {STREAK_MILESTONES.length} unlocked</span></div>
-        <h2 id="stx-badges">Study milestones <span className="study-earned">{unlocked.size} / {STREAK_MILESTONES.length} earned</span></h2>
+        <h2 id="stx-badges"><span className="inline-flex items-center gap-2"><Trophy size={18} aria-hidden="true" /> Study milestones</span></h2>
         {next ? (
           <div className="stx-next">
             <p className="stx-kicker">Next milestone</p>
@@ -280,8 +283,20 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
             <small>{current} / {next.days} days</small>
           </div>
         ) : <p className="stx-note">You’ve unlocked every streak badge.</p>}
+        <div role="group" dir="ltr" aria-label="Filter milestones" className="relative my-3 grid grid-cols-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-1">
+          <span aria-hidden="true" className="absolute inset-y-1 left-1 rounded-xl bg-[var(--accent)] motion-safe:transition-transform motion-safe:duration-300"
+            style={{ width: 'calc((100% - 0.5rem) / 3)', transform: `translateX(${badgeFilter === 'All' ? 0 : badgeFilter === 'Earned' ? 100 : 200}%)` }} />
+          {(['All', 'Earned', 'Remaining'] as const).map(label => (
+            <button key={label} type="button" aria-pressed={badgeFilter === label} onClick={() => setBadgeFilter(label)}
+              className={`relative flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl text-xs font-semibold ${badgeFilter === label ? 'text-white' : 'text-[var(--text)]'}`}>
+              <span className="max-w-full [overflow-wrap:anywhere]">{label}</span>
+              <span className="tabular-nums">{label === 'All' ? STREAK_MILESTONES.length : label === 'Earned' ? unlocked.size : STREAK_MILESTONES.length - unlocked.size}</span>
+            </button>
+          ))}
+        </div>
+        {!visibleBadges.length && badgeFilter === 'Earned' && <p role="status" className="stx-note">Your first badge will appear here when you reach its streak goal.</p>}
         <ul className="stx-badge-grid">
-          {STREAK_MILESTONES.map(m => {
+          {visibleBadges.map(m => {
             const earned = unlocked.has(m.days);
             const upcoming = m.days === next?.days;
             return <li key={m.days} className={`stx-badge${earned ? ' is-earned' : upcoming ? ' is-next' : ''}`}>
