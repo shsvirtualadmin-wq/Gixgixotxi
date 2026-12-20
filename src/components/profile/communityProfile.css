@@ -25,17 +25,13 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   font-size: 13px;
   font-weight: 650;
-  color: var(--text);
-  background: var(--bp-soft);
-}
-.bp-customize {
-  padding: 0 10px;
-  background: var(--card);
-  border: 1px solid var(--border-strong, var(--border));
   color: var(--accent-text);
-  border-radius: 13px;
   overflow-wrap: anywhere;
 }
 .bp-name {
