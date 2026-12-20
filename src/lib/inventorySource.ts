@@ -280,6 +280,14 @@ export interface CanonicalInventoryResult {
   needsBackfill: boolean;
 }
 
+export function hasExplicitKobanBalance(
+  wallet: Record<string, unknown> | null,
+  user: Record<string, unknown> | null
+): boolean {
+  return [wallet?.balance, user?.kobans, user?.kobanBalance]
+    .some(value => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+}
+
 /**
  * Single canonical resolver merging all inventory & equipped sources for a user.
  * - Normalizes legacy IDs & aliases so no valid item is ever dropped.

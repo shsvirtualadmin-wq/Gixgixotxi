@@ -26,6 +26,7 @@ import {
 import { isValidAvatar } from '@/lib/matrixAvatarsData';
 import {
   getStarterAvatarForUser,
+  hasExplicitKobanBalance,
   mergeCanonicalInventory,
   normalizeInventoryItemId,
 } from '@/lib/inventorySource';
@@ -40,6 +41,7 @@ import type { EquippedCosmetics } from '@/types';
 
 export interface WalletDoc {
   balance: number;
+  balanceKnown?: boolean;
   owned: string[];
   equipped: EquippedCosmetics;
   updatedAt?: unknown;
@@ -49,6 +51,7 @@ type CosmeticSlot = 'effect' | 'frame' | 'nameplate' | 'avatar' | 'banner';
 
 const DEFAULT_WALLET: WalletDoc = {
   balance: 0,
+  balanceKnown: false,
   owned: [],
   equipped: {
     effect: null,
@@ -84,7 +87,7 @@ function dispatchEquippedUpdatedEvent(uid: string, equipped: EquippedCosmetics):
 }
 
 function notifyWalletSubscribers(uid: string, doc: WalletDoc, confirmed = true) {
-  setCachedKobans(uid, doc.balance);
+  if (doc.balanceKnown !== false) setCachedKobans(uid, doc.balance);
   setCachedEquippedLoadout(
     uid,
     {
@@ -98,12 +101,14 @@ function notifyWalletSubscribers(uid: string, doc: WalletDoc, confirmed = true) 
   );
   if (confirmed) {
     sessionInventoryConfirmed[uid] = true;
-    writeOptimisticWalletSnapshot({
-      uid,
-      balance: doc.balance,
-      owned: doc.owned,
-      equipped: doc.equipped,
-    });
+    if (doc.balanceKnown !== false) {
+      writeOptimisticWalletSnapshot({
+        uid,
+        balance: doc.balance,
+        owned: doc.owned,
+        equipped: doc.equipped,
+      });
+    }
   }
   walletSubscribers.forEach((cb) => {
     try {
@@ -167,14 +172,12 @@ export function useWallet() {
     if (authStatus === 'loading' || !user?.uid) {
       return {
         wallet: DEFAULT_WALLET,
-        hasBalanceCache: false,
         hasConfirmedInventory: false,
       };
     }
     if (sessionWalletCache[user.uid] && sessionInventoryConfirmed[user.uid]) {
       return {
         wallet: sessionWalletCache[user.uid]!,
-        hasBalanceCache: true,
         hasConfirmedInventory: true,
       };
     }
@@ -187,7 +190,8 @@ export function useWallet() {
           balance:
             cachedKobans.loaded && cachedKobans.balance !== null
               ? cachedKobans.balance
-              : optimistic.balance,
+              : 0,
+          balanceKnown: cachedKobans.loaded && cachedKobans.balance !== null,
           owned: Array.isArray(optimistic.owned) ? optimistic.owned : [],
           equipped: {
             effect: cachedLoadout.effect ?? optimistic.equipped?.effect ?? null,
@@ -197,7 +201,6 @@ export function useWallet() {
             banner: cachedLoadout.banner ?? optimistic.equipped?.banner ?? null,
           },
         },
-        hasBalanceCache: true,
         hasConfirmedInventory: false,
       };
     }
@@ -214,7 +217,6 @@ export function useWallet() {
             banner: cachedLoadout.banner,
           },
         },
-        hasBalanceCache: true,
         hasConfirmedInventory: false,
       };
     }
@@ -229,15 +231,11 @@ export function useWallet() {
           banner: cachedLoadout.banner,
         },
       },
-      hasBalanceCache: false,
       hasConfirmedInventory: false,
     };
   });
 
   const [wallet, setWallet] = useState<WalletDoc>(initialMeta.wallet);
-  const [balanceLoaded, setBalanceLoaded] = useState<boolean>(
-    authStatus === 'unauthenticated' ? true : initialMeta.hasBalanceCache
-  );
   const [inventoryLoaded, setInventoryLoaded] = useState<boolean>(
     initialMeta.hasConfirmedInventory
   );
@@ -292,19 +290,17 @@ export function useWallet() {
       sessionWalletCache[uid] = guestWallet;
       setWallet(guestWallet);
       setWalletError(null);
-      setBalanceLoaded(true);
       setInventoryLoaded(true);
       notifyWalletSubscribers(uid, guestWallet, true);
       setLoading(false);
       return guestWallet;
     }
 
-    if (!forceRefresh && sessionWalletCache[uid] && sessionInventoryConfirmed[uid]) {
+    if (!forceRefresh && sessionWalletCache[uid] && sessionInventoryConfirmed[uid] && getKobans(uid).loaded) {
       const cached = sessionWalletCache[uid]!;
       walletRef.current = cached;
       setWallet(cached);
       setWalletError(null);
-      setBalanceLoaded(true);
       setInventoryLoaded(true);
       setLoading(false);
       return cached;
@@ -319,7 +315,6 @@ export function useWallet() {
         setWalletError(sharedResult.error);
         if (sharedResult.confirmed) {
           setInventoryLoaded(true);
-          setBalanceLoaded(true);
         }
         return sharedResult.wallet;
       } finally {
@@ -370,7 +365,7 @@ export function useWallet() {
               body,
             });
 
-            if (resp.ok && body && body.ok === true && Array.isArray(body.owned)) {
+            if (resp.ok && body?.ok === true && body.uid === uid && Array.isArray(body.owned)) {
               const mergedFromApi = mergeCanonicalInventory({
                 uid,
                 walletDoc: {
@@ -380,12 +375,12 @@ export function useWallet() {
                 cachedOwned: sessionWalletCache[uid]?.owned || [],
                 cachedEquipped: body.equipped || null,
               });
-              const resolvedBalance =
-                typeof body.balance === 'number' && Number.isFinite(body.balance)
-                  ? Math.max(0, Math.floor(body.balance))
-                  : walletRef.current.balance;
+              const cachedBalance = getKobans(uid).balance;
+              const balanceKnown = body.balanceKnown === true &&
+                typeof body.balance === 'number' && Number.isFinite(body.balance) && body.balance >= 0;
               const cleanWallet: WalletDoc = {
-                balance: resolvedBalance,
+                balance: balanceKnown ? Math.floor(body.balance) : cachedBalance ?? 0,
+                balanceKnown: balanceKnown || cachedBalance !== null,
                 owned: mergedFromApi.owned,
                 equipped: mergedFromApi.equipped,
               };
@@ -538,26 +533,8 @@ export function useWallet() {
           ? unlockedSubSnap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> }))
           : [];
 
-        const userKobans =
-          userData && typeof userData.kobans === 'number' && Number.isFinite(userData.kobans)
-            ? Math.max(0, Math.floor(userData.kobans))
-            : 0;
-        const userKobanBalance =
-          userData &&
-          typeof userData.kobanBalance === 'number' &&
-          Number.isFinite(userData.kobanBalance)
-            ? Math.max(0, Math.floor(userData.kobanBalance))
-            : 0;
-        const userBalance = Math.max(userKobans, userKobanBalance);
-
-        const walletBalance =
-          walletData && typeof walletData.balance === 'number' && Number.isFinite(walletData.balance)
-            ? Math.max(0, Math.floor(walletData.balance))
-            : null;
-        const resolvedBalance =
-          walletBalance !== null && walletBalance > 0
-            ? walletBalance
-            : Math.max(walletBalance ?? 0, userBalance);
+        const verifiedWallet = walletSnap?.metadata.fromCache ? null : walletData;
+        const verifiedUser = userSnap?.exists() && !userSnap.metadata.fromCache ? userSnap.data() : null;
 
         const merged = mergeCanonicalInventory({
           uid,
@@ -571,8 +548,14 @@ export function useWallet() {
           cachedEquipped: sessionWalletCache[uid]?.equipped || null,
         });
 
+        const balanceKnown = hasExplicitKobanBalance(verifiedWallet, verifiedUser);
+        const resolvedBalance = balanceKnown ? mergeCanonicalInventory({
+          uid, walletDoc: verifiedWallet, userDoc: verifiedUser, includeStarter: false,
+        }).balance : null;
+        const cachedBalance = getKobans(uid).balance;
         const cleanWallet: WalletDoc = {
-          balance: resolvedBalance,
+          balance: resolvedBalance ?? cachedBalance ?? 0,
+          balanceKnown: balanceKnown || cachedBalance !== null,
           owned: merged.owned,
           equipped: merged.equipped,
           updatedAt: walletData?.updatedAt,
@@ -605,7 +588,6 @@ export function useWallet() {
       if (resolved.confirmed) {
         setInventoryLoaded(true);
       }
-      setBalanceLoaded(true);
       return resolved.wallet;
     } finally {
       setLoading(false);
@@ -623,7 +605,6 @@ export function useWallet() {
 
     if (authStatus !== 'authenticated' || !user?.uid) {
       setWallet(DEFAULT_WALLET);
-      setBalanceLoaded(true);
       setInventoryLoaded(false);
       setWalletError(null);
       setLoading(false);
@@ -634,7 +615,6 @@ export function useWallet() {
     const cachedLoadout = getEquippedLoadout(user.uid);
     if (sessionWalletCache[user.uid] && sessionInventoryConfirmed[user.uid]) {
       setWallet(sessionWalletCache[user.uid]!);
-      setBalanceLoaded(true);
       setInventoryLoaded(true);
       setWalletError(null);
       setLoading(false);
@@ -642,6 +622,7 @@ export function useWallet() {
       setWallet((prev) => ({
         ...prev,
         balance: cachedSnap.balance!,
+        balanceKnown: true,
         equipped: {
           effect: cachedLoadout.effect ?? prev.equipped.effect,
           frame: cachedLoadout.frame ?? prev.equipped.frame,
@@ -650,11 +631,9 @@ export function useWallet() {
           banner: cachedLoadout.banner ?? prev.equipped.banner,
         },
       }));
-      setBalanceLoaded(true);
       setInventoryLoaded(false);
       setLoading(true);
     } else {
-      setBalanceLoaded(false);
       setInventoryLoaded(false);
       setLoading(true);
     }
@@ -663,7 +642,6 @@ export function useWallet() {
       if (updatedUid === user.uid) {
         walletRef.current = updatedDoc;
         setWallet(updatedDoc);
-        setBalanceLoaded(true);
         if (confirmed) {
           setInventoryLoaded(true);
           setWalletError(null);
@@ -673,7 +651,14 @@ export function useWallet() {
     };
     walletSubscribers.add(onSub);
 
-    void fetchWallet(user.uid, false);
+    let active = true;
+    let balanceRetry: number | undefined;
+    void fetchWallet(user.uid, false).then(() => {
+      if (!active || getKobans(user.uid).loaded) return;
+      balanceRetry = window.setTimeout(() => {
+        if (active && !getKobans(user.uid).loaded) void fetchWallet(user.uid, false);
+      }, 1200);
+    });
 
     const handleWalletRefresh = (ev: Event) => {
       const customEv = ev as CustomEvent<{ balanceAfter?: number }>;
@@ -682,6 +667,7 @@ export function useWallet() {
         const nextWallet: WalletDoc = {
           ...(sessionWalletCache[user.uid] || walletRef.current),
           balance: nextBalance,
+          balanceKnown: true,
         };
         walletRef.current = nextWallet;
         sessionWalletCache[user.uid] = nextWallet;
@@ -694,6 +680,8 @@ export function useWallet() {
     window.addEventListener('boardly:plan-refresh', handleWalletRefresh);
     return () => {
       walletSubscribers.delete(onSub);
+      active = false;
+      if (balanceRetry !== undefined) window.clearTimeout(balanceRetry);
       window.removeEventListener('boardly:wallet-refresh', handleWalletRefresh);
       window.removeEventListener('boardly:plan-refresh', handleWalletRefresh);
     };
@@ -1009,6 +997,7 @@ export function useWallet() {
         const updated: WalletDoc = {
           ...(sessionWalletCache[user.uid] || walletRef.current),
           balance: result.newBalance,
+          balanceKnown: true,
           owned: merged.owned,
           equipped: merged.equipped,
         };
@@ -1016,7 +1005,6 @@ export function useWallet() {
         sessionWalletCache[user.uid] = updated;
         setWallet(updated);
         setInventoryLoaded(true);
-        setBalanceLoaded(true);
         setWalletError(null);
         notifyWalletSubscribers(user.uid, updated, true);
         return {
@@ -1063,6 +1051,7 @@ export function useWallet() {
       const updated: WalletDoc = {
         ...baseWallet,
         balance: result.newBalance,
+        balanceKnown: true,
         owned: merged.owned,
         equipped: merged.equipped,
       };
@@ -1070,7 +1059,6 @@ export function useWallet() {
       sessionWalletCache[user.uid] = updated;
       setWallet(updated);
       setInventoryLoaded(true);
-      setBalanceLoaded(true);
       setWalletError(null);
       notifyWalletSubscribers(user.uid, updated, true);
       return result;
@@ -1084,19 +1072,13 @@ export function useWallet() {
     }
   }, [authStatus, user?.uid, fetchWallet]);
 
-  const kobanSnapshot =
-    authStatus === 'authenticated' && user?.uid
-      ? getKobans(user.uid)
-      : { balance: null, loaded: authStatus === 'unauthenticated', updatedAt: null };
-  const resolvedBalanceLoaded =
-    authStatus === 'unauthenticated' ? true : balanceLoaded || kobanSnapshot.loaded;
-  const resolvedBalance =
-    authStatus === 'authenticated' &&
-    user?.uid &&
-    kobanSnapshot.loaded &&
-    kobanSnapshot.balance !== null
-      ? kobanSnapshot.balance
-      : wallet.balance;
+  // Only use a balance confirmed for this authenticated UID. Inventory
+  // readiness and the default wallet object are not evidence of a zero.
+  const knownKobans = authStatus === 'authenticated' && user?.uid
+    ? getKobans(user.uid).balance
+    : null;
+  const resolvedBalanceLoaded = authStatus === 'unauthenticated' || knownKobans !== null;
+  const resolvedBalance = knownKobans ?? 0;
 
   return {
     wallet,

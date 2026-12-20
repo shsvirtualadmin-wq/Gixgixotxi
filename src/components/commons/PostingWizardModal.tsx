@@ -230,7 +230,8 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { quota, applyServerQuota, incrementLocalUsed } = useDailyPostQuota(isOpen);
+  const { quota, quotaReady, applyServerQuota, incrementLocalUsed } = useDailyPostQuota(isOpen);
+  const postLimitReached = quotaReady && quota.limitReached;
 
   // Lock body scroll safely via ref-counted lock & set data-modal-open while open
   useBodyScrollLock(isOpen, 'posting-wizard-modal');
@@ -343,10 +344,10 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
     description.trim().length >= 3 &&
     agreedToRules &&
     !isSubmitting &&
-    !quota.limitReached;
+    !postLimitReached;
 
   const handlePublish = async () => {
-    if (quota.limitReached) {
+    if (postLimitReached) {
       setError(formatPostLimitReachedMessage(quota));
       return;
     }
@@ -518,9 +519,9 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
 
         {/* SCROLLING BODY */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 overscroll-contain">
-          <PostLimitBanner quota={quota} variant="modal" onBeforeNavigate={onClose} />
+          {quotaReady && <PostLimitBanner quota={quota} variant="modal" onBeforeNavigate={onClose} />}
 
-          {error && !quota.limitReached && (
+          {error && !postLimitReached && (
             <div className="p-3.5 rounded-2xl bg-danger-bg border border-danger-border text-danger text-xs font-semibold flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
               <span>{error}</span>
@@ -931,7 +932,7 @@ export const PostingWizardModal: React.FC<PostingWizardModalProps> = ({
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>{t('commons.publishing')}</span>
                   </>
-                ) : quota.limitReached ? (
+                ) : postLimitReached ? (
                   <>
                     <AlertCircle className="w-4 h-4" />
                     <span>{t('commons.dailyLimitReached')}</span>

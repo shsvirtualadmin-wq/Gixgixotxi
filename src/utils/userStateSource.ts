@@ -73,7 +73,8 @@ export interface RequestTimingEntry {
 }
 
 const LOADOUT_LS_PREFIX = 'boardly_equipped_loadout_v1:';
-const KOBANS_LS_PREFIX = 'boardly_kobans_balance_v1:';
+// Older entries may contain a default zero from an incomplete inventory read.
+const KOBANS_LS_PREFIX = 'boardly_kobans_balance_v2:';
 const SWR_LS_PREFIX = 'boardly_swr_cache_v1:';
 
 const loadoutMemoryCache = new Map<string, EquippedLoadout>();

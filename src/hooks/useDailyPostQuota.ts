@@ -1,122 +1,95 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import {
-  buildDailyPostQuotaStatus,
-  getDailyPostWindow,
-  type DailyPostQuotaStatus,
-} from '@/config/postLimits';
+import { buildDailyPostQuotaStatus, getDailyPostWindow, type DailyPostQuotaStatus } from '@/config/postLimits';
 import { fetchDailyPostQuota } from '@/services/commonsService';
+import { quotaForAccount, readConfirmedPostQuota, type ConfirmedPostQuota } from '@/utils/confirmedPostQuota';
 
 export interface UseDailyPostQuotaResult {
   quota: DailyPostQuotaStatus;
+  quotaReady: boolean;
   loading: boolean;
   refreshQuota: () => Promise<void>;
   applyServerQuota: (serverQuota: Partial<DailyPostQuotaStatus> | null | undefined) => void;
   incrementLocalUsed: () => void;
 }
 
-/**
- * Live daily post quota hook:
- * - Reacts instantaneously to plan upgrades/downgrades via useEffectivePlan()
- * - Syncs authoritative `usedToday` from GET /api/posts/limit
- * - Automatically updates reset countdown & resets `usedToday` to 0 at midnight PKT
- */
-export function useDailyPostQuota(enabled: boolean = true): UseDailyPostQuotaResult {
-  const { user, isGuest } = useAuth();
-  const { plan, isSuperAdmin } = useEffectivePlan();
+export function useDailyPostQuota(enabled = true): UseDailyPostQuotaResult {
+  const { user, isGuest, authStatus } = useAuth();
+  // A resolved plan change triggers a refresh, but client plan defaults are
+  // never combined with the server's used count.
+  const { plan, planLoaded } = useEffectivePlan();
+  const uid = enabled && authStatus === 'authenticated' && !isGuest &&
+    user?.uid && !user.uid.startsWith('guest_') ? user.uid : null;
+  const liveUid = useRef(uid);
+  liveUid.current = uid;
+  const request = useRef(0);
+  const [snapshot, setSnapshot] = useState<(ConfirmedPostQuota & { uid: string }) | null>(null);
+  const [nowMs, setNowMs] = useState(Date.now);
+  const [loading, setLoading] = useState(false);
 
-  const uid = user?.uid || null;
-  const effectivePlan = isSuperAdmin ? 'max' : plan;
-
-  const [usedState, setUsedState] = useState<{ dateKey: string; usedToday: number }>(() => ({
-    dateKey: getDailyPostWindow().dateKey,
-    usedToday: 0,
-  }));
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [loading, setLoading] = useState<boolean>(false);
-
-  const applyServerQuota = useCallback(
-    (serverQuota: Partial<DailyPostQuotaStatus> | null | undefined) => {
-      if (!serverQuota || typeof serverQuota.usedToday !== 'number') return;
-      const currentDateKey = serverQuota.dateKey || getDailyPostWindow().dateKey;
-      setUsedState({
-        dateKey: currentDateKey,
-        usedToday: Math.max(0, Math.floor(serverQuota.usedToday)),
-      });
-      setNowMs(Date.now());
-    },
-    []
-  );
+  const applyServerQuota = useCallback((value: Partial<DailyPostQuotaStatus> | null | undefined) => {
+    const now = Date.now();
+    const confirmed = readConfirmedPostQuota(value, now);
+    if (!uid || liveUid.current !== uid || !confirmed) return;
+    request.current += 1; // An earlier GET cannot overwrite a completed publish/429 response.
+    setSnapshot({ uid, ...confirmed });
+    setNowMs(now);
+    setLoading(false);
+  }, [uid]);
 
   const incrementLocalUsed = useCallback(() => {
-    const todayKey = getDailyPostWindow().dateKey;
-    setUsedState((prev) => ({
-      dateKey: todayKey,
-      usedToday: prev.dateKey === todayKey ? prev.usedToday + 1 : 1,
-    }));
-    setNowMs(Date.now());
-  }, []);
+    const now = Date.now();
+    if (!uid || liveUid.current !== uid) return;
+    request.current += 1;
+    setSnapshot(prev => prev?.uid === uid && prev.dateKey === getDailyPostWindow(now).dateKey
+      ? { ...prev, usedToday: prev.usedToday + 1 } : prev);
+    setNowMs(now);
+    setLoading(false);
+  }, [uid]);
 
   const refreshQuota = useCallback(async () => {
-    if (!enabled || !uid || isGuest || uid.startsWith('guest_')) return;
+    if (!uid || liveUid.current !== uid) return;
+    const id = ++request.current;
     setLoading(true);
     try {
-      const serverQuota = await fetchDailyPostQuota(effectivePlan);
-      applyServerQuota(serverQuota);
+      const result = await fetchDailyPostQuota();
+      if (request.current === id && liveUid.current === uid) applyServerQuota(result);
     } catch {
-      // Non-blocking: fall back to current local count & live client plan
+      // The publish API retains the final quota check when the read is unavailable.
     } finally {
-      setLoading(false);
+      if (request.current === id && liveUid.current === uid) setLoading(false);
     }
-  }, [enabled, uid, isGuest, effectivePlan, applyServerQuota]);
+  }, [uid, applyServerQuota]);
 
-  // Fetch authoritative server count on open / user or plan change
+  const effectivePlan = planLoaded ? plan : null;
+  const day = getDailyPostWindow(nowMs).dateKey;
   useEffect(() => {
-    if (!enabled || !uid || isGuest || uid.startsWith('guest_')) return;
     void refreshQuota();
-  }, [enabled, uid, isGuest, effectivePlan, refreshQuota]);
+    return () => { request.current += 1; };
+  }, [refreshQuota, effectivePlan, day]);
 
-  // Stay in sync across multiple post composers/modals via CustomEvent
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onQuotaEvent = (e: Event) => {
-      const detail = (e as CustomEvent<Partial<DailyPostQuotaStatus>>).detail;
-      if (detail) {
-        applyServerQuota(detail);
-      }
+    if (!uid) return;
+    const onQuotaEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ uid?: string; quota?: Partial<DailyPostQuotaStatus> }>).detail;
+      if (detail?.uid === uid) applyServerQuota(detail.quota);
     };
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
     window.addEventListener('boardly:post-quota-updated', onQuotaEvent);
-    return () => window.removeEventListener('boardly:post-quota-updated', onQuotaEvent);
-  }, [applyServerQuota]);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('boardly:post-quota-updated', onQuotaEvent);
+    };
+  }, [uid, applyServerQuota]);
 
-  // Refresh countdown every 30s and automatically roll over at midnight PKT
-  useEffect(() => {
-    if (!enabled) return;
-    const timer = window.setInterval(() => {
-      const nextNow = Date.now();
-      setNowMs(nextNow);
-      const latestDateKey = getDailyPostWindow(nextNow).dateKey;
-      setUsedState((prev) =>
-        prev.dateKey !== latestDateKey ? { dateKey: latestDateKey, usedToday: 0 } : prev
-      );
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [enabled]);
-
-  const quota = useMemo(() => {
-    const currentDateKey = getDailyPostWindow(nowMs).dateKey;
-    const effectiveUsed = usedState.dateKey === currentDateKey ? usedState.usedToday : 0;
-    return buildDailyPostQuotaStatus({
-      plan: effectivePlan,
-      usedToday: effectiveUsed,
-      nowMs,
-    });
-  }, [effectivePlan, usedState, nowMs]);
-
+  const confirmed = quotaForAccount(snapshot, uid, nowMs);
   return {
-    quota,
-    loading,
+    // This shape is only used for countdown display while unknown; callers
+    // check quotaReady before rendering plan/count or enforcing the limit.
+    quota: confirmed ?? buildDailyPostQuotaStatus({ plan: null, usedToday: 0, nowMs }),
+    quotaReady: confirmed !== null,
+    loading: Boolean(uid && loading),
     refreshQuota,
     applyServerQuota,
     incrementLocalUsed,

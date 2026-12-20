@@ -476,3 +476,28 @@ test('firestore.rules keeps wallets.owned and inventory collections server/admin
   );
   assert.match(rulesText, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
 });
+
+
+test('inventory does not turn missing balance data into a real zero, but keeps confirmed zero and paid balances', async () => {
+  const store = new InMemoryFirestoreStore();
+  const uid = 'uid_balance_readiness';
+  const inventory = async () => {
+    const response = await handleEconomyApiRequest({
+      request: new Request('https://boardly.cfd/api/inventory'),
+      env: {},
+      storeOverride: store,
+      tokenVerifierOverride: makeAuthCaller(uid),
+    });
+    assert.equal(response.status, 200);
+    return await response.json() as { balance: number | null; balanceKnown: boolean };
+  };
+  const missing = await inventory();
+  assert.equal(missing.balance, null);
+  assert.equal(missing.balanceKnown, false);
+  assert.equal(store.read(`wallets/${uid}`)?.balance, undefined);
+  store.seed(`wallets/${uid}`, { balance: 0 });
+  assert.equal((await inventory()).balance, 0);
+  assert.equal((await inventory()).balanceKnown, true);
+  store.seed(`users/${uid}`, { kobans: 20900 });
+  assert.equal((await inventory()).balance, 20900);
+});

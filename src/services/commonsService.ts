@@ -709,6 +709,7 @@ export async function createCommonsPost(
     authorCustomRole: u?.customRole || undefined,
   };
 
+  const quotaOwnerUid = auth.currentUser?.uid;
   const resp = await fetch('/api/posts', {
     method: 'POST',
     headers,
@@ -735,7 +736,7 @@ export async function createCommonsPost(
   const finalPostId = String(data?.postId || post.id);
   invalidateCommonsPostsCache();
   if (data?.quota && typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('boardly:post-quota-updated', { detail: data.quota }));
+    window.dispatchEvent(new CustomEvent('boardly:post-quota-updated', { detail: { uid: quotaOwnerUid, quota: data.quota } }));
   }
 
   // Track daily "Share a note" streak task only after the post publish succeeds

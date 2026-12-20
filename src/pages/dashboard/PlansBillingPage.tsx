@@ -141,7 +141,7 @@ export function PlansBillingPage() {
   const { t, formatPKR, formatNumber } = useLanguage();
   const { kobanBalance, balanceLoaded, refreshWallet } = useWallet();
   const aiCredits = useAiCredits();
-  const { quota: postQuota, loading: postQuotaLoading } = useDailyPostQuota(!isGuest && Boolean(user?.uid));
+  const { quota: postQuota, quotaReady: postQuotaReady } = useDailyPostQuota(!isGuest && Boolean(user?.uid));
 
   const [testsUsedToday, setTestsUsedToday] = useState<number>(() =>
     getLocalDailyTestsUsed(user?.uid)
@@ -690,7 +690,7 @@ export function PlansBillingPage() {
                 key: 'posts',
                 label: 'Commons posts',
                 cadence: `Today · Resets ${postQuota.resetTimeLabel}`,
-                left: postQuotaLoading ? null : dailyPostsLeft,
+                left: postQuotaReady ? dailyPostsLeft : null,
                 limit: dailyPostsLimit,
                 icon: <PenSquare className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
                 locked: false,

@@ -17,6 +17,7 @@ import {
   LEGACY_COSMETICS_CATALOG,
 } from '../../../src/data/cosmeticsCatalog';
 import {
+  hasExplicitKobanBalance,
   mergeCanonicalInventory,
   normalizeInventoryItemId,
   getStarterAvatarForUser,
@@ -1553,6 +1554,7 @@ export async function handleEconomyApiRequest(context: {
         includeStarter: true,
       });
 
+      const balanceKnown = hasExplicitKobanBalance(walletDoc, userDoc);
       let backfilled = false;
       if (merged.needsBackfill) {
         const nowIso = new Date().toISOString();
@@ -1560,7 +1562,7 @@ export async function handleEconomyApiRequest(context: {
           fsHelper.setDoc(
             `wallets/${uid}`,
             {
-              balance: merged.balance,
+              ...(balanceKnown ? { balance: merged.balance } : {}),
               owned: merged.owned,
               equipped: merged.equipped,
               updatedAt: nowIso,
@@ -1613,7 +1615,8 @@ export async function handleEconomyApiRequest(context: {
       return jsonResponse({
         ok: true,
         uid,
-        balance: merged.balance,
+        balance: balanceKnown ? merged.balance : null,
+        balanceKnown,
         owned: merged.owned,
         items: merged.owned,
         equipped: merged.equipped,

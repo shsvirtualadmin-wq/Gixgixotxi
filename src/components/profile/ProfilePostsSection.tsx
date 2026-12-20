@@ -365,9 +365,10 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
   const [publishing, setPublishing] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { quota, applyServerQuota, incrementLocalUsed } = useDailyPostQuota(
+  const { quota, quotaReady, applyServerQuota, incrementLocalUsed } = useDailyPostQuota(
     Boolean(isOwnProfile && !isGuest)
   );
+  const postLimitReached = quotaReady && quota.limitReached;
 
   // Expanded long posts (>6 lines)
   const [expandedPostIds, setExpandedPostIds] = useState<Record<string, boolean>>({});
@@ -501,7 +502,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
       setComposerError(t('profile.signInToPost'));
       return;
     }
-    if (quota.limitReached) {
+    if (postLimitReached) {
       setComposerError(formatPostLimitReachedMessage(quota));
       return;
     }
@@ -576,7 +577,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
         if (createRes.status === 429 && createJson?.quota) {
           applyServerQuota(createJson.quota);
           window.dispatchEvent(
-            new CustomEvent('boardly:post-quota-updated', { detail: createJson.quota })
+            new CustomEvent('boardly:post-quota-updated', { detail: { uid: user.uid, quota: createJson.quota } })
           );
         }
         throw new Error(createJson?.error || 'Could not publish post.');
@@ -585,7 +586,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
       if (createJson?.quota) {
         applyServerQuota(createJson.quota);
         window.dispatchEvent(
-          new CustomEvent('boardly:post-quota-updated', { detail: createJson.quota })
+          new CustomEvent('boardly:post-quota-updated', { detail: { uid: user.uid, quota: createJson.quota } })
         );
       } else {
         incrementLocalUsed();
@@ -952,11 +953,11 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                 </div>
               )}
 
-              {quota.limitReached && (
+              {postLimitReached && (
                 <PostLimitBanner quota={quota} variant="modal" className="mt-2.5" />
               )}
 
-              {composerError && !quota.limitReached && (
+              {composerError && !postLimitReached && (
                 <p className="mt-1.5 text-[12px] font-medium text-[var(--danger)]">{composerError}</p>
               )}
 
@@ -971,14 +972,14 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                   />
                   <button
                     type="button"
-                    disabled={quota.limitReached}
+                    disabled={postLimitReached}
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex items-center gap-2 min-h-[42px] px-3.5 rounded-full text-[13px] font-semibold text-[var(--text)] bg-[var(--bg)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] disabled:opacity-45 transition-colors cursor-pointer"
                   >
                     <ImageIcon className="w-4 h-4 text-[var(--accent)]" />
                     <span>{t('profile.attachImage')}</span>
                   </button>
-                  {!quota.limitReached && (
+                  {quotaReady && !postLimitReached && (
                     <PostLimitBanner quota={quota} variant="inline" />
                   )}
                 </div>
@@ -987,7 +988,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                   type="submit"
                   disabled={
                     publishing ||
-                    quota.limitReached ||
+                    postLimitReached ||
                     (!composerText.trim() && !composerImageFile)
                   }
                   className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 rounded-full bg-[var(--accent)] text-white text-[13px] font-semibold hover:opacity-95 disabled:opacity-45 transition cursor-pointer"
@@ -997,7 +998,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>{t('commons.posting')}</span>
                     </>
-                  ) : quota.limitReached ? (
+                  ) : postLimitReached ? (
                     <span>{t('profile.limitReached')}</span>
                   ) : (
                     <>
