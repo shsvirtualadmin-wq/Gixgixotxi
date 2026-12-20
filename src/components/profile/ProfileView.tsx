@@ -2829,6 +2829,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     .replace(/^#+/, '')
     .trim();
 
+  // Only show stored counters from the matching signed-in account during revalidation.
+  const ownCounts = isOwnProfile && ownProfile?.uid === uid ? ownProfile : null;
+  const shownFollowers = followersCount ?? knownCounter(ownCounts && 'followersCount' in ownCounts ? ownCounts.followersCount : null);
+  const shownFollowing = followingCount ?? knownCounter(ownCounts && 'followingCount' in ownCounts ? ownCounts.followingCount : null);
   const kobanDisplayCount = isOwnProfile
     ? (wallet.balanceLoaded && !wallet.walletError ? knownCounter(wallet.kobanBalance) : null)
     : knownCounter(profile.kobans);
@@ -2959,7 +2963,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-transparent px-1 py-1 text-center hover:bg-[var(--settings-row-hover)] rounded-lg transition-colors cursor-pointer"
               >
                 <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {followersCount === null ? '—' : formatNumber(followersCount)}
+                  {shownFollowers === null ? '—' : formatNumber(shownFollowers)}
                 </div>
                 <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
                   {t('profile.followers')}
@@ -2972,7 +2976,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-transparent px-1 py-1 text-center hover:bg-[var(--settings-row-hover)] rounded-lg transition-colors cursor-pointer"
               >
                 <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {followingCount === null ? '—' : formatNumber(followingCount)}
+                  {shownFollowing === null ? '—' : formatNumber(shownFollowing)}
                 </div>
                 <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
                   {t('profile.following')}

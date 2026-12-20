@@ -984,7 +984,8 @@ export async function getCanonicalFollowList(
       typeof window !== 'undefined' || typeof fetch === 'function'
         ? fetchFollowListFromD1Api(userId, direction, maxCount, {
             signal: sharedSignal,
-            timeoutMs,
+            // Leave time for an already completed Firestore result before the caller expires.
+            timeoutMs: Math.max(1000, timeoutMs - 2000),
           })
         : Promise.reject(new Error('No fetch'));
 

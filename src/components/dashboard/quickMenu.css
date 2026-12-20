@@ -1,0 +1,53 @@
+dialog.student-quick-menu {
+  position: fixed;
+  inset: auto 0 max(12px,env(safe-area-inset-bottom));
+  margin: 0 auto;
+  width: min(440px,94vw);
+  max-width: none;
+  max-height: 85dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--card,var(--surface));
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  padding: 0;
+}
+.student-quick-menu::backdrop { background: rgb(23 14 55 / 38%); }
+.student-quick-menu > div { padding: 12px 16px 18px; }
+.student-quick-menu header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+.student-quick-menu header button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+.student-quick-menu nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.student-quick-menu nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  min-height: 58px;
+  color: var(--text);
+  background: color-mix(in srgb,var(--accent) 5%,var(--surface));
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.student-quick-menu nav svg { flex: none; color: var(--accent); }
+.student-quick-menu nav a:is(:hover,:active,[aria-current]) { background: color-mix(in srgb,var(--accent) 15%,var(--surface)); }
+body:has(.student-quick-menu[open]) .sdn-dock-wrap { visibility: hidden; pointer-events: none; }
+@keyframes student-menu-rise { from { translate: 0 18px; opacity: .65; } to { translate: 0 0; opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.student-quick-menu[open] { animation: student-menu-rise 310ms cubic-bezier(.2,.8,.2,1); }
+}

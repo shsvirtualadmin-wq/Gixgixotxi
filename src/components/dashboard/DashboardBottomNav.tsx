@@ -1,3 +1,5 @@
+import { useBodyScrollLock } from '@/utils/scrollLock';
+import './quickMenu.css';
 import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, {
   useState,
@@ -9,12 +11,13 @@ import React, {
   memo,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Flame,
   Menu,
   Calculator,
+  UserRound, Settings, Trophy, Gift, BookOpen, Bookmark, X, GraduationCap,
   Compass,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,7 +26,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { getHomeUrl, isUserAuthenticated } from '@/utils/homeUrl';
 import { useSmoothMode } from '@/utils/smoothMode';
-import { prefetchTabRouteAndData } from '@/lib/routePrefetch';
+import { prefetchTabRouteAndData, warmStudentRoute } from '@/lib/routePrefetch';
 import {
   markNavTapStart,
   recordNavFirstPaint,
@@ -613,22 +616,21 @@ function DashboardBottomNavComponent() {
     [location.pathname, navigate, showTooltip]
   );
 
-  // UNTOUCHABLE Hamburger Settings action — identical to original Boardly implementation
-  const handleHamburgerSettingsClick = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement> | React.KeyboardEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      markNavTapStart('menu');
-      perfMarkStart('menu_open');
-      setOptimisticNavTab('menu', false);
-      if (location.pathname !== '/settings') {
-        navigate('/settings');
-      } else {
-        recordNavFirstPaint('menu');
-      }
-    },
-    [location.pathname, navigate]
-  );
+  const quickMenu = useRef<HTMLDialogElement>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
+  useBodyScrollLock(quickOpen, 'student-quick-menu');
+  useEffect(() => {
+    if (quickMenu.current?.open) quickMenu.current.close();
+  }, [location.key]);
+  const openQuickMenu = (event: React.MouseEvent<HTMLButtonElement> | React.KeyboardEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const dialog = quickMenu.current;
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    setQuickOpen(true);
+    window.dispatchEvent(new Event('boardly:modal-change'));
+  };
 
   // Nearest interactive tab helper (strictly ignores hamburger!)
   const findNearestInteractiveTab = useCallback((clientX: number): InteractiveTabId => {
@@ -939,7 +941,7 @@ function DashboardBottomNavComponent() {
       if (index < INTERACTIVE_TAB_IDS.length) {
         commitInteractiveTab(INTERACTIVE_TAB_IDS[index]);
       } else {
-        handleHamburgerSettingsClick(e);
+        openQuickMenu(e);
       }
       return;
     }
@@ -960,6 +962,34 @@ function DashboardBottomNavComponent() {
   };
 
   const navBarElement = (
+    <>
+    <dialog ref={quickMenu} className="student-quick-menu" aria-label={t('nav.menu')}
+      onClose={() => { setQuickOpen(false); window.dispatchEvent(new Event('boardly:modal-change')); }}
+      onClick={event => { if (event.target === event.currentTarget) quickMenu.current?.close(); }}>
+      <div>
+        <header><strong>{t('nav.menu')}</strong>
+          <button type="button" aria-label={t('common.close')} onClick={() => quickMenu.current?.close()}><X size={20} /></button>
+        </header>
+        <nav aria-label={t('nav.menu')}>
+          {([
+            [isAuthenticated && !isGuest ? '/profile' : '/login', isAuthenticated && !isGuest ? t('profile.title') : 'Sign in', UserRound, 'profile'],
+            ['/settings', t('nav.settings'), Settings, 'settings'],
+            [isAuthenticated && !isGuest ? '/dashboard/arena?tab=mock-exams' : '/grand-line', t('nav.grandLine'), Compass, ''],
+            ['/practice', t('nav.practice'), GraduationCap, 'practice'],
+            ['/formulas', t('nav.formulas'), BookOpen, ''],
+            ['/bookmarks', t('nav.bookmarks'), Bookmark, ''],
+            ['/leaderboard', t('grandLine.leaderboard'), Trophy, ''],
+            ['/rewards', t('nav.rewards'), Gift, 'rewards'],
+          ] as const).map(([to, label, Icon, route]) => (
+            <Link key={to} to={to} aria-current={location.pathname === to.split('?')[0] ? 'page' : undefined}
+              onPointerDown={() => { if (route) warmStudentRoute(route); }}
+              onClick={() => quickMenu.current?.close()}>
+              <Icon size={20} aria-hidden="true" />{label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </dialog>
     <div
       data-bottom-nav-wrapper="true"
       data-scroll-hide-bottom="true"
@@ -1015,6 +1045,7 @@ function DashboardBottomNavComponent() {
                 aria-label={item.label}
                 title={item.label}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
+                onPointerDownCapture={() => warmStudentRoute(item.navStoreId ?? 'ai')}
                 onPointerEnter={(e) => {
                   if (e.pointerType === 'mouse') prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
                 }}
@@ -1038,7 +1069,6 @@ function DashboardBottomNavComponent() {
           {/* 1px separator isolating the untouchable hamburger */}
           <span className="sdn-sep" aria-hidden="true" />
 
-          {/* UNTOUCHABLE HAMBURGER: opens original Settings directly, never selectable by indicator/drag/swipe */}
           <button
             data-nav-tab="menu"
             ref={menuBtnRef}
@@ -1048,10 +1078,9 @@ function DashboardBottomNavComponent() {
             aria-label={t('nav.menu')}
             title={t('nav.menu')}
             onKeyDown={(e) => handleTabKeyDown(e, INTERACTIVE_TAB_IDS.length)}
-            onPointerEnter={(e) => {
-              if (e.pointerType === 'mouse') prefetchTabRouteAndData('menu', user?.uid);
-            }}
-            onClick={handleHamburgerSettingsClick}
+            aria-haspopup="dialog"
+            aria-expanded={quickOpen}
+            onClick={openQuickMenu}
             className="sdn-hb sdn-tab-btn pointer-events-auto"
           >
             <span className="sdn-icon" aria-hidden="true"><Menu size={22} strokeWidth={2} /></span>
@@ -1062,6 +1091,7 @@ function DashboardBottomNavComponent() {
           <em ref={tipRef} className="sdn-tip" aria-hidden="true" />
       </nav>
     </div>
+    </>
   );
 
   return typeof document !== 'undefined'

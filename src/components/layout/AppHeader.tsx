@@ -278,6 +278,7 @@ function MemberControls() {
         type="button"
         className={`bah-av${resolvedEquippedAvatarId || resolvedPhotoURL ? ' bah-av--equipped' : ''}`}
         aria-label="Open profile"
+        onPointerDown={() => prefetchTabRouteAndData('profile', user?.uid)}
         onPointerEnter={(event) => {
           if (event.pointerType === 'mouse') prefetchTabRouteAndData('profile', user?.uid);
         }}
