@@ -166,12 +166,20 @@
   .boardly-auth-screen > main { justify-content: flex-start; padding-block: 12px; }
 }
 
-/* Both Google and guest actions use a white button surface. */
-.boardly-auth-screen .boardly-auth-card button.auth-google-btn {
-  border: 1px solid #b8bdc8 !important;
+/* Keep both alternative sign-in actions outlined independently of global button borders. */
+.boardly-auth-card button.auth-google-btn {
+  position: relative;
   border-radius: 14px;
   box-sizing: border-box;
 }
-.boardly-auth-screen .boardly-auth-card button.auth-google-btn:is(:focus-visible, :hover:not(:disabled)) {
-  border-color: var(--accent) !important;
+.boardly-auth-card button.auth-google-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid #9299a8;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.boardly-auth-card button.auth-google-btn:is(:focus-visible, :hover:not(:disabled))::after {
+  border-color: var(--accent);
 }
