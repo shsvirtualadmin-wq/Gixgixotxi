@@ -251,10 +251,10 @@ const AccountBookmarks: React.FC = () => {
 
       <Notebook uid={user?.uid}/>
       {/* Header */}
-      <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-6">
+        <div className="flex items-start justify-between gap-2 sm:gap-4">
           <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--accent)]/12 border border-[var(--accent)]/25 text-[var(--accent-text)] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--accent-text)] hidden sm:flex items-center justify-center shrink-0">
               <Bookmark size={21} />
             </div>
             <div className="min-w-0 flex-1">
@@ -262,7 +262,7 @@ const AccountBookmarks: React.FC = () => {
                 Bookmarks
               </h1>
               <p className="text-sm text-[var(--muted)] mt-0.5">
-                Your saved formulas from the Formula Vault and bookmarked study posts from Commons.
+                Saved formulas and Commons posts.
               </p>
             </div>
           </div>
@@ -272,23 +272,23 @@ const AccountBookmarks: React.FC = () => {
               type="button"
               onClick={() => void loadBookmarks(true)}
               disabled={refreshing || loading || Object.keys(removingIds).length > 0}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text)] hover:border-[var(--red)]/50 transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+              className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 sm:px-4 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]/50 transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
             >
               <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-              <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
+              <span className="sr-only sm:not-sr-only">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
             </button>
           )}
         </div>
 
         {/* Tabs & Search */}
         {!isGuest && (
-          <div className="mt-5 pt-4 border-t border-[var(--border)] flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] w-fit">
+          <div className="mt-5 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] w-full lg:w-auto lg:flex-1 lg:min-w-[320px]">
               {(
                 [
                   { id: 'all', label: 'All', count: loading || loadWarning ? '—' : totalCount },
                   { id: 'formulas', label: 'Formulas', count: loading || formulaList.unavailable ? '—' : formulas.length },
-                  { id: 'posts', label: 'Commons Posts', count: loading || postList.unavailable ? '—' : posts.length },
+                  { id: 'posts', label: 'Posts', count: loading || postList.unavailable ? '—' : posts.length },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -298,16 +298,16 @@ const AccountBookmarks: React.FC = () => {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    className={`min-w-0 min-h-11 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex flex-col sm:flex-row justify-center items-center gap-0.5 sm:gap-1 ${
                       active
-                        ? 'bg-[var(--accent)] text-white shadow-sm'
+                        ? 'bg-[var(--card)] text-[var(--accent-text)] ring-1 ring-inset ring-[var(--border)]'
                         : 'text-[var(--muted)] hover:text-[var(--text)]'
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
                       className={`tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
-                        active ? 'bg-white/20 text-white' : 'bg-[var(--card)] text-[var(--muted)]'
+                        active ? 'bg-[var(--surface-2)] text-[var(--text)]' : 'bg-[var(--card)] text-[var(--muted)]'
                       }`}
                     >
                       {tab.count}
@@ -317,7 +317,7 @@ const AccountBookmarks: React.FC = () => {
               })}
             </div>
 
-            <div className="relative w-full md:w-72">
+            <div className="relative w-full lg:w-64">
               <Search
                 size={15}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
@@ -328,14 +328,14 @@ const AccountBookmarks: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search saved formulas or posts…"
                 aria-label="Search bookmarks"
-                className="w-full pl-9 pr-9 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--accent)]/60 transition-colors"
+                className="w-full min-h-11 pl-9 pr-11 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--accent)]/60 transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 grid place-items-center w-11 h-11 rounded-lg text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -368,7 +368,7 @@ const AccountBookmarks: React.FC = () => {
       {/* Guest prompt */}
       {isGuest ? (
         <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-8 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent-text)] flex items-center justify-center mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center mx-auto">
             <UserPlus size={24} />
           </div>
           <div className="max-w-md mx-auto space-y-1.5">
@@ -389,7 +389,7 @@ const AccountBookmarks: React.FC = () => {
             </Link>
             <Link
               to="/dashboard/formulas"
-              className="px-5 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm font-semibold text-[var(--text)] hover:border-[var(--red)]/50 transition-colors"
+              className="px-5 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)]/50 transition-colors"
             >
               Browse Formula Vault
             </Link>
@@ -446,7 +446,7 @@ const AccountBookmarks: React.FC = () => {
                 </Link>
                 <Link
                   to="/dashboard/commons"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm font-semibold text-[var(--text)] hover:border-[var(--red)]/50 transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)]/50 transition-colors"
                 >
                   <BookOpen size={16} />
                   <span>Browse Commons</span>
