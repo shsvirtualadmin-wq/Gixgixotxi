@@ -83,7 +83,7 @@
   padding: 8px 11px;
 }
 .nt-workspace .nt-option-badge { border-radius: 7px; }
-.nt-workspace .nt-option-text { max-height: none; overflow-wrap: anywhere; }
+.nt-workspace .nt-option-text { min-width: 0; max-height: none; line-height: 1.5; overflow-wrap: anywhere; }
 .nt-workspace .nt-option-card:active:not(:disabled) {
   transform: scale(.99);
   transition-duration: .11s;
@@ -140,14 +140,14 @@
 
 /* Both question runners share these controls. Leave graded review colours intact. */
 .nt-quiz-shell.nt-workspace .nt-completion { height: 6px; }
-.nt-workspace .nt-chip--timer { font-variant-numeric: tabular-nums; }
+.nt-workspace .nt-chip--timer { white-space: nowrap; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .nt-workspace .nt-qcard-stem { line-height: 1.55; }
 .nt-workspace .nt-qcard { border-radius: 20px; box-shadow: none; }
 .nt-workspace .nt-options-grid { gap: clamp(7px, 1.1vh, 12px); }
 .nt-workspace .nt-option-card { border-radius: 15px; text-align: start; }
 .nt-workspace .nt-option-badge { border-radius: 50%; flex-shrink: 0; }
 .nt-workspace .nt-option-card--selected:enabled {
-  background: color-mix(in srgb, var(--nt-accent) 9%, var(--nt-surface));
+  background: color-mix(in srgb, var(--nt-accent) 4%, var(--nt-surface));
   border-color: var(--nt-accent);
   box-shadow: inset 0 0 0 1px var(--nt-accent);
 }
@@ -202,4 +202,15 @@
   .nt-workspace .nt-completion::-webkit-progress-value { transition: width 240ms ease; }
   .exam-summary .answer-split-track { transform-origin: left; animation: boardly-score-fill 540ms cubic-bezier(.2,.8,.2,1); }
   .exam-summary .exam-metrics, .exam-summary .exam-score { animation: boardly-score-show 360ms ease-out; }
+}
+
+.nt-workspace :is(.nt-qcard-stem, .nt-option-text) :is(.katex-display, pre) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media (max-width: 480px) {
+  .nt-workspace .nt-options-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .nt-workspace .nt-option-card { min-width: 0; min-height: 52px; padding: 10px 12px; }
+  .nt-workspace .nt-qcard::before { opacity: .07; }
+  .nt-workspace :is(.nt-btn-prev, .nt-btn-next, .nt-btn-submit) { min-height: 44px; }
 }
