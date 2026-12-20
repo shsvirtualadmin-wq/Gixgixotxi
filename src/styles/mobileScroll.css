@@ -1,10 +1,10 @@
 /* Keep the moving glass area limited to the header and actual dock pill.
    Only an open, scroll-locked menu gets a full-screen backdrop. */
 html:root {
-  --nav-top-tint: rgb(37 26 76 / 91%);
-  --nav-top-solid: #221A47;
-  --nav-glass: rgb(27 23 49 / 86%);
-  --nav-solid: #1B1731;
+  --nav-top-tint: var(--bodi-inverse-chrome);
+  --nav-top-solid: var(--bodi-inverse-chrome);
+  --nav-glass: color-mix(in srgb, var(--bodi-dark-surface) 88%, transparent);
+  --nav-solid: var(--bodi-dark-surface);
   --nav-sheet: rgb(28 28 32 / 94%);
   --nav-scrim: rgb(5 6 12 / 54%);
   --nav-frost: blur(20px) saturate(125%);
@@ -12,9 +12,9 @@ html:root {
 }
 
 html:root:is(.light, [data-theme="light"]) {
-  --nav-top-tint: linear-gradient(135deg, rgb(63 35 172 / 95%), rgb(91 57 220 / 94%));
-  --nav-top-solid: #4931C9;
-  --nav-glass: rgb(246 243 255 / 88%);
+  --nav-top-tint: var(--bodi-inverse-chrome);
+  --nav-top-solid: var(--bodi-inverse-chrome);
+  --nav-glass: rgb(252 252 252 / 90%);
   --nav-solid: #fafafa;
   --nav-sheet: rgb(253 253 253 / 95%);
   --nav-scrim: rgb(13 15 23 / 42%);
@@ -250,7 +250,7 @@ html:root[data-chrome-hidden="true"] body header.bah-bar[data-follow-scroll]:not
 }
 @media (pointer: coarse), (max-width: 767.98px) {
   html:root body:has(.cm-root) .boardly-nav-shell header.boardly-top-nav-pill {
-    background: var(--nav-solid) !important;
+    background: var(--nav-top-solid) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }

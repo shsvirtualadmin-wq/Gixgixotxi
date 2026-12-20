@@ -6,7 +6,7 @@
   --ink: var(--bodi-ink);
   --mut: #4b505d;
   --line: rgba(17, 19, 24, 0.14);
-  --in: var(--bodi-violet-faint);
+  --in: var(--bodi-light-raised);
   --dot: #d6d9e0;
   --red: var(--bodi-accent);
   --k: #111318;
@@ -25,12 +25,12 @@
 
 :root.dark .bai-root,
 :root[data-theme="dark"] .bai-root {
-  --bg: var(--bodi-midnight);
-  --card: var(--bodi-midnight-surface);
+  --bg: var(--bodi-dark-bg);
+  --card: var(--bodi-dark-surface);
   --ink: #f5f5f7;
   --mut: #b0b4c0;
   --line: rgba(255, 255, 255, 0.14);
-  --in: var(--bodi-midnight-raised);
+  --in: var(--bodi-dark-raised);
   --dot: #23232e;
   --red: var(--bodi-accent);
   --k: #f5f5f7;
@@ -40,12 +40,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(.light) .bai-root {
-    --bg: var(--bodi-midnight);
-    --card: var(--bodi-midnight-surface);
+    --bg: var(--bodi-dark-bg);
+    --card: var(--bodi-dark-surface);
     --ink: #f5f5f7;
     --mut: #b0b4c0;
     --line: rgba(255, 255, 255, 0.14);
-    --in: var(--bodi-midnight-raised);
+    --in: var(--bodi-dark-raised);
     --dot: #23232e;
     --red: var(--bodi-accent);
     --k: #f5f5f7;

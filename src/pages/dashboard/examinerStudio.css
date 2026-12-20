@@ -2,8 +2,8 @@
 .ncd-root.examiner-studio,
 .ncd-root.examiner-studio-panel {
   --exs-purple: color-mix(in srgb, var(--accent, #6c4dff) 80%, var(--text, #191229));
-  --exs-tint: color-mix(in srgb, var(--accent, #6c4dff) 9%, var(--surface));
-  --exs-line: color-mix(in srgb, var(--border) 87%, var(--accent, #6c4dff));
+  --exs-tint: var(--surface-raised);
+  --exs-line: var(--border);
   --cw-text: var(--text);
   --cw-muted: var(--text-muted);
   --cw-card: var(--surface);

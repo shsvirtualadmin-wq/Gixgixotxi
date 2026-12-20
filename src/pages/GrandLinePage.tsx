@@ -253,7 +253,7 @@ export function GrandLinePage() {
 
       <div className="pb-20 boardly-container page-enter overflow-x-hidden">
         <section className="relative pt-7 sm:pt-10 pb-7 sm:pb-9">
-          <div className="absolute inset-x-0 top-0 h-56 -z-10 pointer-events-none bg-gradient-to-b from-accent/[0.07] via-accent/[0.025] to-transparent rounded-b-[36px]" />
+          <div className="absolute inset-x-0 top-0 h-56 -z-10 pointer-events-none bg-gradient-to-b from-surface-raised to-transparent rounded-b-[36px]" />
           <div className="max-w-6xl mx-auto">
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
               <div className="max-w-2xl">

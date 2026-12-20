@@ -94,14 +94,6 @@ export const HeroSection = React.memo(function HeroSection() {
           .bl-intro [data-actions] a:active { scale:.98 }
         }
       `}</style>
-      {/* Contained faint hero ambient glow (opacity .12) */}
-      <div
-        className="absolute inset-0 -z-10 pointer-events-none opacity-[0.12]"
-        style={{
-          background: 'radial-gradient(circle at 50% 35%, var(--bodi-accent) 0%, transparent 65%)',
-        }}
-        aria-hidden="true"
-      />
       <div className="boardly-container relative z-10">
         {/* 2-column hero grid (1.12fr .88fr, gap 48px, align-items: center), 1 column on mobile */}
         <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-10 lg:gap-14 items-center">

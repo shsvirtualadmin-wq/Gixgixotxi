@@ -25,15 +25,15 @@ html:not(.ui-glass) .lg-glass-uni-section {
    ========================================================================== */
 html.ui-glass {
   /* Core backgrounds (synced with canonical dark tokens) */
-  --bg: var(--bodi-midnight);
-  --bg-2: var(--bodi-midnight-raised);
-  --surface: var(--bodi-midnight-surface);
-  --surface-raised: var(--bodi-midnight-raised);
+  --bg: var(--bodi-dark-bg);
+  --bg-2: var(--bodi-dark-raised);
+  --surface: var(--bodi-dark-surface);
+  --surface-raised: var(--bodi-dark-raised);
   --card: var(--surface);
   --card-2: var(--surface-raised);
 
-  --glass: var(--bodi-midnight-surface);
-  --glass-2: var(--bodi-midnight-raised);
+  --glass: var(--bodi-dark-surface);
+  --glass-2: var(--bodi-dark-raised);
   --glass-hi: #242432;
   --edge: rgba(255, 255, 255, 0.14);
   --edge-top: rgba(255, 255, 255, 0.22);
@@ -85,13 +85,13 @@ html.ui-glass {
 html.ui-glass[data-theme="light"],
 html.ui-glass.light {
   --bg: var(--bodi-paper);
-  --bg-2: var(--bodi-violet-faint);
+  --bg-2: var(--bodi-light-raised);
   --surface: #ffffff;
-  --surface-raised: var(--bodi-violet-faint);
+  --surface-raised: var(--bodi-light-raised);
   --card: var(--surface);
   --card-2: var(--surface-raised);
   --glass: #ffffff;
-  --glass-2: var(--bodi-violet-faint);
+  --glass-2: var(--bodi-light-raised);
   --glass-hi: #ffffff;
   --edge: rgba(17, 19, 24, 0.12);
   --edge-top: rgba(255, 255, 255, 1);
@@ -133,7 +133,7 @@ html.ui-glass body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(220px circle at 16% 5%, rgba(108, 77, 255, 0.085) 0%, transparent 70%),
+    radial-gradient(220px circle at 16% 5%, rgb(255 255 255 / 4%) 0%, transparent 70%),
     radial-gradient(280px circle at 86% 10%, rgba(255, 255, 255, 0.03) 0%, transparent 68%);
 }
 

@@ -11,7 +11,7 @@
 [data-admin-glass-portal="1"] {
   /* Admin can select a theme independently of the student shell. Resolve that
      palette here before bridging the old --sa-* and component aliases. */
-  --sa-bg: var(--bodi-light-bg, #f8f9fd);
+  --sa-bg: var(--bodi-paper);
   --sa-cd: var(--bodi-light-surface, #fff);
   --sa-ink: var(--bodi-light-text, #19182b);
   --sa-mu: var(--bodi-light-muted, #65637b);
@@ -20,8 +20,8 @@
   --sa-accent: var(--bodi-accent, #6c4dff);
   --sa-accent-strong: var(--bodi-accent-hover, #4931c9);
   --sa-a1: var(--sa-accent-strong);
-  --sa-sf: var(--bodi-light-raised, #f4f2ff);
-  --sa-sf2: var(--bodi-light-muted-surface, #f0ecff);
+  --sa-sf: var(--bodi-light-raised);
+  --sa-sf2: var(--bodi-light-muted-surface);
   --sa-pr1: #6c4dff;
   --sa-pr2: var(--sa-accent-strong);
   --sa-prt: var(--text-on-accent, #fff);
@@ -33,9 +33,9 @@
   --sa-bdb: color-mix(in srgb, var(--sa-bd) 9%, var(--sa-cd));
   --sa-danger-solid: #b91c1c;
   --sa-gr: var(--sa-ink);
-  --sa-midnight: var(--bodi-dark-bg, #100d21);
-  --sa-el: 0 5px 22px rgb(44 28 102 / 7%);
-  --sa-el-hover: 0 8px 26px rgb(44 28 102 / 12%);
+  --sa-midnight: var(--bodi-dark-bg);
+  --sa-el: 0 5px 22px rgb(17 19 24 / 7%);
+  --sa-el-hover: 0 8px 26px rgb(17 19 24 / 12%);
   --sa-accent-shadow: 0 4px 14px color-mix(in srgb, var(--sa-accent) 22%, transparent);
   --font-sans: var(--font-body, 'Inter', system-ui, sans-serif);
 
@@ -89,14 +89,14 @@
 [data-admin-shell="true"][data-admin-theme="dark"],
 [data-admin-portal="true"][data-admin-theme="dark"],
 [data-admin-glass-portal="1"][data-admin-theme="dark"] {
-  --sa-bg: var(--bodi-dark-bg, #100d21);
-  --sa-cd: var(--bodi-dark-surface, #1b1731);
+  --sa-bg: var(--bodi-dark-bg);
+  --sa-cd: var(--bodi-dark-surface);
   --sa-ink: var(--bodi-dark-text, #f5f5f7);
   --sa-mu: var(--bodi-dark-muted, #b0b4c0);
   --sa-a1: var(--bodi-dark-accent-text, #bbaeff);
   --sa-accent: #927cff;
-  --sa-sf: var(--bodi-dark-raised, #272141);
-  --sa-sf2: color-mix(in srgb, var(--sa-a1) 17%, var(--sa-cd));
+  --sa-sf: var(--bodi-dark-raised);
+  --sa-sf2: var(--bodi-dark-muted-surface);
   --sa-ok: #4ade80;
   --sa-wn: #fbbf24;
   --sa-bd: #ff7b82;

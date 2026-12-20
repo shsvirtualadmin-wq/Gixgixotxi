@@ -298,7 +298,7 @@ export const MaterialLibraryPage: React.FC = () => {
                   <div className="space-y-3">
                     {/* Top Row: Type Icon Tile + Title + Subject Chip */}
                     <div className="flex items-start gap-3.5">
-                      <div className="library-cover w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
+                      <div className="library-cover w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
                         <TypeIcon className="w-6 h-6" />
                       </div>
 

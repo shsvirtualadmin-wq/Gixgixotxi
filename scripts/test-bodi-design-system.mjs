@@ -4,11 +4,15 @@ import { readFileSync as read } from 'node:fs';
 
 test('critical HTML canvas matches Bodi and cannot override the hydrated design system', () => {
   const shell = read('index.html', 'utf8');
-  assert.match(shell, /data-theme="light"[^>]*background-color:var\(--bg,#f8f9fd\)/);
+  const css=read('src/index.css','utf8'), tokens=read('src/styles/brandTokens.css','utf8');
+  const light = tokens.match(/--bodi-paper:\s*(#[0-9a-f]{6});/i)?.[1];
+  const dark = tokens.match(/--bodi-dark-bg:\s*(#[0-9a-f]{6});/i)?.[1];
+  assert.ok(light && dark);
+  assert.equal(shell.match(/data-theme="light"[^>]*background-color:var\(--bg,(#[0-9a-f]{6})\)/i)?.[1], light);
+  assert.ok(shell.includes(`--bg: ${dark};`));
   assert.match(shell, /@layer boardly-critical/);
   assert.match(shell, /--accent:\s*#6c4dff/);
   assert.doesNotMatch(shell, /--accent:\s*#(?:d71921|c9141d)/i);
-  const css=read('src/index.css','utf8'), tokens=read('src/styles/brandTokens.css','utf8');
   assert.match(css, /@import "\.\/styles\/brandTokens\.css"/);
   assert.match(tokens, /--bodi-midnight:\s*#100d21/);
   assert.match(tokens, /--bodi-focus-outline/);

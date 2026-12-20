@@ -42,8 +42,8 @@ article.boardly-post-card {
 }
 article.boardly-post-card :where(p) { line-height: 1.6; }
 .sdn-dock-wrap nav.sdn-dock {
-  background: color-mix(in srgb, var(--surface) 91%, var(--bodi-violet-glow));
-  border-color: color-mix(in srgb, var(--surface) 72%, var(--bodi-violet-glow));
+  background: var(--surface);
+  border-color: var(--border);
   box-shadow: var(--bodi-shadow-float), inset 0 1px 0 #ffffff40;
 }
 .sdn-dock .sdn-ind {
@@ -114,15 +114,11 @@ article.boardly-post-card :where(p) { line-height: 1.6; }
 }
 
 /* Student dashboard */
-:root {
-  --study-tint: color-mix(in srgb,var(--accent) 9%,var(--surface));
-  --study-line: color-mix(in srgb,var(--accent) 28%,var(--border));
-}
 .db-root .bodi-greeting, .practice-page .practice-intro,
 .saved-library > div:first-child, .study-results > div:first-child,
 .ncd-root > .ncd-card:first-child {
-  background: linear-gradient(115deg,var(--study-tint),var(--surface) 78%);
-  border: 1px solid var(--study-line);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--bodi-radius-card);
   padding: clamp(16px,3vw,26px);
   box-shadow: var(--bodi-shadow);
@@ -138,7 +134,7 @@ article.boardly-post-card :where(p) { line-height: 1.6; }
   border-radius: var(--bodi-radius-control);
 }
 .bds-sidebar .bds-nav .bds-nav-item[aria-current="page"] {
-  background: var(--study-tint);
+  background: var(--surface-raised);
   color: var(--text);
   box-shadow: inset 3px 0 var(--accent);
   font-weight: 700;
@@ -152,7 +148,7 @@ article.boardly-post-card :where(p) { line-height: 1.6; }
 .practice-page .practice-limit-strip, .study-results > details,
 .ncd-root .ncd-stat-tile {
   background: var(--surface);
-  border: 1px solid var(--study-line);
+  border: 1px solid var(--border);
   border-radius: 16px;
   font-variant-numeric: tabular-nums;
 }
@@ -161,7 +157,7 @@ article.boardly-post-card :where(p) { line-height: 1.6; }
   min-height: 46px;
   font-size: 1rem;
   background-color: var(--surface);
-  border: 1px solid var(--study-line);
+  border: 1px solid var(--border);
   border-radius: 14px;
 }
 .saved-library article {

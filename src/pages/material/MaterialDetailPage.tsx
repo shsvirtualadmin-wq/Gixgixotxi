@@ -368,7 +368,7 @@ export const MaterialDetailPage: React.FC = () => {
                   className="glass-row flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl min-w-0"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
                       <FileText size={20} />
                     </div>
                     <div className="min-w-0 flex-1">

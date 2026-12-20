@@ -49,8 +49,8 @@ function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
 
   const metaThemeColor = document.querySelector('meta[name="theme-color"]');
   if (metaThemeColor) {
-    const palette = getComputedStyle(document.documentElement).getPropertyValue(resolved === 'dark' ? '--bodi-midnight' : '--bodi-paper').trim();
-    metaThemeColor.setAttribute('content', palette || (resolved === 'dark' ? '#100d21' : '#f8f9fd'));
+    const palette = getComputedStyle(document.documentElement).getPropertyValue(resolved === 'dark' ? '--bodi-dark-bg' : '--bodi-paper').trim();
+    metaThemeColor.setAttribute('content', palette || (resolved === 'dark' ? '#151619' : '#f8f9fa'));
   }
 
   return resolved;

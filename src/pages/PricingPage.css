@@ -10,7 +10,6 @@
   flex-direction: column;
   min-width: 0;
   color: var(--text);
-  background-image: linear-gradient(155deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 36%);
 }
 .price-heading { display: flex; gap: 14px; align-items: center; }
 .price-heading :is(h2,h3) { font: 800 26px/1.16 var(--font-heading); letter-spacing: -.035em; }
@@ -18,7 +17,7 @@
 .price-icon {
   width: 54px; height: 54px; display: grid; place-items: center;
   color: var(--accent); border-radius: 18px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  background: var(--surface-raised);
 }
 .price-description { margin: 14px 0 4px; min-height: 3em; }
 .price-amount { line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -31,7 +30,7 @@
 .price-expand { margin-top: auto; width: 100%; padding-top: 10px; }
 .price-expand[aria-expanded=true] svg { transform: rotate(180deg); }
 .pricing-comparison { scroll-margin-top: 6rem; }
-.pricing-comparison thead { background: color-mix(in srgb, var(--accent) 5%, var(--card)); }
+.pricing-comparison thead { background: var(--surface-raised); }
 .pricing-comparison th:first-child {
   position: sticky; left: 0; background: var(--card); border-right: 1px solid var(--border);
 }
@@ -46,7 +45,7 @@
   .pricing-picker button span { font-size: 12px; font-weight: 550; color: var(--muted); }
   .pricing-picker button[aria-pressed=true] {
     color: var(--accent); border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, var(--card));
+    background: var(--surface-raised);
   }
   .pricing-picker button[aria-pressed=true] span { color: inherit; }
   .price-card[data-visible=false] { display: none; }
@@ -63,10 +62,7 @@
 }
 
 #billing-plan-options { scroll-margin-top: 88px; }
-.billing-summary > div {
-  background-image: linear-gradient(125deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
-}
-.billing-summary dl > div { background: color-mix(in srgb, var(--card) 76%, transparent); }
+.billing-summary dl > div { background: var(--surface-raised); }
 .billing-summary > h2, .billing-usage > h2 { color: var(--text) !important; font-size: 18px; }
 .billing-usage [data-usage-key] { display: flex; flex-direction: column; gap: 5px; }
 .billing-usage [data-usage-key] > :first-child { flex-direction: column; align-items: flex-start; gap: 8px; }

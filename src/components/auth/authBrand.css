@@ -4,15 +4,6 @@
   color: var(--text-primary);
 }
 
-.boardly-auth-screen::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: min(34rem, 65vh);
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 0%, var(--accent-soft), transparent 68%);
-}
-
 .boardly-auth-card {
   inline-size: 100%;
   min-inline-size: 0;

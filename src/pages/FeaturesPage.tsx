@@ -205,10 +205,6 @@ export function FeaturesPage() {
 
         {/* CTA Card (Matching Unified Floating Glass Panel A) */}
         <div className="relative overflow-hidden">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] pointer-events-none -z-10 blur-3xl opacity-75">
-            <div className="w-full h-full bg-[radial-gradient(ellipse_at_center,var(--accent-soft)_0%,transparent_75%)]" />
-          </div>
-
           <div className="glass-panel p-8 sm:p-12 lg:p-14 text-center space-y-6 max-w-4xl mx-auto">
             <div className="flex justify-center">
               <span className="section-chip">

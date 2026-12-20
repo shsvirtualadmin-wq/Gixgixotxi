@@ -9,7 +9,7 @@
   width: min(100%, 690px);
   margin: 0 auto;
   padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
-  --bp-soft: color-mix(in srgb, var(--accent) 9%, var(--card));
+  --bp-soft: var(--surface-raised);
 }
 .bp-identity {
   position: relative;
