@@ -33,9 +33,10 @@
 }
 .bp-customize {
   padding: 0 10px;
-  background: transparent;
-  color: var(--accent);
-  border-radius: 100px;
+  background: var(--card);
+  border: 1px solid var(--border-strong, var(--border));
+  color: var(--accent-text);
+  border-radius: 13px;
   overflow-wrap: anywhere;
 }
 .bp-name {
@@ -249,7 +250,7 @@
   height: 176px;
   object-fit: contain;
   transform: none;
-  filter: drop-shadow(0 5px 3px rgb(22 10 58 / 20%));
+  filter: none;
 }
 .bp-character > :is(svg,img) { border-radius: 0; width: 100%; height: 100%; }
 .bp-overlap:has(.bp-character) [role="img"][title] {
@@ -261,10 +262,37 @@
 .bp-identity .bp-actions button { min-height: 44px; }
 
 .boardly-profile-topbar .bp-header-control {
-  background-color: #181036 !important;
+  background-color: #202632 !important;
   color: white !important;
 }
 .boardly-profile-topbar .bp-header-control svg {
   color: white !important;
   stroke: currentColor !important;
+}
+
+.bp-identity .bp-actions button {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong, var(--border));
+}
+.bp-layout :is(.bp-customize, .bp-actions button, .bp-nav button):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -3px;
+}
+@container (max-width: 400px) {
+  .bp-identity .bp-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    border-block-start: none;
+  }
+  .bp-identity .bp-stats > * {
+    min-height: 56px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+  }
+  .bp-identity .bp-actions.grid-cols-3 button { flex-direction: column; padding-block: 7px; }
 }
