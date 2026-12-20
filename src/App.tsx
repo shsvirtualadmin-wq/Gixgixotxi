@@ -385,6 +385,7 @@ function AppInner() {
             <Route path="formulas" element={<AdminFormulasPage />} />
             <Route path="formula-bank" element={<AdminFormulasPage />} />
             <Route path="commons" element={<AdminCommonsPage />} />
+            <Route path="posts" element={<DirectLink to="/admin/commons" />} />
             <Route path="reviews" element={<AdminCommonsPage />} />
             <Route path="applications" element={<AdminApplicationsPage />} />
             <Route path="payments" element={<AdminPaymentsPage />} />
@@ -432,6 +433,9 @@ function AppInner() {
             <Route path="ads" element={<AdminAdsPage />} />
             <Route path="coupons" element={<DirectLink to="/admin/payments" />} />
             <Route path="health" element={<AdminHealthPage />} />
+            <Route path="commons" element={<DirectLink to="/admin/commons" />} />
+            <Route path="posts" element={<DirectLink to="/admin/commons" />} />
+            <Route path="reviews" element={<DirectLink to="/admin/commons" />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 

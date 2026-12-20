@@ -24,3 +24,18 @@ test('first mobile tap navigates without speculative requests or stale page cont
   assert.match(layout, /<NavLink\s+key=\{item\.to\}\s+to=\{item\.to\}/);
   assert.match(src('styles/adminWorkspace.css'), /\.sa-nav :is\(a, button\) \{ touch-action: manipulation; \}/);
 });
+
+test('Commons moderation links in both admin workspaces resolve before the 404', () => {
+  const admin = app.slice(app.indexOf('path="/admin"'), app.indexOf('{/* Dedicated /superadmin area */}'));
+  const superadmin = app.slice(app.indexOf('path="/superadmin"'), app.indexOf('{/* Single Persistent DashboardShell Layout */}'));
+  assert.match(admin, /path="commons" element=\{<AdminCommonsPage \/>\}/);
+  assert.match(superadmin, /<AdminGuard requireSuperAdmin>/);
+  for (const [workspace, aliases] of [[admin, ['posts']], [superadmin, ['commons', 'posts', 'reviews']]]) {
+    const notFound = workspace.indexOf('path="*" element={<NotFoundPage />}');
+    assert.ok(notFound > 0);
+    for (const alias of aliases) {
+      const route = workspace.indexOf('path="' + alias + '" element={<DirectLink to="/admin/commons" />}');
+      assert.ok(route >= 0 && route < notFound, alias + ' must resolve to the existing moderation page');
+    }
+  }
+});
