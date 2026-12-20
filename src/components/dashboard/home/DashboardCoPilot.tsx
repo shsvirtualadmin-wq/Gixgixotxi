@@ -1,7 +1,8 @@
-import { memo, useEffect, useMemo, useReducer, useState } from 'react';
+import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Trophy } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Trophy, X } from 'lucide-react';
 import { routes } from '@/utils/routes';
 import { formatLiveCountdown, formatPktDateTime, getServerNowMs } from '@/utils/grandLineSchedule';
 import { getUpNextArenaSchedule } from './upNextArenaSchedule';
@@ -11,6 +12,25 @@ import { getNextStudyAction } from './nextStudyAction';
 import './dashboardNextPractice.css';
 
 const NO_COMPLETED_TESTS: ReadonlySet<string> = new Set();
+
+const START_REMINDER_MS = 15 * 60 * 1000;
+
+function ArenaStartReminder({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(Date.now);
+  const seconds = Math.max(0, Math.ceil((startedAt + START_REMINDER_MS - now) / 1000));
+  const countdown = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+  useEffect(() => {
+    if (!seconds) return;
+    const next = window.setTimeout(() => setNow(Date.now()), 1000);
+    return () => window.clearTimeout(next);
+  }, [now, seconds]);
+
+  return <div>
+    <span>Start reminder · not a deadline</span>
+    <strong>{seconds ? countdown : 'Start when ready'}</strong>
+  </div>;
+}
 
 interface DashboardCoPilotProps {
   weakChapters: readonly D1WeakChapterItem[];
@@ -29,6 +49,10 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   onPractice,
   onPracticeTopic,
 }: DashboardCoPilotProps) {
+  const [expanded, setExpanded] = useState(true);
+  const [reminderStart, setReminderStart] = useState<number | null>(null);
+  const reopen = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [clockRevision, refreshClock] = useReducer((tick: number) => tick + 1, 0);
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
@@ -75,6 +99,12 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
 
+  const activeIndex = Math.max(0, live.findIndex(({ test }) => test.id === selectedTestId));
+  const showStartReminder = !waitingForPublic && !waitingForAttempts && expanded && live[activeIndex]?.closesAt === null;
+  useEffect(() => {
+    if (showStartReminder) setReminderStart(previous => previous ?? Date.now());
+  }, [showStartReminder]);
+
   // A request that has not settled is not evidence that there are no live tests.
   if (waitingForPublic || waitingForAttempts) {
     return (
@@ -86,62 +116,77 @@ export const DashboardCoPilot = memo(function DashboardCoPilot({
   }
 
   if (live.length > 0) {
-    const index = Math.max(0, live.findIndex(({ test }) => test.id === selectedTestId));
+    const index = activeIndex;
     const { test, closesAt } = live[index];
     const showAdjacent = (offset: number) => {
       setSelectedTestId(live[(index + offset + live.length) % live.length].test.id);
     };
     return (
-      <section className="db-arena-spotlight" aria-labelledby="db-next-practice-title">
-        <header className="db-arena-spotlight-header">
-          <span><Trophy size={15} aria-hidden="true" /> Up next · Arena</span>
-          <span className="db-arena-spotlight-live">Live now</span>
-        </header>
-        <div className="db-arena-spotlight-feature" key={test.id}>
-          <h2 id="db-next-practice-title">{test.title}</h2>
-          <div className="db-arena-spotlight-time">
-            <Clock3 size={21} aria-hidden="true" />
-            <div>
-              {closesAt !== null ? (
-                <>
-                  <span>Mock closes in</span>
-                  <time dateTime={new Date(closesAt).toISOString()} title={`Closes ${formatPktDateTime(closesAt)}`}>
-                    {formatLiveCountdown(closesAt, now, true)}
-                  </time>
-                </>
-              ) : (
-                <>
-                  <span>{test.durationMinutes > 0 ? 'Time per attempt' : 'Entry window'}</span>
-                  <strong>{test.durationMinutes > 0 ? `${test.durationMinutes} min` : 'Open now'}</strong>
-                </>
-              )}
+      <div className="db-arena-launch">
+        <button
+          type="button"
+          ref={reopen}
+          aria-expanded={expanded}
+          aria-controls={expanded ? 'db-arena-floating-alert' : undefined}
+          onClick={() => {
+            setExpanded(value => !value);
+            if (!expanded) window.requestAnimationFrame(() => close.current?.focus());
+          }}
+        >
+          <Trophy size={17} aria-hidden="true" />
+          <span>{live.length === 1 ? '1 live Arena mock' : `${live.length} live Arena mocks`}</span>
+          <span className="db-arena-launch-action">{expanded ? 'Hide alert' : 'Show alert'}</span>
+        </button>
+        {expanded && typeof document !== 'undefined' && createPortal(
+          <section className="db-arena-spotlight" id="db-arena-floating-alert" aria-labelledby="db-next-practice-title">
+            <header className="db-arena-spotlight-header">
+              <span className="db-arena-spotlight-brand"><Trophy size={17} aria-hidden="true" /> Boardly Arena</span>
+              <span className="db-arena-spotlight-live">Live now</span>
+              <button type="button" ref={close} className="db-arena-spotlight-close" aria-label="Dismiss Arena alert" onClick={() => {
+                setExpanded(false);
+                reopen.current?.focus({ preventScroll: true });
+              }}><X size={19} aria-hidden="true" /></button>
+            </header>
+            <div className="db-arena-spotlight-feature" key={test.id}>
+              <h2 id="db-next-practice-title">{test.title}</h2>
+              <div className="db-arena-spotlight-time">
+                <Clock3 size={20} aria-hidden="true" />
+                {closesAt !== null ? (
+                  <div>
+                    <span>Mock closes in</span>
+                    <time dateTime={new Date(closesAt).toISOString()} title={`Closes ${formatPktDateTime(closesAt)}`}>
+                      {formatLiveCountdown(closesAt, now, true)}
+                    </time>
+                  </div>
+                ) : reminderStart !== null ? <ArenaStartReminder startedAt={reminderStart} /> : (
+                  <div><span>Start reminder · not a deadline</span><strong>15:00</strong></div>
+                )}
+              </div>
+              <p>
+                {closesAt !== null ? `Closes ${formatPktDateTime(closesAt)} · Answers lock at closing.` : 'No closing time set.'}
+                {test.durationMinutes > 0 ? ` ${test.durationMinutes} min per attempt.` : ''}
+              </p>
             </div>
-          </div>
-          {closesAt !== null ? (
-            <p>
-              Closes {formatPktDateTime(closesAt)}<br />
-              {test.durationMinutes > 0 ? `Up to ${test.durationMinutes} min. ` : ''}
-              Answers lock at closing.
-            </p>
-          ) : <p>No closing time set</p>}
-        </div>
-        <footer className="db-arena-spotlight-footer">
-          <Link to={routes.grandLineTest(test.id, test.title)} className="db-arena-spotlight-cta">
-            View mock <ArrowRight size={17} aria-hidden="true" />
-          </Link>
-          {live.length > 1 && (
-            <nav aria-label="Live Arena mocks" className="db-arena-spotlight-pager">
-              <button type="button" aria-label="Previous live mock" onClick={() => showAdjacent(-1)}>
-                <ChevronLeft size={18} aria-hidden="true" />
-              </button>
-              <span aria-live="polite">{index + 1} / {live.length}</span>
-              <button type="button" aria-label="Next live mock" onClick={() => showAdjacent(1)}>
-                <ChevronRight size={18} aria-hidden="true" />
-              </button>
-            </nav>
-          )}
-        </footer>
-      </section>
+            <footer className="db-arena-spotlight-footer">
+              <Link to={routes.grandLineTest(test.id, test.title)} className="db-arena-spotlight-cta">
+                View mock <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+              {live.length > 1 && (
+                <nav aria-label="Live Arena mocks" className="db-arena-spotlight-pager">
+                  <button type="button" aria-label="Previous live mock" onClick={() => showAdjacent(-1)}>
+                    <ChevronLeft size={18} aria-hidden="true" />
+                  </button>
+                  <span aria-live="polite">{index + 1} / {live.length}</span>
+                  <button type="button" aria-label="Next live mock" onClick={() => showAdjacent(1)}>
+                    <ChevronRight size={18} aria-hidden="true" />
+                  </button>
+                </nav>
+              )}
+            </footer>
+          </section>,
+          document.body,
+        )}
+      </div>
     );
   }
 

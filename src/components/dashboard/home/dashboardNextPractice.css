@@ -74,56 +74,66 @@
   .db-next-practice-button:active { transform: none; }
 }
 
-.db-arena-spotlight {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  gap: 13px;
-  margin-block-start: 12px;
-  padding: clamp(14px, 3.5vw, 24px);
-  border-radius: 23px;
-  color: var(--text);
-}
-
-/* Animate the elevated surface, never the tap targets. */
-.db-arena-spotlight::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  border: 1px solid var(--border-strong, var(--border));
-  background: var(--surface);
-  box-shadow: var(--bodi-shadow-float);
-}
-
-.db-arena-spotlight-header,
-.db-arena-spotlight-footer {
+/* Live Arena toast floats above the dock without blocking the rest of the dashboard. */
+.db-arena-launch { margin-block-start: 12px; }
+.db-root .db-arena-launch > button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  padding: 9px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+.db-arena-launch svg { flex: none; color: var(--accent-text); }
+.db-arena-launch-action { margin-inline-start: auto; color: var(--text-muted); font-size: .78rem; }
+.db-arena-spotlight {
+  position: fixed;
+  z-index: 45;
+  inset-inline-end: max(14px, env(safe-area-inset-right));
+  inset-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+  inline-size: min(410px, calc(100vw - 28px));
+  max-block-size: min(70vh, calc(100dvh - 96px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px 14px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 21px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 35px rgba(20, 21, 25, .17);
+}
+@media (min-width: 1024px) {
+  .db-arena-spotlight { inset-inline-end: 24px; inset-block-end: 24px; }
+}
+.db-arena-spotlight-header, .db-arena-spotlight-footer {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
-
-.db-arena-spotlight-header span {
+.db-arena-spotlight-footer { justify-content: space-between; flex-wrap: wrap; }
+.db-arena-spotlight-brand, .db-arena-spotlight-live {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: .72rem;
-  font-weight: 750;
-  letter-spacing: .075em;
-  text-transform: uppercase;
-  color: var(--accent-text);
+  font-size: .73rem;
+  font-weight: 780;
 }
-
-.db-arena-spotlight-header .db-arena-spotlight-live {
-  padding: 5px 9px;
-  border: 1px solid var(--success-border);
+.db-arena-spotlight-brand { color: var(--accent-text); margin-inline-end: auto; }
+.db-arena-spotlight-live {
+  padding: 4px 8px;
   border-radius: 999px;
   background: var(--success-bg);
   color: var(--success);
+  white-space: nowrap;
 }
 .db-arena-spotlight-live::before {
   content: '';
@@ -132,106 +142,89 @@
   background: currentColor;
   border-radius: 50%;
 }
-
 .db-arena-spotlight-feature h2 {
   margin: 0;
   color: var(--text);
-  font-size: clamp(1.04rem, 3.8vw, 1.35rem);
+  font-size: 1.05rem;
   font-weight: 780;
-  line-height: 1.2;
+  line-height: 1.23;
   overflow-wrap: anywhere;
 }
 .db-arena-spotlight-feature > p {
-  margin: 7px 0 0;
+  margin: 6px 0 0;
   color: var(--text-muted);
   font-size: .76rem;
-  overflow-wrap: anywhere;
 }
-
 .db-arena-spotlight-time {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: fit-content;
-  max-width: 100%;
-  margin-block-start: 10px;
-  padding: 7px 13px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
+  gap: 9px;
+  margin-block-start: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-2, var(--bg));
   color: var(--accent-text);
 }
 .db-arena-spotlight-time > svg { flex: none; }
-.db-arena-spotlight-time span {
-  display: block;
-  color: var(--text-muted);
-  font-size: .68rem;
-  font-weight: 650;
-}
+.db-arena-spotlight-time span { display: block; color: var(--text-muted); font-size: .7rem; font-weight: 650; }
 .db-arena-spotlight-time :is(time, strong) {
   display: block;
-  font-size: clamp(1.22rem, 5vw, 1.65rem);
+  font-size: 1.4rem;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.12;
 }
-
-.db-root .db-arena-spotlight-cta,
-.db-root .db-arena-spotlight-pager button {
+.db-arena-spotlight :is(button, a) {
   display: inline-flex;
-  justify-content: center;
   align-items: center;
-  gap: 7px;
-  min-block-size: 44px;
-  border-radius: 13px;
-  text-decoration: none;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 11px;
   font-weight: 700;
+  cursor: pointer;
 }
-.db-root .db-arena-spotlight-cta {
-  padding: 8px 15px;
-  background: var(--db-k, var(--text));
-  color: var(--db-kt, var(--bg));
+.db-arena-spotlight .db-arena-spotlight-cta {
+  padding-inline: 12px;
+  gap: 6px;
+  background: var(--text);
+  color: var(--bg);
+  text-decoration: none;
+}
+.db-arena-spotlight :is(.db-arena-spotlight-close, .db-arena-spotlight-pager button) {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--border);
 }
 .db-arena-spotlight-pager {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   color: var(--text-muted);
   font-size: .75rem;
   font-variant-numeric: tabular-nums;
 }
-.db-root .db-arena-spotlight-pager button {
-  min-inline-size: 44px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-.db-arena-spotlight :is(button, a):focus-visible {
+:is(.db-arena-spotlight, .db-arena-launch) :is(button, a):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-
 @media (prefers-reduced-motion: no-preference) {
-  html:not(.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"])
-    .db-arena-spotlight::before {
-    animation: db-arena-surface-in 560ms cubic-bezier(.2,.72,.24,1) both;
+  html:not(.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"]) .db-arena-spotlight {
+    animation: db-arena-toast-in 520ms cubic-bezier(.19, .85, .25, 1) both;
   }
-  html:not(.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"])
-    .db-arena-spotlight-feature {
-    animation: db-arena-content-in 360ms ease-out both;
+  html:not(.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"]) .db-arena-spotlight-feature {
+    animation: db-arena-toast-content 260ms ease-out both;
   }
 }
-
-@keyframes db-arena-surface-in {
-  from { opacity: .55; transform: translateY(7px) scale(.986); }
+@keyframes db-arena-toast-in {
+  from { opacity: 0; transform: translateY(24px) scale(.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-@keyframes db-arena-content-in {
-  from { opacity: .75; }
-  to { opacity: 1; }
+@keyframes db-arena-toast-content {
+  from { opacity: .4; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
-
 
 .db-next-practice.db-next-practice-loading {
   grid-template-columns: 1fr;
