@@ -137,3 +137,69 @@
     transform: none;
   }
 }
+
+/* Both question runners share these controls. Leave graded review colours intact. */
+.nt-quiz-shell.nt-workspace .nt-completion { height: 6px; }
+.nt-workspace .nt-chip--timer { font-variant-numeric: tabular-nums; }
+.nt-workspace .nt-qcard-stem { line-height: 1.55; }
+.nt-workspace .nt-qcard { border-radius: 20px; box-shadow: none; }
+.nt-workspace .nt-options-grid { gap: clamp(7px, 1.1vh, 12px); }
+.nt-workspace .nt-option-card { border-radius: 15px; text-align: start; }
+.nt-workspace .nt-option-badge { border-radius: 50%; flex-shrink: 0; }
+.nt-workspace .nt-option-card--selected:enabled {
+  background: color-mix(in srgb, var(--nt-accent) 9%, var(--nt-surface));
+  border-color: var(--nt-accent);
+  box-shadow: inset 0 0 0 1px var(--nt-accent);
+}
+.nt-workspace .nt-option-card--selected:enabled .nt-option-badge {
+  background: var(--nt-accent);
+  color: white;
+}
+@media (hover: hover) {
+  .nt-workspace .nt-option-card:enabled:hover { border-color: var(--nt-accent); }
+}
+.exam-summary.exam-summary {
+  background-image: radial-gradient(ellipse at 50% 0%, #805bff17, transparent 60%);
+  border-radius: 24px;
+  box-shadow: none;
+}
+.exam-summary .answer-split {
+  width: min(100%, 28rem);
+  margin-inline: auto;
+  color: var(--text);
+  font-size: .875rem;
+}
+.answer-split-track, .answer-split-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px;
+}
+.answer-split-track { height: 9px; margin-bottom: 8px; }
+.answer-split-track i { border-radius: 12px; }
+.answer-split-labels { flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.answer-split-labels b { margin-inline-start: 4px; }
+.exam-summary .exam-metrics > div { min-width: 0; overflow-wrap: anywhere; }
+.exam-summary .exam-metrics { align-items: stretch; }
+.exam-summary .exam-metrics > .cockpit-subrow { padding: 12px 6px; border-radius: 16px; }
+@media (max-width: 420px) {
+  .exam-summary .exam-metrics { gap: 6px; }
+  .exam-summary .exam-metrics > .cockpit-subrow:first-child { grid-column: 1 / -1; }
+  .exam-summary .exam-metrics:has(> .cockpit-subrow) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@keyframes boardly-score-fill {
+  from { scale: .1 1; }
+  to { scale: 1 1; }
+}
+@keyframes boardly-score-show {
+  from { opacity: .55; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nt-workspace .nt-option-card:enabled {
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 140ms ease;
+  }
+  .nt-workspace .nt-option-badge { transition: background-color 160ms ease, color 160ms ease; }
+  .nt-workspace .nt-completion::-webkit-progress-value { transition: width 240ms ease; }
+  .exam-summary .answer-split-track { transform-origin: left; animation: boardly-score-fill 540ms cubic-bezier(.2,.8,.2,1); }
+  .exam-summary .exam-metrics, .exam-summary .exam-score { animation: boardly-score-show 360ms ease-out; }
+}

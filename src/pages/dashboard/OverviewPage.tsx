@@ -1,3 +1,4 @@
+import { AnswerSplit } from '@/components/test/AnswerSplit';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { mockBooklet } from '@/components/test/mockBooklet';
 import { QuickReview } from '@/components/dashboard/StudyReview';
@@ -1742,7 +1743,7 @@ export function OverviewPage() {
                     {/* STAGE D: TEST RESULTS + PDF DOWNLOAD (ANSWERS + SCORE) */}
                     {testStage === 'results' && testResultSummary && (
                       <div className="space-y-5 pb-8">
-                        <div className="cockpit-surface-card p-5 sm:p-6 text-center space-y-4">
+                        <div className="exam-summary cockpit-surface-card p-5 sm:p-6 text-center space-y-4">
                           <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[var(--cockpit-pill-live-bg)] text-[var(--accent)]">
                             <Award size={24} />
                           </div>
@@ -1761,7 +1762,14 @@ export function OverviewPage() {
                             </p>
                           </div>
 
-                          <div className="grid grid-cols-3 gap-3 max-w-md mx-auto">
+                          <AnswerSplit
+                            correct={testResultSummary.correctCount}
+                            wrong={testResultSummary.wrongCount}
+                            correctLabel={t('test.correct')}
+                            wrongLabel={t('test.incorrect')}
+                            format={formatNumber}
+                          />
+                          <div className="exam-metrics grid grid-cols-3 gap-3 max-w-md mx-auto">
                             <div className="cockpit-subrow p-3">
                               <div className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">
                                 Accuracy on answered questions

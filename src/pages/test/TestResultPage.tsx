@@ -1,3 +1,5 @@
+import { AnswerSplit } from '@/components/test/AnswerSplit';
+import '@/styles/testWorkspace.css';
 import { RetryMissedPractice } from '@/components/dashboard/RetryMissedPractice';
 import { missedPracticeItems } from '@/utils/resultsStudyFocus';
 import { QuickReview } from '@/components/dashboard/StudyReview';
@@ -167,7 +169,7 @@ export function TestResultPage() {
   return (
     <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col gap-6 min-w-0 max-w-full overflow-x-hidden">
       {/* Hero Scorecard */}
-      <div className="glass-panel motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200 rounded-[32px] p-5 sm:p-8 flex flex-col items-center text-center gap-4 w-full max-w-full min-w-0">
+      <div className="exam-summary glass-panel rounded-[32px] p-5 sm:p-8 flex flex-col items-center text-center gap-4 w-full max-w-full min-w-0">
         {percentage >= 75 && <img src="/bodi-proud.webp" alt="" width={64} height={64} className="inline-block shrink-0 align-middle" />}
         <span className="section-chip break-words max-w-full text-center">
           {t('test.resultsTitle')} · {attempt.subject ?? t('nav.practice')}
@@ -175,7 +177,7 @@ export function TestResultPage() {
 
         <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">{t('test.examScore')}</p>
         {/* Score includes the test marking scheme. Accuracy uses answered questions only. */}
-        <div className="flex items-baseline justify-center gap-3 flex-wrap max-w-full ltr-nums">
+        <div className="exam-score flex items-baseline justify-center gap-3 flex-wrap max-w-full ltr-nums">
           <span
             className="font-[family-name:var(--font-stats)] tabular-nums text-5xl sm:text-7xl font-extrabold leading-none"
             style={{
@@ -189,6 +191,13 @@ export function TestResultPage() {
           </span>
         </div>
 
+        <AnswerSplit
+          correct={correctCount}
+          wrong={wrongCount}
+          correctLabel={t('test.correct')}
+          wrongLabel={t('test.incorrect')}
+          format={formatNumber}
+        />
         <div className="glass-row rounded-2xl px-4 py-2.5 text-sm text-[var(--text)]">
           <strong>{accuracy === null ? '—' : `${formatNumber(accuracy)}%`}</strong>
           <span className="ms-2 text-[var(--text-muted)]">{t('test.attemptedAccuracy')}</span>
@@ -253,7 +262,7 @@ export function TestResultPage() {
         })()}
 
         {/* Key Metrics Row: 2-column grid on mobile, 4-column on desktop */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full max-w-xl mt-2 min-w-0">
+        <div className="exam-metrics grid grid-cols-2 sm:grid-cols-4 gap-3 w-full max-w-xl mt-2 min-w-0">
           <div className="glass-row rounded-[20px] p-3.5 min-w-0 text-center">
             <p className="font-heading text-xl sm:text-2xl font-extrabold text-[var(--success)] ltr-nums">{formatNumber(correctCount)}</p>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{t('test.correct')}</p>
