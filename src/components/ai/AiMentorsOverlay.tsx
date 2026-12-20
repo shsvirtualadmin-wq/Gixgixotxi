@@ -101,6 +101,13 @@ export interface AiMentorsOverlayProps {
   onClose: () => void;
 }
 
+const STUDY_STARTERS = [
+  ['Explain a concept', 'Explain this in simple steps with a real-life example: '],
+  ['Quiz me', 'Ask me five MCQs, one at a time. Wait for my answer and explain each mistake. Topic: '],
+  ['Check my solution', 'Check my working and give me a hint at the first mistake. Here is my solution: '],
+  ['Plan my revision', 'Make a revision plan with short practice tests. My exam, date and topics are: '],
+] as const;
+
 const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   initialMentor = 0,
   initialPrompt,
@@ -1241,12 +1248,14 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
             type="button"
             className="bai-rb"
             onClick={() => setDrawerOpen(true)}
-            aria-label="Open Boardly AI menu"
+            aria-label="Open chat history and settings"
+            aria-expanded={drawerOpen}
+            title="Chat history and settings"
           >
             <BaiIcon name="menu" />
           </button>
 
-          <div className="bai-tmp">{isTemporary ? 'TEMPORARY CHAT' : ''}</div>
+          <div className="bai-tmp">{isTemporary ? 'Temporary chat' : 'Boardly AI'}</div>
 
           <div className="bai-hdr-r">
             <button
@@ -1254,6 +1263,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               className={`bai-rb${isTemporary ? ' on' : ''}`}
               onClick={handleToggleTemporary}
               aria-label="Toggle temporary chat"
+              aria-pressed={isTemporary}
               title="Temporary chat"
             >
               <BaiIcon name="ghost" />
@@ -1292,13 +1302,28 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                   {activeMentor.name[0]}
                 </b>
               </div>
-              <h1 className="bai-d">Let’s noodle</h1>
+              <h1>What are you studying?</h1>
               <span data-boardly-motion-lead className="bai-tag">
                 {activeMentor.name} · {activeMentor.role}
                 {customizePrefs.memoryEnabled && activeMemoryTexts.length > 0
                   ? ` · Memory (${activeMemoryTexts.length})`
                   : ''}
               </span>
+              {!draft.trim() && attachments.length === 0 && !voiceTyping && !voiceCallOpen && !isOutOfCredits && (
+                <div className="bai-starters" role="group" aria-label="Start a study question">
+                  {STUDY_STARTERS.map(([label, prompt]) => (
+                    <button key={label} type="button" onClick={() => {
+                      setDraft(prompt);
+                      textareaRef.current?.focus();
+                    }}>
+                      {label}<span aria-hidden="true">↗</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button type="button" className="bai-history-link" onClick={() => setDrawerOpen(true)}>
+                <BaiIcon name="search" size={16} /> Search saved chats
+              </button>
             </div>
           ) : (
             <>
@@ -1528,7 +1553,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       if (canSend && !sending) {
                         handleSendFromComposer();
@@ -1539,7 +1564,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                   onPointerUp={() => clearTextareaHold(true)}
                   onPointerCancel={() => clearTextareaHold(false)}
                   onPointerLeave={() => clearTextareaHold(false)}
-                  placeholder="Reply or hold to talk"
+                  placeholder={visibleMessages.length ? 'Reply or hold to talk' : 'Ask a question…'}
                   aria-label={`Message ${activeMentor.name}`}
                   disabled={isOutOfCredits}
                 />
