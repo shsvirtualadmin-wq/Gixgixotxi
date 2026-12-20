@@ -405,7 +405,7 @@ function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
       <a href="/privacy" style="color:inherit;">Privacy Policy</a>
       <a href="/terms" style="color:inherit;">Terms of Service</a>
       <a href="https://www.instagram.com/boardlyofficial/" target="_blank" rel="noopener noreferrer" style="color:inherit;">Instagram</a>
-      <a href="https://www.reddit.com/user/BoardlyOfficial/" target="_blank" rel="noopener noreferrer" style="color:inherit;">Reddit</a>
+      <a href="https://www.reddit.com/user/BoardlyPK/" target="_blank" rel="noopener noreferrer" style="color:inherit;">Reddit</a>
       <a href="https://discord.gg/crgfsucar" target="_blank" rel="noopener noreferrer" style="color:inherit;">Discord</a>
       <a href="https://chat.whatsapp.com/L3EYfjDXFNOGTzZjAjRuvg" target="_blank" rel="noopener noreferrer" style="color:inherit;">WhatsApp Community</a>
     </nav>
