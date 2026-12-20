@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BANK_CAROUSEL_DWELL_MS, nextBankCarouselSnap } from '../components/dashboard/home/bankCarouselRotation';
+import { BANK_CAROUSEL_TAP_HOLD_MS, advanceBankCarousel } from '../components/dashboard/home/bankCarouselRotation';
 
-test('the gallery advances one reachable bank at a time with a readable pause', () => {
-  assert.equal(BANK_CAROUSEL_DWELL_MS, 6500);
-  assert.deepEqual(nextBankCarouselSnap([0, 225, 480], 0, 1), { index: 1, direction: 1 });
-  assert.deepEqual(nextBankCarouselSnap([0, 225, 480], 1, -1), { index: 0, direction: -1 });
+test('moves continuously in either direction and briefly holds after interaction', () => {
+  assert.equal(BANK_CAROUSEL_TAP_HOLD_MS, 4500);
+  assert.ok(advanceBankCarousel(12, 1, 400, 16).offset > 12);
+  assert.ok(advanceBankCarousel(12, -1, 400, 16).offset < 12);
 });
-test('the automatic slide reverses at either end without jumping', () => {
-  assert.deepEqual(nextBankCarouselSnap([0, 225, 480], 2, 1), { index: 1, direction: -1 });
-  assert.deepEqual(nextBankCarouselSnap([0, 225, 480], 0, -1), { index: 1, direction: 1 });
+test('reverses at both boundaries instead of jumping', () => {
+  const right = advanceBankCarousel(399.8, 1, 400, 16);
+  assert.equal(right.direction, -1);
+  assert.ok(right.offset > 399 && right.offset <= 400);
+  const left = advanceBankCarousel(.2, -1, 400, 16);
+  assert.equal(left.direction, 1);
+  assert.ok(left.offset >= 0 && left.offset < 1);
 });
-test('desktop clamped edges and non-scrollable lists never stall or scroll in place', () => {
-  assert.deepEqual(nextBankCarouselSnap([0, 0, 0, 200], 0, 1), { index: 3, direction: 1 });
-  assert.deepEqual(nextBankCarouselSnap([0, 200, 400, 400], 2, 1), { index: 1, direction: -1 });
-  assert.equal(nextBankCarouselSnap([0, 0], 0, 1), null);
-  assert.equal(nextBankCarouselSnap([], 0, 1), null);
+test('does not leap after a long frame or move a stationary desktop grid', () => {
+  assert.ok(advanceBankCarousel(100, 1, 400, 5000).offset < 102);
+  assert.deepEqual(advanceBankCarousel(0, 1, 0, 16), { offset: 0, direction: 1 });
 });

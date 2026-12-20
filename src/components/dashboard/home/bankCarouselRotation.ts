@@ -1,18 +1,18 @@
-export const BANK_CAROUSEL_DWELL_MS = 6500;
+export const BANK_CAROUSEL_TAP_HOLD_MS = 4500;
+const GLIDE_PX_PER_MS = .044;
 
-/** Bounce at real scroll edges, skipping cards that share the same clamped snap. */
-export function nextBankCarouselSnap(
-  positions: readonly number[],
-  current: number,
+/** Reflect at the actual scroll edges instead of jumping back to the first card. */
+export function advanceBankCarousel(
+  offset: number,
   direction: 1 | -1,
-): { index: number; direction: 1 | -1 } | null {
-  const origin = positions[current];
-  if (origin === undefined) return null;
-  const nearestInDirection = (step: 1 | -1) => {
-    for (let index = current + step; index >= 0 && index < positions.length; index += step) {
-      if (Math.abs(positions[index] - origin) >= 1) return { index, direction: step };
-    }
-    return null;
-  };
-  return nearestInDirection(direction) ?? nearestInDirection(direction === 1 ? -1 : 1);
+  max: number,
+  elapsedMs: number,
+): { offset: number; direction: 1 | -1 } {
+  if (max < 1) return { offset: 0, direction: 1 };
+  const current = Math.max(0, Math.min(max, offset));
+  const distance = Math.min(max, Math.max(0, Math.min(40, elapsedMs)) * GLIDE_PX_PER_MS);
+  const next = current + distance * direction;
+  if (next >= max) return { offset: 2 * max - next, direction: -1 };
+  if (next <= 0) return { offset: -next, direction: 1 };
+  return { offset: next, direction };
 }

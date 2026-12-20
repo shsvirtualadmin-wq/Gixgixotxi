@@ -9,7 +9,7 @@ import {
   normalizeUniversityLogoUrl,
 } from '@/components/ui/UniversityLogoBox';
 import { DashboardIcon } from './DashboardIcons';
-import { BANK_CAROUSEL_DWELL_MS, nextBankCarouselSnap } from './bankCarouselRotation';
+import { BANK_CAROUSEL_TAP_HOLD_MS, advanceBankCarousel } from './bankCarouselRotation';
 
 const FALLBACK_COLORS = [
   '#d71921',
@@ -262,8 +262,11 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
   const lastActiveIndex = useRef(0);
   const rotateDirection = useRef<1 | -1>(1);
   const scrollDirection = useRef<1 | -1>(1);
-  const [paused, setPaused] = useState(false);
-  const [hovering, setHovering] = useState(false);
+  const manualUntil = useRef(0);
+  const pressedPointer = useRef<number | null>(null);
+  const hovering = useRef(false);
+  const keyboardFocus = useRef(false);
+  const maxScrollRef = useRef(0);
   const [inView, setInView] = useState(false);
   const [hasScrollableSnaps, setHasScrollableSnaps] = useState(false);
   const [tabVisible, setTabVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
@@ -320,6 +323,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
       const cardWidth = firstCard.offsetWidth;
       const viewportWidth = track.clientWidth;
       const maxScroll = Math.max(0, track.scrollWidth - viewportWidth);
+      maxScrollRef.current = maxScroll;
       setHasScrollableSnaps(maxScroll >= 1);
       const step = cardWidth + gap;
       // Cards use center snaps; the first and last are clamped by the scrollport.
@@ -367,8 +371,8 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
     const track = trackRef.current;
     if (!track || !hasCards) return;
     const observer = new IntersectionObserver(([entry]) => {
-      setInView(Boolean(entry?.isIntersecting && entry.intersectionRatio >= .35));
-    }, { threshold: [.35] });
+      setInView(Boolean(entry?.isIntersecting && entry.intersectionRatio >= .2));
+    }, { threshold: [.2] });
     observer.observe(track);
     return () => observer.disconnect();
   }, [hasCards]);
@@ -385,34 +389,75 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
     };
   }, []);
 
-  const canRotate = hasScrollableSnaps && filteredUniversities.length > 1 && !reduceMotion;
+  const pauseAfterInteraction = useCallback(() => {
+    manualUntil.current = performance.now() + BANK_CAROUSEL_TAP_HOLD_MS;
+  }, []);
+
   useEffect(() => {
-    if (!canRotate || paused || hovering || !inView || !tabVisible) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      const modal = Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not([aria-hidden="true"]), [data-fullscreen-modal="true"]'))
-        .some(element => element.getClientRects().length > 0 && window.getComputedStyle(element).visibility !== 'hidden');
-      if (modal) return;
-      const next = nextBankCarouselSnap(snapPositions.current, lastActiveIndex.current, rotateDirection.current);
-      if (!next) return;
+    const release = (event: PointerEvent) => {
+      if (event.pointerId !== pressedPointer.current) return;
+      pressedPointer.current = null;
+      pauseAfterInteraction();
+    };
+    const blur = () => {
+      if (pressedPointer.current !== null) pauseAfterInteraction();
+      pressedPointer.current = null;
+      hovering.current = false;
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('blur', blur);
+    };
+  }, [pauseAfterInteraction]);
+
+  const canGlide = hasScrollableSnaps && filteredUniversities.length > 1 && !reduceMotion;
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || !canGlide || !inView || !tabVisible) return;
+    let frame = 0;
+    let idle = 0;
+    let previousTime = 0;
+    let previousOffset = 0;
+    let nextModalCheck = 0;
+    let modal = false;
+
+    function glide(now: number) {
+      if (!track) return;
+      if (now >= nextModalCheck) {
+        modal = Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not([aria-hidden="true"]), [data-fullscreen-modal="true"]'))
+          .some(element => element.getClientRects().length > 0 && window.getComputedStyle(element).visibility !== 'hidden');
+        nextModalCheck = now + 250;
+      }
+      if (document.hidden || modal || hovering.current || keyboardFocus.current ||
+        pressedPointer.current !== null || now < manualUntil.current) {
+        previousTime = 0;
+        idle = window.setTimeout(() => { frame = window.requestAnimationFrame(glide); }, 100);
+        return;
+      }
+      const actualOffset = scrollDirection.current * track.scrollLeft;
+      if (!previousTime || Math.abs(actualOffset - previousOffset) > 2) previousOffset = actualOffset;
+      const next = advanceBankCarousel(previousOffset, rotateDirection.current,
+        maxScrollRef.current, previousTime ? now - previousTime : 0);
       rotateDirection.current = next.direction;
-      scrollToIndex(next.index);
-    }, BANK_CAROUSEL_DWELL_MS);
-    return () => window.clearInterval(timer);
-  }, [canRotate, paused, hovering, inView, tabVisible, selectedCategory, scrollToIndex]);
+      previousTime = now;
+      previousOffset = next.offset;
+      const left = scrollDirection.current * Math.round(next.offset);
+      if (left !== track.scrollLeft) track.scrollLeft = left;
+      frame = window.requestAnimationFrame(glide);
+    }
+    frame = window.requestAnimationFrame(glide);
+    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(idle); };
+  }, [canGlide, inView, tabVisible, selectedCategory]);
 
   return (
     <section aria-label="University test banks">
       <div className="db-sh">
         <h2>University test banks</h2>
-        <div className="flex shrink-0 items-center gap-2">
-          <span>{filteredUniversities.length} {filteredUniversities.length === 1 ? 'bank' : 'banks'}</span>
-          {canRotate && (
-            <button type="button" aria-label={paused ? 'Play university carousel' : 'Pause university carousel'}
-              className="min-h-11 rounded-lg px-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-              onClick={() => setPaused(value => !value)}>{paused ? 'Play' : 'Pause'}</button>
-          )}
-        </div>
+        <span>{filteredUniversities.length} {filteredUniversities.length === 1 ? 'bank' : 'banks'}</span>
       </div>
       <p className="db-sub">Pick your target university to start practicing MCQs.</p>
       <div className="grid grid-cols-2 sm:grid-cols-6 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 mb-4" role="group" aria-label="Filter university banks by category">
@@ -433,7 +478,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
               setSelectedCategory(value);
               setActiveBank(0);
               rotateDirection.current = 1;
-              setPaused(true);
+              pauseAfterInteraction();
               trackRef.current?.scrollTo({ left: 0, behavior: 'instant' });
             }}
           >
@@ -487,11 +532,16 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
             ref={trackRef}
             className="db-car"
             onScroll={handleScroll}
-            onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovering(true); }}
-            onPointerLeave={(event) => { if (event.pointerType === 'mouse') setHovering(false); }}
-            onPointerDown={() => setPaused(true)}
-            onFocusCapture={() => setPaused(true)}
-            onWheel={(event) => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey) setPaused(true); }}
+            style={canGlide ? { scrollSnapType: 'none' } : undefined}
+            onPointerEnter={(event) => { if (event.pointerType === 'mouse') hovering.current = true; }}
+            onPointerLeave={(event) => { if (event.pointerType === 'mouse') hovering.current = false; }}
+            onPointerDown={(event) => {
+              if (event.isPrimary) pressedPointer.current = event.pointerId;
+              pauseAfterInteraction();
+            }}
+            onFocusCapture={(event) => { keyboardFocus.current = event.target.matches(':focus-visible'); }}
+            onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) keyboardFocus.current = false; }}
+            onWheel={(event) => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey) pauseAfterInteraction(); }}
           >
             {filteredUniversities.map((uni, idx) => (
               <UniversityBankCard
@@ -513,8 +563,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
                   type="button"
                   aria-label={uni.name}
                   aria-current={idx === activeIndex ? 'true' : undefined}
-                  onClick={() => { setPaused(true); scrollToIndex(idx); }}
-                  onFocus={() => setPaused(true)}
+                  onClick={() => { pauseAfterInteraction(); scrollToIndex(idx); }}
                 />
               ))}
             </div>
