@@ -483,8 +483,10 @@ export async function downloadCommonsAttachment(file: {
   url?: string;
   r2Key?: string;
   downloadUrl?: string;
+  expectedUid?: string;
+  onPdfReady?: (pdf: Blob) => void;
+  signal?: AbortSignal;
 }): Promise<void> {
-  const { token } = await ensureAuthenticatedUser(undefined, false);
   const r2Key =
     file.r2Key ||
     extractR2KeyFromUrl(file.downloadUrl || '') ||
@@ -501,27 +503,48 @@ export async function downloadCommonsAttachment(file: {
     throw new Error('Download link is missing.');
   }
 
-  const resp = await fetch(downloadEndpoint, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!resp.ok) {
-    const errData = await resp.json().catch(() => ({}));
-    console.error('[CommonsDownload] Download failed:', {
-      status: resp.status,
-      r2Key,
-      error: errData,
+  const endpoint = new URL(downloadEndpoint, window.location.origin);
+  if (endpoint.origin !== window.location.origin) throw new Error('Invalid download origin.');
+  if (!auth.currentUser) await auth.authStateReady();
+  const uid = file.expectedUid ?? auth.currentUser?.uid;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  file.signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, 90000);
+  const checkSession = () => {
+    if (file.signal?.aborted || controller.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+    if (!uid || auth.currentUser?.uid !== uid) throw new Error('Account changed');
+  };
+  const request = async (refresh: boolean) => {
+    checkSession();
+    const { token } = await ensureAuthenticatedUser(uid, refresh);
+    checkSession();
+    return fetch(endpoint.href, {
+      signal: controller.signal,
+      redirect: 'error',
+      headers: { Authorization: `Bearer ${token}` },
     });
+  };
+  let blob: Blob;
+  try {
+    let resp = await request(false);
     if (resp.status === 401) {
-      throw new Error('Please sign in again');
+      await resp.body?.cancel().catch(() => {});
+      resp = await request(true);
     }
-    throw new Error(errData?.error || 'Could not download file. Please try again.');
+    if (resp.status === 401) throw new Error('Please sign in again');
+    if (!resp.ok) throw new Error('Could not download file. Please try again.');
+    blob = await resp.blob();
+    checkSession();
+    if (file.onPdfReady) {
+      const header = await blob.slice(0, 5).text();
+      checkSession();
+      if (header === '%PDF-') file.onPdfReady(blob.slice(0, blob.size, 'application/pdf'));
+    }
+  } finally {
+    clearTimeout(timer);
+    file.signal?.removeEventListener('abort', cancel);
   }
-
-  const blob = await resp.blob();
   const blobUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = blobUrl;
