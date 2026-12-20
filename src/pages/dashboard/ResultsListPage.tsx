@@ -257,7 +257,7 @@ export function ResultsListPage() {
           </div>
         </section>
       )}
-      {user && <details className="glass rounded-2xl p-4 sm:p-5 space-y-3 text-sm min-w-0 [overflow-wrap:anywhere]" open={params.has('study')}
+      {user && <details className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3 text-sm min-w-0 [overflow-wrap:anywhere]" open={params.has('study')}
         onToggle={e => {
           const open = e.currentTarget.open;
           if (open === params.has('study')) return;
@@ -266,7 +266,7 @@ export function ResultsListPage() {
           else next.delete('study');
           setParams(next,{replace:true});
         }}>
-        <summary className="font-bold cursor-pointer py-2">Study plan · Progress · Mistake vault</summary>
+        <summary className="font-bold cursor-pointer min-h-11 py-3">Study plan · Progress · Mistake vault</summary>
         {params.has('study') && !loading && <StudyReview key={user.uid} uid={user.uid} attempts={attempts} name={studentFallbackName} />}
       </details>}
       {view !== 'grand' && <label className="text-sm font-semibold">Practice exam
@@ -283,7 +283,7 @@ export function ResultsListPage() {
       <div className="flex flex-wrap gap-2" role="group"  aria-label={t('test.resultsTitle')}>
         {Object.entries({all: t('common.all'), practice: t('nav.practice'), grand: t('nav.grandLine'), review: 'Review missed'}).map(([key,label]) => (
           <button type="button" key={key} aria-pressed={key === view}
-            className="rounded-full border border-current px-3 py-2 text-sm font-semibold aria-pressed:bg-[var(--accent)] aria-pressed:text-white motion-safe:active:scale-95 transition-transform motion-reduce:transition-none"
+            className="min-h-11 rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-semibold aria-pressed:bg-[var(--surface-2)] aria-pressed:border-[var(--accent)] aria-pressed:text-[var(--accent-text)] motion-safe:active:scale-95 transition-transform motion-reduce:transition-none"
             onClick={() => setParams(prev => {
               const next = new URLSearchParams(prev);
               if (key === 'all') next.delete('view');
@@ -296,13 +296,9 @@ export function ResultsListPage() {
       {waiting && <LineLoader context="results" variant="section" />}
       {/* Aggregate Stats Bar */}
       <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-          gap: 8,
-        }}
+        className="grid grid-cols-1 min-[480px]:grid-cols-3 gap-2 [&>*]:min-w-0 max-[479px]:[&>*]:flex max-[479px]:[&>*]:items-center max-[479px]:[&>*]:justify-between max-[479px]:[&>*]:gap-3"
       >
-        <GlassCard style={{ padding: 'clamp(6px, 2vw, 20px)', overflowWrap: 'anywhere' }}>
+        <GlassCard style={{ padding: 'clamp(12px, 2vw, 20px)', overflowWrap: 'anywhere', boxShadow: 'none', background: 'var(--surface)', border: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', color: 'var(--text-muted)', marginBottom: 8 }}>
             <BarChart2 size={16} />
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('dashboard.testsCompleted')}</span>
@@ -312,7 +308,7 @@ export function ResultsListPage() {
           </span>
         </GlassCard>
 
-        <GlassCard style={{ padding: 'clamp(6px, 2vw, 20px)', overflowWrap: 'anywhere' }}>
+        <GlassCard style={{ padding: 'clamp(12px, 2vw, 20px)', overflowWrap: 'anywhere', boxShadow: 'none', background: 'var(--surface)', border: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', color: 'var(--text-muted)', marginBottom: 8 }}>
             <CheckCircle size={16} />
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{view === 'grand' ? t('dashboard.accuracy') : 'Avg. score'}</span>
@@ -329,7 +325,7 @@ export function ResultsListPage() {
           </span>
         </GlassCard>
 
-        <GlassCard style={{ padding: 'clamp(6px, 2vw, 20px)', overflowWrap: 'anywhere' }}>
+        <GlassCard style={{ padding: 'clamp(12px, 2vw, 20px)', overflowWrap: 'anywhere', boxShadow: 'none', background: 'var(--surface)', border: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', color: 'var(--text-muted)', marginBottom: 8 }}>
             <Clock size={16} />
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('test.correct')}</span>
@@ -435,7 +431,7 @@ export function ResultsListPage() {
                       <PdfDownloadButton
                         variant="secondary"
                         label="PDF"
-                        className="text-xs py-1.5 px-3 h-8 font-semibold"
+                        className="text-xs py-2 px-3 min-h-11 font-semibold"
                         onDownload={async (onProgress, signal) => {
                           if (!glAtt.testId) return;
                           const { downloadDrillResultPdfByTestId } = await import(
@@ -457,7 +453,7 @@ export function ResultsListPage() {
                         <PdfDownloadButton
                           variant="outline"
                           label="Answer Key"
-                          className="text-xs py-1.5 px-3 h-8 font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
+                          className="text-xs py-2 px-3 min-h-11 font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                           onDownload={async (onProgress, signal) => {
                             if (!glAtt.testId) return;
                             const { downloadDrillResultPdfByTestId } = await import(
