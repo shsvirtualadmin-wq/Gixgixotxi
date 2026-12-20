@@ -610,7 +610,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Only confirmed public profile snapshots and committed follow operations provide counters.
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
-  const [followsError, setFollowsError] = useState<string | null>(null);
+  const [followActionError, setFollowActionError] = useState<string | null>(null);
   const [followersCount, setFollowersCount] = useState<number | null>(() => {
     if (previewMode) return toSafeCount(propData?.followersCount);
     return null;
@@ -1431,17 +1431,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (previewMode) return;
     setFollowersCount(null);
     setFollowingCount(null);
+    setFollowActionError(null);
   }, [uid, previewMode]);
 
   // Membership is independent of the displayed totals.
   const currentUserUid = currentUser?.uid ?? null;
   const loadFollows = useCallback(
-    async (forceRefresh = false) => {
+    async () => {
       if (!uid || isGuest || previewMode) return;
       if (authStatus === 'loading') return;
 
       const reqId = ++followsReqIdRef.current;
-      setFollowsError(null);
       followsAbortRef.current?.abort();
       const controller = new AbortController();
       followsAbortRef.current = controller;
@@ -1451,7 +1451,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       try {
         const status = currentUserUid && !isOwnProfile
-          ? withTimeout(checkIsFollowing(currentUserUid, uid, { forceRefresh }), PROFILE_REQUEST_TIMEOUT_MS, 'Follow status')
+          ? withTimeout(checkIsFollowing(currentUserUid, uid), PROFILE_REQUEST_TIMEOUT_MS, 'Follow status')
               .then((following) => {
                 if (followsReqIdRef.current === reqId) setIsFollowing(following);
               }, () => {})
@@ -1462,14 +1462,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           if (!page.partial) followFirstPages.current[direction] = { uid, viewer: currentUserUid ?? undefined, timestamp: Date.now(), page };
           applyFollowEvidence(direction, page);
         });
-        const results = await Promise.allSettled([...counts, status]);
-        if (results.slice(0, 2).some((result) => result.status === 'rejected')) {
-          throw new Error('Follow totals temporarily unavailable');
-        }
-      } catch {
-        if (followsReqIdRef.current === reqId) {
-          setFollowsError(tRef.current('profile.followsRefreshError'));
-        }
+        // A background read is best-effort. Keep any confirmed counts; a
+        // foreground list request owns its own error and Retry button.
+        await Promise.allSettled([...counts, status]);
       } finally {
         window.clearTimeout(timer);
         if (followsAbortRef.current === controller) followsAbortRef.current = null;
@@ -1479,7 +1474,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   );
 
   useEffect(() => {
-    void loadFollows(false);
+    void loadFollows();
     return () => {
       followsReqIdRef.current += 1;
       followsAbortRef.current?.abort();
@@ -1489,14 +1484,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // 3. Real-time listener for publicProfiles/{uid} (merges cleanly without causing reload flicker)
   useEffect(() => {
     if (!uid || isGuest || previewMode) return;
-    const fail = () => setFollowsError(tRef.current('profile.followsRefreshError'));
-    const timer = window.setTimeout(fail, PROFILE_REQUEST_TIMEOUT_MS);
     let lastCounters: [number | null, number | null] | undefined;
     const unsub = observeProfileDocument(
       'publicProfiles', uid,
       (snap) => {
-        window.clearTimeout(timer);
-        if (!snap.exists()) { fail(); return; }
+        if (!snap.exists()) return;
         const data = snap.data();
         const followers = knownCounter(data.followersCount);
         const following = knownCounter(data.followingCount);
@@ -1510,10 +1502,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         };
         setFollowersCount(resolveCount('followers', followers));
         setFollowingCount(resolveCount('following', following));
-        if (followers !== null && following !== null) setFollowsError(null);
         if (countersChanged) {
           followFirstPages.current = {};
-          void loadFollows(false);
+          void loadFollows();
         }
         setProfile((prev) => {
           if (!prev) return prev;
@@ -1567,10 +1558,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           writeCachedProfile(uid, next);
           return next;
         });
-      },
-      () => { window.clearTimeout(timer); fail(); }
+      }
     );
-    return () => { window.clearTimeout(timer); unsub(); };
+    return unsub;
   }, [uid, isGuest, previewMode, loadFollows]);
 
   // 4. Keep own profile synced live with AuthContext & WalletContext (zero loading spinner!)
@@ -1697,7 +1687,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
     followsReqIdRef.current += 1;
     setFollowLoading(true);
-    setFollowsError(null);
+    setFollowActionError(null);
     try {
       const result = isFollowing
         ? await withTimeout(
@@ -1729,7 +1719,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       delete followEvidence.current.followers;
       delete followFirstPages.current.followers;
       setFollowersCount(result.followersCount);
-      void loadFollows(false);
+      void loadFollows();
       setProfile((prev) => {
         if (!prev) return prev;
         const next = { ...prev, followersCount: result.followersCount };
@@ -1742,7 +1732,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         err instanceof Error && err.message
           ? err.message
           : tRef.current('profile.followsRefreshError');
-      setFollowsError(message);
+      setFollowActionError(message);
     } finally {
       setFollowLoading(false);
     }
@@ -2933,17 +2923,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
 
-            {followsError && (
-              <div className="mt-2 flex items-center justify-between text-[12px] text-[var(--text-muted)] px-1">
-                <span>{followsError}</span>
-                <button
-                  type="button"
-                  onClick={() => void loadFollows(true)}
-                  className="text-[var(--accent)] font-medium hover:underline cursor-pointer"
-                >
-                  {t('common.retry')}
-                </button>
-              </div>
+            {followActionError && (
+              <p role="alert" className="mt-2 px-1 text-[12px] text-[var(--text-muted)]">
+                {followActionError}
+              </p>
             )}
 
             {/* Action Buttons: zero truncation or clipping at 360px */}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { resolveProfileFollowPage } from '../src/utils/profileFollowPage.ts';
 
 const owner = 'profile-owner';
@@ -42,4 +43,15 @@ test('pagination preserves independent cursors without treating the first page a
   const r = resolveProfileFollowPage(owner, mirror(['one'], 10), {ids: ['two'], next: 'after-two'}, first);
   assert.deepEqual(r.next, {offset: 10, after: 'after-two'});
   assert.equal(r.exactTotal, null);
+});
+
+
+test('background follow reads cannot set a visible action error; opened lists still offer retry', () => {
+  const profile = readFileSync(new URL('../src/components/profile/ProfileView.tsx', import.meta.url), 'utf8');
+  const background = profile.slice(profile.indexOf('const loadFollows ='), profile.indexOf('// 4. Keep own profile synced'));
+  assert.match(background, /Promise\.allSettled/);
+  assert.doesNotMatch(background, /setFollowActionError|setFollowListError|followsRefreshError/);
+  assert.match(profile, /followListError && followListUsers\.length === 0/);
+  assert.match(profile, /openFollowList\(followListModal, \{ forceRefresh: true \}\)/);
+  assert.match(profile, /setFollowActionError\(message\)/);
 });
