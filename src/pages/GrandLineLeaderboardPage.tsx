@@ -170,13 +170,13 @@ export const GrandLineLeaderboardPage: React.FC = () => {
           ]}
         />
 
-        <section className="captain-glass-panel p-5 sm:p-8 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="section-chip-red mb-3">
+            <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wider text-[var(--accent-text)] mb-2">
               <Sparkles size={13} />
               <span>LIVE STANDINGS</span>
             </div>
-            <h1 className="font-dot text-2xl sm:text-4xl font-bold text-[var(--text)] mb-2">
+            <h1 className="font-heading tracking-tight text-2xl sm:text-3xl font-bold text-[var(--text)] mb-2">
               Boardly Arena Top Scorers
             </h1>
             <p className="text-sm text-[var(--muted)]">
@@ -185,15 +185,15 @@ export const GrandLineLeaderboardPage: React.FC = () => {
           </div>
           <Link
             to="/grand-line"
-            className="btn-primary min-h-[44px] px-5 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 self-start sm:self-auto"
+            className="btn-primary w-full sm:w-auto min-h-[44px] px-5 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 self-start sm:self-auto"
           >
             <span>Browse Public Tests</span>
             <ArrowRight size={14} />
           </Link>
         </section>
 
-        <section className="captain-glass-panel p-3 sm:p-6 mb-6 overflow-hidden">
-          <div className="flex items-center justify-between gap-2 mb-4 px-1 sm:px-0">
+        <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-6 mb-6 overflow-hidden">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-4 px-1 sm:px-0">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
               GLOBAL TOP PERFORMERS
             </h2>
@@ -209,7 +209,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <div
                   key={i}
-                  className="ranking-glass-row min-h-[64px] flex items-center justify-between gap-2.5 p-2.5 sm:px-4 sm:py-3.5 animate-pulse"
+                  className="rounded-2xl border border-[var(--border)] min-h-[88px] sm:min-h-[68px] flex items-center justify-between gap-2.5 p-2.5 sm:px-4 sm:py-3.5 motion-safe:animate-pulse"
                 >
                   <div className="flex items-center gap-2 sm:gap-3.5 min-w-0 flex-1">
                     <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[var(--border)] shrink-0" />
@@ -299,17 +299,17 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                 return (
                   <div
                     key={`${uid || displayName}-${idx}`}
-                    className={`ranking-glass-row min-h-[64px] sm:min-h-[68px] flex items-center justify-between gap-2 sm:gap-3 px-2.5 py-2.5 sm:px-4 sm:py-3.5 ${
-                      isCurrentUser ? 'ranking-glass-row--highlight' : ''
+                    className={`rounded-2xl border min-h-[88px] sm:min-h-[68px] flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 px-2.5 py-2.5 sm:px-4 sm:py-3.5 ${
+                      isCurrentUser ? 'border-[var(--accent)] bg-[var(--surface-2)]' : 'border-[var(--border)] bg-[var(--surface)]'
                     }`}
                   >
                     <div className="flex items-center gap-2 sm:gap-3.5 min-w-0 flex-1">
                       <span
-                        className={`${getRankBadgeClass(rank)} !w-6 !h-6 !text-[10px] sm:!w-8 sm:!h-8 sm:!text-xs shrink-0`}
+                        className={`${getRankBadgeClass(rank)} !w-auto min-w-8 px-1 !h-8 !text-[11px] font-semibold tabular-nums sm:!text-xs shrink-0`}
                       >
                         #{rank}
                       </span>
-                      <div className="w-9 h-9 sm:w-[44px] sm:h-[44px] shrink-0 flex items-center justify-center">
+                      <div className="w-[38px] h-[38px] sm:w-[44px] sm:h-[44px] shrink-0 flex items-center justify-center">
                         <BoardlyAvatar
                           uid={uid || `${rank}-${displayName}`}
                           name={displayName}
@@ -319,8 +319,8 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-                          <span className="text-[13px] sm:text-sm font-bold text-[var(--text)] truncate min-w-0">
+                        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0">
+                          <span className="text-sm font-bold text-[var(--text)] max-w-full [overflow-wrap:anywhere] min-w-0">
                             {displayName}
                           </span>
                           <UserBadges
@@ -329,7 +329,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                             size={15}
                           />
                           {isCurrentUser && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent text-white shrink-0">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--surface)] text-[var(--accent-text)] shrink-0">
                               You
                             </span>
                           )}
@@ -339,13 +339,13 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                         </p>
                       </div>
                     </div>
-                    <div className="text-right shrink-0 whitespace-nowrap tabular-nums pl-1 sm:pl-2">
+                    <div className="flex items-center justify-between flex-wrap gap-x-2 border-t border-[var(--border)] pt-2 sm:block sm:border-0 sm:pt-0 sm:text-right sm:shrink-0 tabular-nums sm:pl-2">
                       <span className="text-xs sm:text-sm font-bold font-mono text-[var(--text)] block whitespace-nowrap">
                         {entry.totalQuestions > 0
                           ? `${entry.score}/${entry.totalQuestions}`
                           : `${entry.score}`}
                       </span>
-                      <span className="text-[11px] font-bold text-accent-text block whitespace-nowrap mt-0.5">
+                      <span className="text-sm font-bold text-accent-text block whitespace-nowrap sm:mt-0.5">
                         {displayPercentage}
                       </span>
                     </div>
@@ -357,7 +357,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
         </section>
 
         {tests.length > 0 && (
-          <section className="captain-glass-panel p-5 sm:p-6">
+          <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] mb-4">
               ACTIVE BOARDLY ARENA TESTS
             </h2>
@@ -368,10 +368,10 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                   <Link
                     key={t.id}
                     to={`/grand-line/test/${buildEntitySlug(t.id, t.title)}`}
-                    className="captain-glass-card captain-glass-card--interactive p-4 sm:p-5 h-full min-h-[112px] flex flex-col justify-between gap-2"
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] transition-colors min-w-0 [overflow-wrap:anywhere] p-4 sm:p-5 h-full min-h-[112px] flex flex-col justify-between gap-2"
                   >
                     <div className="space-y-1.5 min-w-0">
-                      <span className="inline-block text-[10px] font-heading font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-accent/12 text-accent-text">
+                      <span className="inline-block text-[10px] font-heading font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[var(--surface-2)] text-accent-text">
                         {t.subject}
                       </span>
                       <h3 className="font-sans text-sm sm:text-base font-bold text-[var(--text)] leading-snug line-clamp-2">
