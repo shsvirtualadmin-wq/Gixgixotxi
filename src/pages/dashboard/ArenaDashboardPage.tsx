@@ -13,6 +13,8 @@ import { Award, Compass, ArrowRight, AlertCircle } from 'lucide-react';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { AdSlot } from '@/components/AdSlot';
 
+const accuracy = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
+
 export function ArenaDashboardPage() {
   const { user } = useAuth();
   const { openProfile } = useProfileModal();
@@ -29,6 +31,12 @@ export function ArenaDashboardPage() {
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [leaderboardRetryKey, setLeaderboardRetryKey] = useState(0);
+
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const rows = leaderboard.map((item, index) => ({ item, rank: item.rank ?? index + 1 }))
+    .filter(({ item }) => !term || [item.displayName, item.lastTestTitle]
+      .some(value => value?.toLowerCase().includes(term)));
 
   useEffect(() => {
     if (activeTab !== 'leaderboard') return;
@@ -82,8 +90,8 @@ export function ArenaDashboardPage() {
 
       {/* ── TAB 1: LEADERBOARD ─────────────────────────────────────────────── */}
       {activeTab === 'leaderboard' && (
-        <Card className="p-6">
-          <div className="flex items-center justify-between pb-4 border-b border-[var(--border)]">
+        <Card className="p-3 sm:p-6">
+          <div className="flex flex-wrap gap-2 items-center justify-between pb-4 border-b border-[var(--border)]">
             <div>
               <span className="badge-pill mb-1">Verified National Rankings</span>
               <h2
@@ -93,7 +101,7 @@ export function ArenaDashboardPage() {
                 National Entrance Leaderboard
               </h2>
             </div>
-            <span className="text-xs text-[var(--text-muted)] font-heading">Overall accuracy</span>
+            <span className="text-xs text-[var(--text-muted)] font-heading">Accuracy · Correct answers</span>
           </div>
 
           {loadingLeaderboard ? (
@@ -125,25 +133,45 @@ export function ArenaDashboardPage() {
               <ArenaPodium entries={leaderboard.map((item, index) => ({
                 rank: item.rank ?? index + 1,
                 name: item.displayName || 'Student',
-                result: new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(item.bestPercentage / 100),
+                result: accuracy.format(item.bestPercentage / 100),
               }))} />
-              {leaderboard.map((item, index) => {
+              <div className="relative mt-2">
+                <input aria-label="Search leaderboard by student or exam" value={query}
+                  onChange={event => setQuery(event.target.value)}
+                  placeholder="Find a student or exam"
+                  className="w-full min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-3 pr-16 text-base text-[var(--text)] focus:border-[var(--accent)]" />
+                {query && <button type="button" onClick={() => setQuery('')}
+                  className="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-[var(--accent-text)]">Clear</button>}
+              </div>
+              <p role="status" className="px-1 py-1 text-xs text-[var(--text-muted)]">
+                {term ? rows.length ? `${rows.length} of ${leaderboard.length} students · National ranks shown`
+                  : 'No matches in this list. Try another name or exam.' : `Top ${leaderboard.length} · National rankings`}
+              </p>
+              {rows.map(({ item, rank }) => {
                 const isCurrentUser = item.uid === user?.uid;
-                const rankNum = String(item.rank ?? index + 1).padStart(2, '0');
+                const rankNum = String(rank).padStart(2, '0');
 
                 return (
                   <div
                     key={item.uid}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openProfile(item.uid);
+                      }
+                    }}
                     onClick={() => openProfile(item.uid)}
-                    className={`p-3.5 sm:p-4 rounded-2xl flex items-center justify-between transition-colors cursor-pointer hover:border-[var(--red)] ${
+                    className={`p-2.5 sm:p-4 rounded-2xl grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2 items-center focus-visible:outline-[var(--accent)] transition-colors cursor-pointer hover:border-[var(--accent)] ${
                       isCurrentUser
-                        ? 'bg-[var(--surface-2)] border-2 border-[var(--accent)] shadow-sm'
+                        ? 'bg-[var(--surface-2)] border-2 border-[var(--accent)]'
                         : 'bg-[var(--surface)] border border-[var(--border)]'
                     }`}
                     title={isCurrentUser ? 'View your profile' : `View ${item.displayName}'s profile`}
                   >
-                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                      <span className="font-heading font-bold text-base sm:text-lg text-[var(--text-muted)] w-7 shrink-0 text-left">
+                    <div className="flex items-center gap-1.5 sm:gap-4 min-w-0">
+                      <span className="font-heading font-bold text-base sm:text-lg text-[var(--text-muted)] w-6 shrink-0 text-left tabular-nums">
                         {rankNum}
                       </span>
 
@@ -177,13 +205,17 @@ export function ArenaDashboardPage() {
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
+                    <div className="text-right shrink-0 tabular-nums">
                       <div className="font-heading font-bold text-sm sm:text-base text-[var(--text)]">
-                        {new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(item.bestPercentage / 100)}
+                        {accuracy.format(item.bestPercentage / 100)}
                       </div>
                       <div className="font-heading text-[10px] text-[var(--text-muted)]">
-                        {item.totalScore}/{item.totalQuestions} correct
+                        {item.totalQuestions > 0 ? `${item.totalScore}/${item.totalQuestions} correct` : '—'}
                       </div>
+                    </div>
+                    <div aria-hidden="true" className="col-span-2 h-1 overflow-hidden rounded-full bg-[var(--surface-2)]">
+                      <div className="h-full rounded-full bg-[var(--accent)] motion-safe:transition-[width] motion-safe:duration-300"
+                        style={{ width: `${Math.min(100, Math.max(0, item.bestPercentage))}%` }} />
                     </div>
                   </div>
                 );
