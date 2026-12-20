@@ -11,7 +11,6 @@ import {
   ThumbsUp,
   Trash2,
   UserPlus,
-  X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -194,7 +193,9 @@ const AccountBookmarks: React.FC = () => {
     });
   }, [posts, normalizedQuery]);
 
-  const totalCount = formulas.length + posts.length;
+  const totalCount = filteredFormulas.length + filteredPosts.length;
+  const otherMatches = activeTab === 'posts' ? filteredFormulas.length : activeTab === 'formulas' ? filteredPosts.length : 0;
+  const category = activeTab === 'all' ? 'bookmarks' : activeTab;
   const visibleFormulas = activeTab === 'posts' ? [] : filteredFormulas;
   const visiblePosts = activeTab === 'formulas' ? [] : filteredPosts;
   const visibleCount = visibleFormulas.length + visiblePosts.length;
@@ -253,15 +254,17 @@ const AccountBookmarks: React.FC = () => {
       <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-3 sm:p-6">
         <div className="flex items-start justify-between gap-2 sm:gap-4">
           <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--accent-text)] hidden sm:flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
               <Bookmark size={21} />
             </div>
             <div className="min-w-0 flex-1">
               <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight">
                 Bookmarks
               </h1>
-              <p className="text-sm text-[var(--muted)] mt-0.5">
-                Saved formulas and Commons posts.
+              <p role="status" className="text-sm text-[var(--muted)] mt-0.5">
+                {loading || isGuest || visibleListUnavailable ? 'Saved formulas and Commons posts.'
+                  : normalizedQuery ? `${visibleCount} ${visibleCount === 1 ? 'match' : 'matches'} in ${activeTab === 'all' ? 'all bookmarks' : category}`
+                  : `${visibleCount} saved ${visibleCount === 1 ? category.slice(0, -1) : category}`}
               </p>
             </div>
           </div>
@@ -271,12 +274,16 @@ const AccountBookmarks: React.FC = () => {
         {/* Tabs & Search */}
         {!isGuest && (
           <div className="mt-5 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] w-full lg:w-auto lg:flex-1 lg:min-w-[320px]">
+            <div className="relative isolate grid grid-cols-3 p-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] w-full lg:w-auto lg:flex-1 lg:min-w-[320px]">
+              <span aria-hidden="true"
+                className="absolute inset-y-1 left-1 z-0 rounded-xl bg-[var(--accent)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+                style={{ width: 'calc((100% - 0.5rem) / 3)', transform: `translateX(${activeTab === 'all' ? 0 : activeTab === 'formulas' ? 100 : 200}%)` }}
+              />
               {(
                 [
                   { id: 'all', label: 'All', count: loading || loadWarning ? '—' : totalCount },
-                  { id: 'formulas', label: 'Formulas', count: loading || formulaList.unavailable ? '—' : formulas.length },
-                  { id: 'posts', label: 'Posts', count: loading || postList.unavailable ? '—' : posts.length },
+                  { id: 'formulas', label: 'Formulas', count: loading || formulaList.unavailable ? '—' : filteredFormulas.length },
+                  { id: 'posts', label: 'Posts', count: loading || postList.unavailable ? '—' : filteredPosts.length },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -286,16 +293,16 @@ const AccountBookmarks: React.FC = () => {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`min-w-0 min-h-11 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex flex-col sm:flex-row justify-center items-center gap-0.5 sm:gap-1 ${
+                    className={`relative z-10 min-w-0 min-h-11 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex flex-col sm:flex-row justify-center items-center gap-0.5 sm:gap-1 ${
                       active
-                        ? 'bg-[var(--card)] text-[var(--accent-text)] ring-1 ring-inset ring-[var(--border)]'
+                        ? 'text-white'
                         : 'text-[var(--muted)] hover:text-[var(--text)]'
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
                       className={`tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
-                        active ? 'bg-[var(--surface-2)] text-[var(--text)]' : 'bg-[var(--card)] text-[var(--muted)]'
+                        active ? 'bg-white/20 text-white' : 'bg-[var(--card)] text-[var(--muted)]'
                       }`}
                     >
                       {tab.count}
@@ -314,18 +321,18 @@ const AccountBookmarks: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search saved formulas or posts…"
+                placeholder="Search bookmarks…"
                 aria-label="Search bookmarks"
-                className="w-full min-h-11 pl-9 pr-11 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--accent)]/60 transition-colors"
+                className="w-full min-h-11 pl-9 pr-16 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--accent)]/60 transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-0 top-1/2 -translate-y-1/2 grid place-items-center w-11 h-11 rounded-lg text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 grid place-items-center w-16 h-11 rounded-lg text-xs font-semibold text-[var(--accent-text)] hover:text-[var(--text)] cursor-pointer"
                 >
-                  <X size={14} />
+                  Clear
                 </button>
               )}
             </div>
@@ -412,17 +419,23 @@ const AccountBookmarks: React.FC = () => {
           </div>
           <div className="max-w-md mx-auto space-y-1.5">
             <h2 className="font-heading text-xl font-bold text-[var(--text)]">
-              {visibleListUnavailable ? 'Bookmarks could not be checked' : normalizedQuery ? 'No matching bookmarks' : 'Nothing bookmarked yet'}
+              {visibleListUnavailable ? 'Bookmarks could not be checked' : normalizedQuery ? 'No matching bookmarks' : `No saved ${category} yet`}
             </h2>
             <p className="text-sm text-[var(--muted)]">
               {visibleListUnavailable
                 ? 'Try again to check your saved items.'
                 : normalizedQuery
-                ? `No saved formulas or posts matched "${searchQuery.trim()}".`
+                ? `No saved ${category} matched "${searchQuery.trim()}".`
                 : 'Bookmark high-yield formulas in the Formula Vault or save helpful study notes in Boardly Commons to find them quickly here.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            {otherMatches > 0 && (
+              <button type="button" onClick={() => setActiveTab('all')}
+                className="min-h-11 rounded-xl border border-[var(--border)] px-4 text-sm font-semibold text-[var(--accent-text)]">
+                Show {otherMatches} saved {activeTab === 'posts' ? 'formula' : 'post'}{otherMatches === 1 ? '' : 's'}
+              </button>
+            )}
             {normalizedQuery ? (
               <button
                 type="button"
@@ -480,7 +493,7 @@ const AccountBookmarks: React.FC = () => {
                   return (
                     <article
                       key={formula.id}
-                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent)]/40 transition-colors"
+                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] min-w-0 [overflow-wrap:anywhere] p-4 sm:p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent)]/40 transition-colors"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
@@ -509,7 +522,7 @@ const AccountBookmarks: React.FC = () => {
                             disabled={busy || refreshing}
                             title="Remove bookmark"
                             aria-label={`Remove ${formula.title} from bookmarks`}
-                            className="p-2 rounded-xl text-[var(--muted)] hover:text-[var(--accent-text)] hover:bg-[var(--accent)]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                            className="grid place-items-center min-w-11 min-h-11 rounded-xl text-[var(--muted)] hover:text-[var(--accent-text)] hover:bg-[var(--accent)]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -587,7 +600,7 @@ const AccountBookmarks: React.FC = () => {
                   return (
                     <article
                       key={post.id}
-                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent)]/40 transition-colors"
+                      className="rounded-2xl bg-[var(--card)] border border-[var(--border)] min-w-0 [overflow-wrap:anywhere] p-4 sm:p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent)]/40 transition-colors"
                     >
                       <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-3">
@@ -615,7 +628,7 @@ const AccountBookmarks: React.FC = () => {
                             disabled={busy || refreshing}
                             title="Remove from bookmarks"
                             aria-label={`Remove ${post.title || 'post'} from bookmarks`}
-                            className="p-2 rounded-xl text-[var(--muted)] hover:text-[var(--accent-text)] hover:bg-[var(--accent)]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                            className="grid place-items-center min-w-11 min-h-11 rounded-xl text-[var(--muted)] hover:text-[var(--accent-text)] hover:bg-[var(--accent)]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                           >
                             <Trash2 size={15} />
                           </button>
