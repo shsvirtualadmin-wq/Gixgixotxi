@@ -7,9 +7,10 @@ const nav = repo('src/components/dashboard/DashboardBottomNav.tsx');
 const more = repo('src/components/dashboard/DashboardMorePanel.tsx');
 const css = repo('src/components/dashboard/quickMenu.css');
 
-test('the registered dashboard uses More without replacing the hamburger trigger', () => {
-  assert.match(nav, /withinDashboard && authStatus === 'authenticated' && !isGuest/);
+test('the signed-in student dock uses More without replacing the hamburger trigger', () => {
+  assert.match(nav, /const useDashboardMore = isAuthenticated && !isGuest/);
   assert.match(nav, /useDashboardMore \? t\('nav.more'\) : t\('nav.menu'\)/);
+  assert.doesNotMatch(nav, /withinDashboard/);
   assert.match(nav, /<Menu size=\{22\} strokeWidth=\{2\}/);
   assert.match(nav, /dialog.showModal\(\);\s+setQuickOpen\(true\)/);
   assert.match(repo('src/components/layout/AppLayout.tsx'), /<DashboardBottomNav \/>/);
@@ -40,4 +41,11 @@ test('the dashboard grip tracks the pointer and continues the exit at the releas
   assert.doesNotMatch(more, /<X\b/);
   assert.match(css, /touch-action: none/);
   assert.match(css, /from \{ translate: 0 var\(--boardly-menu-dismiss-from,0px\); \}/);
+});
+
+test('profile routes render no dock or dialog and reserve no dock space', () => {
+  assert.match(nav, /const isProfileScreen = isStudentProfileRoute\(location.pathname\)/);
+  assert.match(nav, /if \(isProfileScreen\) return null;\s*const navBarElement/);
+  assert.match(repo('src/components/dashboard/DashboardShell.tsx'), /hideBottomNavSpace = isProfileRoute \|\|/);
+  assert.match(repo('src/components/layout/AppLayout.tsx'), /hasDockedBottomNav = !isProfileRoute &&/);
 });

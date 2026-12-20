@@ -40,6 +40,7 @@ import {
 import { perfMarkStart } from '@/lib/perfMetrics';
 import {
   buildStudentNavItems,
+  isStudentProfileRoute,
   STUDENT_NAV_ORDER,
   type StudentNavItemId,
 } from '@/config/studentNav';
@@ -146,7 +147,7 @@ function shouldIgnoreHorizontalGestureTarget(target: EventTarget | null): boolea
   return false;
 }
 
-function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashboard?: boolean }) {
+function DashboardBottomNavComponent() {
   const { user, profile, profileLoading, authStatus, isGuest, isCaptain, isAdmin, isSuperAdmin } = useAuth();
   const { requireAuth } = useAuthGate();
   const { t, isRtl, resolvedLanguage } = useLanguage();
@@ -290,9 +291,7 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
   const isAiScreen =
     location.pathname === '/dashboard/ai' || location.pathname.startsWith('/dashboard/ai/');
 
-  const isProfileScreen =
-    /^\/(dashboard\/)?profile(\/|$)/.test(location.pathname) ||
-    /^\/u\/[^/]+/.test(location.pathname);
+  const isProfileScreen = isStudentProfileRoute(location.pathname);
 
   // Hide bottom bar when the mobile soft keyboard is open
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
@@ -621,7 +620,7 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
   const quickMenu = useRef<HTMLDialogElement>(null);
   const quickMenuCloseTimer = useRef<number>();
   const [quickOpen, setQuickOpen] = useState(false);
-  const useDashboardMore = withinDashboard && authStatus === 'authenticated' && !isGuest;
+  const useDashboardMore = isAuthenticated && !isGuest;
   const quickMenuLabel = useDashboardMore ? t('nav.more') : t('nav.menu');
   const finishQuickMenuClose = () => {
     window.clearTimeout(quickMenuCloseTimer.current);
@@ -645,6 +644,7 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
   useBodyScrollLock(quickOpen, 'student-quick-menu');
   useEffect(() => {
     if (quickMenu.current?.open) quickMenu.current.close();
+    setQuickOpen(false);
     window.clearTimeout(quickMenuCloseTimer.current);
   }, [location.key]);
   const openQuickMenu = (event: React.MouseEvent<HTMLButtonElement> | React.KeyboardEvent<HTMLButtonElement>) => {
@@ -986,6 +986,8 @@ function DashboardBottomNavComponent({ withinDashboard = false }: { withinDashbo
   const stopEventPropagation = (e: React.SyntheticEvent) => {
     e.stopPropagation();
   };
+
+  if (isProfileScreen) return null;
 
   const navBarElement = (
     <>

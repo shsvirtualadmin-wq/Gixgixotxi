@@ -1,3 +1,4 @@
+import { isStudentProfileRoute } from '@/config/studentNav';
 import { useOutlet, useLocation, Navigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { dashboardArenaQuery } from './home/dashboardArenaQuery';
@@ -72,10 +73,7 @@ export function DashboardShell() {
     return () => window.cancelAnimationFrame(rafId);
   }, [location.pathname]);
 
-  const isProfileRoute =
-    location.pathname === '/profile' ||
-    location.pathname.startsWith('/profile/') ||
-    location.pathname.startsWith('/dashboard/profile');
+  const isProfileRoute = isStudentProfileRoute(location.pathname);
   const isSettingsRoute =
     location.pathname === '/settings' ||
     location.pathname.startsWith('/settings/') ||
@@ -113,7 +111,7 @@ export function DashboardShell() {
     location.pathname.startsWith('/dashboard/captain/') ||
     location.pathname === '/dashboard/ambassador' ||
     location.pathname.startsWith('/dashboard/ambassador/');
-  const hideBottomNavSpace = isSettingsRoute || (isAiRoute && !isGuest);
+  const hideBottomNavSpace = isProfileRoute || isSettingsRoute || (isAiRoute && !isGuest);
   const isAdsDebugMode = searchParams.get('adsdebug') === '1';
   const canShowDesktopSidebar =
     !isSettingsRoute &&
@@ -339,7 +337,7 @@ export function DashboardShell() {
       {/* Unified Student Pill Navigation — visible on mobile/tablet (<1024px), hidden on desktop (>=1024px) and Settings */}
       {!isSettingsRoute && (
         <SafeComponentBoundary name="DashboardBottomNav" resetKey={location.pathname}>
-          <DashboardBottomNav withinDashboard />
+          <DashboardBottomNav />
         </SafeComponentBoundary>
       )}
 

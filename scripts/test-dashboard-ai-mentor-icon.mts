@@ -31,7 +31,9 @@ test('public and guest rendering keeps the approved original asset', () => {
 });
 
 test('the signed-in shell scopes the same art to its dock and routed content', () => {
-  const shell = readFileSync(new URL('../src/components/dashboard/DashboardShell.tsx', import.meta.url), 'utf8');
-  assert.match(shell, /<DashboardAiMentorIconScope enabled=\{isAuthenticated && !isGuest\}>[\s\S]*?\{mainElement\}[\s\S]*?<DashboardBottomNav\b[^>]*\/>[\s\S]*?<\/DashboardAiMentorIconScope>/);
+  for (const path of ['../src/components/dashboard/DashboardShell.tsx', '../src/components/layout/AppLayout.tsx']) {
+    const shell = readFileSync(new URL(path, import.meta.url), 'utf8');
+    assert.match(shell, /<DashboardAiMentorIconScope enabled=\{isAuthenticated && !isGuest\}>[\s\S]*?\{mainElement\}[\s\S]*?<DashboardBottomNav\b[^>]*\/>[\s\S]*?<\/DashboardAiMentorIconScope>/);
+  }
   assert.match(readFileSync(new URL('../src/components/dashboard/DashboardBottomNav.tsx', import.meta.url), 'utf8'), /<AiMentorIcon size=\{24\}/);
 });

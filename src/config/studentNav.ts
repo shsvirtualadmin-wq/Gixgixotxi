@@ -145,3 +145,9 @@ export function resolveActiveStudentSidebarId(
   if (matchesPath(pathname, ['/profile', '/dashboard/profile'])) return 'profile';
   return resolveActiveStudentNavId(pathname, activeTabId);
 }
+
+/** Profiles use their own back and settings controls, not the student dock. */
+export function isStudentProfileRoute(pathname: string): boolean {
+  return /^\/(?:dashboard\/)?profile(?:\/|$)/.test(pathname)
+    || /^\/(?:u|user|users)\/[^/]+/.test(pathname);
+}

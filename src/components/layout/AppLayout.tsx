@@ -1,3 +1,6 @@
+import { isStudentProfileRoute } from '@/config/studentNav';
+import { DashboardAiMentorIconScope } from '@/components/ai/AiMentorIcon';
+import { isUserAuthenticated } from '@/utils/homeUrl';
 import React, { useCallback, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -30,7 +33,8 @@ interface AppLayoutProps {
  * Includes the shared app header (AppHeader), the bottom nav (where applicable), and NO footer.
  */
 export function AppLayout({ children }: AppLayoutProps) {
-  const { isGuest } = useAuth();
+  const { user, profileLoading, authStatus, isGuest } = useAuth();
+  const isAuthenticated = isUserAuthenticated(user, profileLoading, authStatus);
   const location = useLocation();
   const pathname = location.pathname;
   const { isMenuOpen } = useNavStore();
@@ -46,8 +50,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     return () => window.cancelAnimationFrame(rafId);
   }, [pathname]);
 
-  const isProfileRoute =
-    pathname.startsWith('/dashboard/profile') || pathname === '/profile/edit';
+  const isProfileRoute = isStudentProfileRoute(pathname);
   const isSettingsRoute =
     pathname.startsWith('/settings') ||
     pathname.startsWith('/dashboard/settings') ||
@@ -75,7 +78,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const isFullBleedMain =
     isSettingsRoute || isCommonsFeedRoute || pathname === '/rewards';
 
-  const hasDockedBottomNav = !isSettingsRoute && !isAiRoute;
+  const hasDockedBottomNav = !isProfileRoute && !isSettingsRoute && !isAiRoute;
 
   const isAdsDebugMode = searchParams.get('adsdebug') === '1';
   const canShowDesktopSidebar =
@@ -115,6 +118,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const showDesktopNavSidebar = true;
 
   return (
+    <DashboardAiMentorIconScope enabled={isAuthenticated && !isGuest}>
     <div
       data-student-shell="true"
       data-study-ui="true"
@@ -178,6 +182,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         <DashboardBottomNav />
       </SafeComponentBoundary>
     </div>
+    </DashboardAiMentorIconScope>
   );
 }
 
