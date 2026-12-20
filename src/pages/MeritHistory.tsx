@@ -60,7 +60,7 @@ export function MeritHistory({ trackId }: { trackId: string }) {
             type="button"
             key={y}
             aria-pressed={y === year}
-            className="min-h-11 rounded-full border border-[var(--border)] font-bold aria-pressed:bg-[#cf1521] aria-pressed:text-white"
+            className="min-h-11 min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] font-bold tabular-nums aria-pressed:bg-[var(--surface-2)] aria-pressed:border-[var(--accent)] aria-pressed:text-[var(--accent-text)] motion-safe:transition-colors"
             onClick={() => {
               const next = new URLSearchParams(params);
               next.set('year', y);
@@ -171,16 +171,16 @@ function Program({ name, rows }: { name: string; rows: RecordRow[] }) {
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center justify-between gap-2 py-4 text-start"
+        className="flex w-full min-h-12 flex-wrap items-center justify-between gap-2 py-3 text-start"
       >
-        <strong className="min-w-0 [overflow-wrap:anywhere]">{name}</strong>
+        <strong className="min-w-0 flex-[1_1_10rem] [overflow-wrap:anywhere]">{name}</strong>
         <span className="shrink-0 text-sm font-semibold text-[var(--accent-text)]">
           {rows.length === 1 ? format(rows[0]) : rows.length + ' records'}{' '}
           <span aria-hidden>{expanded ? '−' : '+'}</span>
         </span>
       </button>
       {expanded && (
-        <ul className="divide-y divide-[var(--border)] rounded-2xl bg-[var(--bg)] px-3">
+        <ul className="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3">
           {[...grouped].map(([key, items]) => {
             const { detail, g } = items[0];
             return (
@@ -190,7 +190,7 @@ function Program({ name, rows }: { name: string; rows: RecordRow[] }) {
                 </p>
                 <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
                   <span>{g.label}</span>
-                  <strong className="tabular-nums text-[var(--accent-text)]">
+                  <strong className="min-w-0 text-base tabular-nums [overflow-wrap:anywhere] text-[var(--accent-text)]">
                     {items.map(format).join(' · ')}
                   </strong>
                 </div>
