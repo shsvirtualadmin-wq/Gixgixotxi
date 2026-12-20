@@ -32,7 +32,7 @@ function Warmup() {
     requestAnimationFrame(() => title.current?.focus());
   }
   return (
-    <section id="warmup" aria-labelledby="warmup-title" className="w-full max-w-md scroll-mt-28 rounded-3xl border border-[var(--border)] bg-[var(--bg)] p-5 sm:p-7 shadow-lg text-left text-[var(--text)]">
+    <section id="warmup" aria-labelledby="warmup-title" className="w-full max-w-md scroll-mt-28 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-7 text-start text-[var(--text)]">
       <div className="flex items-center justify-between text-sm font-semibold">
         <span>Free warm-up</span><span>{q ? q.topic : 'Results'}</span>
       </div>
@@ -46,7 +46,7 @@ function Warmup() {
         {q.options.map((option, i) => (
           <button type="button" key={option} disabled={chosen !== undefined}
             onClick={() => setAnswers([...answers, i])}
-            className={'rounded-xl border px-4 py-3 text-left motion-safe:transition-colors ' +
+            className={'min-h-12 rounded-xl border px-3 sm:px-4 py-3 text-start [overflow-wrap:anywhere] motion-safe:transition-colors ' +
               (chosen === undefined ? 'border-[var(--border)] hover:border-accent' :
                 i === q.answer ? 'border-emerald-500 bg-emerald-500/10' : i === chosen ? 'border-red-500 bg-red-500/10' : 'border-[var(--border)]')}>
             {String.fromCharCode(65 + i)}. {option}
@@ -55,10 +55,10 @@ function Warmup() {
         <div role="status" className="text-sm leading-relaxed">
           {chosen !== undefined && <p className="mt-2"><strong>{chosen === q.answer ? 'Correct!' : 'Answer: ' + q.options[q.answer] + '.'}</strong> {q.why}</p>}
         </div>
-        {chosen !== undefined && <button type="button" className="rounded-full bg-[#6C4DFF] text-white py-3 font-semibold" onClick={advance}>{step === 2 ? 'See my score' : 'Next question'} →</button>}
+        {chosen !== undefined && <button type="button" className="min-h-12 rounded-xl bg-[#6C4DFF] text-white py-3 font-semibold" onClick={advance}>{step === 2 ? 'See my score' : 'Next question'} →</button>}
       </div> : <div className="grid gap-4">
         <p>{score === 3 ? 'All three correct. Ready for a full chapter?' : 'Review ' + warmup.filter((item,i) => answers[i] !== item.answer).map(item => item.topic).join(' and ') + ' next.'}</p>
-        <Link to="/mcqs" className="rounded-full bg-[#6C4DFF] text-white text-center py-3 font-semibold">Choose a practice topic →</Link>
+        <Link to="/mcqs" className="min-h-12 rounded-xl bg-[#6C4DFF] text-white text-center py-3 font-semibold">Choose a practice topic →</Link>
         <a target="_blank" rel="noopener noreferrer" className="text-center underline" href={'https://wa.me/?text=' + encodeURIComponent('I scored ' + score + '/3 on Boardly. Try the same three questions! https://boardly.cfd/?utm_source=whatsapp&utm_medium=share&utm_campaign=warmup#warmup')}>Challenge a friend on WhatsApp</a>
         <button type="button" onClick={advance}>Try again</button>
       </div>}
@@ -96,7 +96,7 @@ export const HeroSection = React.memo(function HeroSection() {
       `}</style>
       <div className="boardly-container relative z-10">
         {/* 2-column hero grid (1.12fr .88fr, gap 48px, align-items: center), 1 column on mobile */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-10 lg:gap-14 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-6 sm:gap-10 lg:gap-14 items-center">
           {/* Left Column: Hero Content */}
           <div className="bl-intro min-w-0 flex flex-col items-center lg:items-start text-center lg:text-left">
             {/* Top chips: small, refined glass pills */}
@@ -139,7 +139,7 @@ export const HeroSection = React.memo(function HeroSection() {
             {/* Hero CTAs: Direct 1-click access to Subject MCQs & Study Material (no login wall) */}
             <div data-actions className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
               <a href="#warmup"
-                className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bodi-action shadow-[var(--bodi-shadow-float)] w-full sm:w-auto group cursor-pointer"
+                className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bodi-action shadow-none w-full sm:w-auto group cursor-pointer"
               >
                 <span>Try 3 free MCQs</span>
                 <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
@@ -153,19 +153,19 @@ export const HeroSection = React.memo(function HeroSection() {
               </Link>
             </div>
 
-            <nav aria-label="Practice by exam" className="mt-5 flex flex-wrap justify-center lg:justify-start gap-2">
+            <nav aria-label="Practice by exam" className="mt-4 w-full grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center lg:justify-start gap-2">
               {['MDCAT','NUST NET','FAST','UET ECAT'].map((name,i) => (
-                <Link key={name} className="rounded-full border border-[var(--border)] px-4 py-3 text-sm font-semibold hover:border-accent" to={'/mcqs/' + ['mdcat','nust','fast','ecat'][i]}>{name}</Link>
+                <Link key={name} className="min-h-11 inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold transition-colors hover:border-accent" to={'/mcqs/' + ['mdcat','nust','fast','ecat'][i]}>{name}</Link>
               ))}
             </nav>
             {/* Direct public resource links (reachable in 1 click on mobile & desktop) */}
-            <div className="mt-5 flex flex-wrap justify-center gap-4 text-sm">
+            <div className="mt-3 flex flex-wrap justify-center lg:justify-start gap-x-4 text-sm [&>a]:inline-flex [&>a]:items-center [&>a]:min-h-11 [&>a]:underline-offset-4">
               <Link to="/material" className="underline">Study materials</Link>
               <a href="https://chat.whatsapp.com/L3EYfjDXFNOGTzZjAjRuvg" target="_blank" rel="noopener noreferrer" className="underline">Join our WhatsApp community</a>
             </div>
-            <div className="mt-5">
+            <div className="mt-2">
             {/* Short About line */}
-            <p className="text-xs sm:text-sm text-[var(--text)] font-medium mb-6">
+            <p className="text-xs sm:text-sm text-[var(--text)] font-medium lg:mb-6">
               Boardly is built and run by{' '}
               <a
                 href="https://shsvirtualacademy.pro"
