@@ -59,7 +59,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
     >
       <div className="boardly-container">
         {/* Centered Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
+        <div className="text-center max-w-2xl mx-auto mb-7 sm:mb-16">
           {/* Simple 3-Step Strategy Chip */}
           <div className="flex justify-center mb-4">
             <span className="section-chip">
@@ -99,13 +99,13 @@ export const HowItWorks = React.memo(function HowItWorks() {
           />
 
           {/* 3 equal-height floating glass cards with even gaps */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7 items-stretch relative z-10">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-6 lg:gap-7 items-stretch relative z-10">
             {STEPS.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.step}
-                  className={`glass-card h-full flex flex-col justify-between rounded-[28px] sm:rounded-[32px] p-8 sm:p-9 transition-all duration-500 ease-out select-none ${
+                  className={`bg-[var(--surface)] border border-[var(--border)] min-w-0 h-full flex flex-col justify-between rounded-3xl p-5 sm:p-7 motion-safe:transition-all duration-500 ease-out motion-reduce:!opacity-100 motion-reduce:!translate-y-0 ${
                     isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
                   }`}
                   style={{
@@ -121,7 +121,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
                         {item.step}
                       </span>
                       <div
-                        className={`icon-tile w-12 h-12 rounded-[18px] ${item.floatClass}`}
+                        className={`grid place-items-center border border-[var(--border)] bg-[var(--surface-2)] text-[var(--accent-text)] w-12 h-12 rounded-2xl ${item.floatClass}`}
                       >
                         <Icon size={20} />
                       </div>
