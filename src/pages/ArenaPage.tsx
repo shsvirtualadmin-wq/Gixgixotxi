@@ -31,8 +31,8 @@ export function ArenaPage() {
       <ArenaStrip />
 
       {/* Rules & Mechanics */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="p-6 rounded-[24px] glass-card space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5">
+        <div className="p-4 sm:p-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)] min-w-0 [overflow-wrap:anywhere] space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center">
             <Clock size={22} />
           </div>
@@ -47,7 +47,7 @@ export function ArenaPage() {
           </p>
         </div>
 
-        <div className="p-6 rounded-[24px] glass-card space-y-3">
+        <div className="p-4 sm:p-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)] min-w-0 [overflow-wrap:anywhere] space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center">
             <Shield size={22} />
           </div>
@@ -62,7 +62,7 @@ export function ArenaPage() {
           </p>
         </div>
 
-        <div className="p-6 rounded-[24px] glass-card space-y-3">
+        <div className="p-4 sm:p-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)] min-w-0 [overflow-wrap:anywhere] space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center">
             <Trophy size={22} />
           </div>
