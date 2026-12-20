@@ -1,3 +1,4 @@
+import './libraryShelf.css';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -74,6 +75,19 @@ const RESOURCE_TYPE_OPTIONS: { id: string; label: string }[] = [
 ];
 
 
+
+function readShelf(key: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(sessionStorage.getItem(key) || '[]');
+    return Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string'))].slice(0, 6) : [];
+  } catch { return []; }
+}
+
+function saveVisit(key: string, id: string) {
+  const ids = [id, ...readShelf(key).filter(value => value !== id)].slice(0, 6);
+  try { sessionStorage.setItem(key, JSON.stringify(ids)); } catch { /* Storage may be disabled. */ }
+  return ids;
+}
 
 function formatFileSize(bytes?: number): string {
   if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return 'Size unavailable';
@@ -220,6 +234,21 @@ export const MaterialLibraryPage: React.FC = () => {
     });
   }, [materials, activeSilo, selectedType, selectedBoard, selectedClass, query, subject, rawSubjectParam]);
 
+  const [compact, setCompact] = useState(false);
+  const shelfKey = 'boardly:library:recent:' + (isSignedIn ? user?.uid : 'guest');
+  const [shelf, setShelf] = useState(() => ({ key: shelfKey, ids: readShelf(shelfKey) }));
+  React.useEffect(() => {
+    setShelf({ key: shelfKey, ids: readShelf(shelfKey) });
+  }, [shelfKey]);
+  const recentItems = useMemo(() => {
+    if (shelf.key !== shelfKey || authStatus === 'loading') return [];
+    return shelf.ids.map(id => materials.find(item => item.id === id))
+      .filter((item): item is MaterialItem => Boolean(item));
+  }, [shelf, shelfKey, materials, authStatus]);
+  const rememberVisit = React.useCallback((id: string) => {
+    if (authStatus !== 'loading') setShelf({ key: shelfKey, ids: saveVisit(shelfKey, id) });
+  }, [authStatus, shelfKey]);
+
   const gridRef = React.useRef<HTMLDivElement>(null);
   const filterKey = JSON.stringify([activeSubjectSlug, selectedType, selectedBoard, selectedClass, query]);
   const [cursor, setCursor] = React.useState({ key: filterKey, page: 0 });
@@ -245,12 +274,12 @@ export const MaterialLibraryPage: React.FC = () => {
 
               return (
                 <React.Fragment key={item.id}>
-                  <article className="min-w-0 max-w-full [overflow-wrap:anywhere] border border-[var(--border)] bg-[var(--surface)] rounded-[24px] p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors hover:border-[var(--border-strong)]"
+                  <article data-kind={item.type} className="library-volume min-w-0 max-w-full [overflow-wrap:anywhere] border border-[var(--border)] bg-[var(--surface)] rounded-[24px] p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors hover:border-[var(--border-strong)]"
                   >
                   <div className="space-y-3">
                     {/* Top Row: Type Icon Tile + Title + Subject Chip */}
                     <div className="flex items-start gap-3.5">
-                      <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
+                      <div className="library-cover w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[var(--accent-text)] shrink-0">
                         <TypeIcon className="w-6 h-6" />
                       </div>
 
@@ -273,6 +302,7 @@ export const MaterialLibraryPage: React.FC = () => {
 
                         <Link
                           to={`/material/${buildEntitySlug(item.id, item.title)}`}
+                          onClick={() => rememberVisit(item.id)}
                           className="block text-[16px] font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors line-clamp-2 leading-snug"
                         >
                           {stripMarkdown(item.title) || item.title}
@@ -286,9 +316,10 @@ export const MaterialLibraryPage: React.FC = () => {
                       </p>
                     )}
                     {hasContent && previewText && (
-                      <p className="text-[13px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                        {previewText}
-                      </p>
+                      <details className="library-preview">
+                        <summary>Preview text</summary>
+                        <p>{previewText}</p>
+                      </details>
                     )}
                   </div>
 
@@ -309,6 +340,7 @@ export const MaterialLibraryPage: React.FC = () => {
 
                     <Link
                       to={`/material/${buildEntitySlug(item.id, item.title)}`}
+                          onClick={() => rememberVisit(item.id)}
                       className="bg-[var(--surface)] border border-[var(--border)] press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 text-[var(--text)] shrink-0"
                     >
                       <Eye className="w-3.5 h-3.5 text-[var(--accent-text)]" />
@@ -327,7 +359,7 @@ export const MaterialLibraryPage: React.FC = () => {
                   )}
                 </React.Fragment>
               );
-            }), [filteredMaterials, page, materialFirstAfter, materialFeedEveryN, pdfLocked, isSignedIn]);
+            }), [filteredMaterials, page, materialFirstAfter, materialFeedEveryN, pdfLocked, isSignedIn, rememberVisit]);
 
   const handleOpenUpload = () => {
     if (!user) {
@@ -472,7 +504,7 @@ export const MaterialLibraryPage: React.FC = () => {
         </div>
 
         {/* 3. HERO GLASS CARD */}
-        <section className="boardly-glass-card rounded-[32px] p-5 sm:p-7 relative overflow-hidden">
+        <section className="library-intro relative overflow-hidden">
           <div
             className="pointer-events-none absolute inset-0 opacity-20 dark:opacity-20"
             style={{
@@ -482,12 +514,6 @@ export const MaterialLibraryPage: React.FC = () => {
             }}
           />
           <div className="relative z-10 space-y-3">
-            {/* Small Doto label "STUDY RESOURCE INDEX" (not a red button) */}
-            <div className="font-heading text-[11px] tracking-[0.18em] text-[var(--text-secondary)] uppercase">
-              STUDY RESOURCE INDEX
-            </div>
-
-            {/* Doto title "Study Material Library" (28px) */}
             <h1 className="font-heading text-[26px] sm:text-[28px] leading-tight text-[var(--text)]">
               {activeSilo
                 ? `${activeSilo.name} Study Material`
@@ -519,6 +545,27 @@ export const MaterialLibraryPage: React.FC = () => {
             </div>
           </div>
         </section>
+
+        {!hasActiveFilterOrSearch && recentItems.length > 0 && (
+          <section className="library-recent" aria-label="Recently opened">
+            <div className="library-tools">
+              <h2>Recently opened</h2>
+              <button type="button" aria-label="Clear recently opened materials" onClick={() => {
+                try { sessionStorage.removeItem(shelfKey); } catch { /* Clear the visible shelf too. */ }
+                setShelf({ key: shelfKey, ids: [] });
+              }}>Clear</button>
+            </div>
+            <div className="library-track">
+              {recentItems.map(item => (
+                <Link key={item.id} to={`/material/${buildEntitySlug(item.id, item.title)}`}
+                  onClick={() => rememberVisit(item.id)}>
+                  <small>{getStudyMaterialSubjectLabel(item)}</small>
+                  <strong>{stripMarkdown(item.title) || item.title}</strong>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section aria-labelledby="material-filter-title" className="rounded-[24px] border border-[var(--border)] bg-[var(--surface-2)] p-3.5 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -563,9 +610,12 @@ export const MaterialLibraryPage: React.FC = () => {
             </label>
           </div>
           {!loading && !fetchError && (
+            <div className="library-tools">
             <p role="status" className="text-xs text-[var(--text-secondary)]">
               {filteredMaterials.length} {filteredMaterials.length === 1 ? 'resource' : 'resources'}
             </p>
+            <button type="button" aria-pressed={compact} onClick={() => setCompact(value => !value)}>Compact view</button>
+            </div>
           )}
         </section>
 
@@ -644,7 +694,7 @@ export const MaterialLibraryPage: React.FC = () => {
             </div>
           )
         ) : (
-          <div ref={gridRef} className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 w-full scroll-mt-32">
+          <div ref={gridRef} data-compact={compact} className="library-grid grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 w-full scroll-mt-32">
             {visibleCards}
             {pageCount > 1 && (
               <nav aria-label="Material pages" className="md:col-span-2 flex items-center justify-center gap-3 flex-wrap py-3 text-sm">
