@@ -253,11 +253,11 @@ export function GrandLinePage() {
 
       <div className="pb-20 boardly-container page-enter overflow-x-hidden">
         <section className="relative pt-7 sm:pt-10 pb-7 sm:pb-9">
-          <div className="absolute inset-x-0 top-0 h-56 -z-10 pointer-events-none bg-gradient-to-b from-surface-raised to-transparent rounded-b-[36px]" />
+          <div className="absolute inset-x-0 top-0 h-56 -z-10 pointer-events-none hidden rounded-b-[36px]" />
           <div className="max-w-6xl mx-auto">
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
               <div className="max-w-2xl">
-                <div className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent/[0.07] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-accent-text">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-accent-text">
                   <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
                   Public testing arena
                 </div>
@@ -265,26 +265,26 @@ export function GrandLinePage() {
                 <p className="mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-[var(--muted)]">Take timed mock tests by {NAKAMA_CAPTAINS_NAME}, sharpen your accuracy and see how you rank against students across Pakistan.</p>
                 <div className="mt-5 flex flex-wrap items-center gap-2.5">
                   <Link to="/grand-line/about" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] hover:border-accent/40 hover:text-accent-text transition-colors"><Info size={15} /> How it works</Link>
-                  <Link to="/examiner/apply" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white shadow-[0_6px_18px_color-mix(in_srgb,var(--bodi-accent)_20%,transparent)] hover:bg-accent-hover transition-colors">Become an examiner <Play size={14} /></Link>
+                  <Link to="/examiner/apply" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-white hover:bg-accent-hover transition-colors">Become an examiner <Play size={14} /></Link>
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:w-[390px] shrink-0">
-                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4 shadow-sm"><div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text)] tabular-nums">{tests.length}</div><div className="mt-1 text-[10px] sm:text-xs font-medium text-[var(--muted)]">Total tests</div></div>
-                <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3 sm:p-4 shadow-sm"><div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-emerald-600 tabular-nums">{liveTestsCount}</div><div className="mt-1 text-[10px] sm:text-xs font-medium text-[var(--muted)]">Live now</div></div>
-                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4 shadow-sm"><div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text)] tabular-nums">{scheduledTestsCount}</div><div className="mt-1 text-[10px] sm:text-xs font-medium text-[var(--muted)]">Upcoming</div></div>
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2 sm:p-4 min-w-0 [overflow-wrap:anywhere]"><div className="text-xl sm:text-3xl font-extrabold tracking-tight text-[var(--text)] tabular-nums">{tests.length}</div><div className="mt-1 text-[10px] sm:text-xs font-medium text-[var(--muted)]">Total tests</div></div>
+                <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-2 sm:p-4 min-w-0 [overflow-wrap:anywhere]"><div className="text-xl sm:text-3xl font-extrabold tracking-tight text-emerald-600 tabular-nums">{liveTestsCount}</div><div className="mt-1 text-[10px] sm:text-xs font-medium text-[var(--muted)]">Live now</div></div>
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2 sm:p-4 min-w-0 [overflow-wrap:anywhere]"><div className="text-xl sm:text-3xl font-extrabold tracking-tight text-[var(--text)] tabular-nums">{scheduledTestsCount}</div><div className="mt-1 text-[10px] sm:text-xs font-medium text-[var(--muted)]">Upcoming</div></div>
               </div>
             </div>
           </div>
         </section>
-        <section className="sticky top-[calc(var(--nav-h,64px)+8px)] z-20 max-w-6xl mx-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xl p-3 sm:p-4 shadow-[0_8px_28px_rgba(15,23,42,0.06)]">
+        <section className="sticky top-[calc(var(--nav-h,64px)+8px)] z-20 max-w-6xl mx-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xl p-3 sm:p-4">
           <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
             <div className="relative flex-1 min-w-0">
               <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
-              <input type="search" aria-label="Search tests or examiners" placeholder="Search tests, subjects or examiners" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full min-h-11 pl-10 pr-4 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent/50" />
+              <input type="search" aria-label="Search tests or examiners" placeholder="Search tests, subjects or examiners" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full min-h-11 pl-10 pr-4 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-base sm:text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent/50" />
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1 pb-0.5">
               {['all', 'mathematics', 'physics', 'chemistry', 'biology', 'english'].map((subj) => (
-                <button key={subj} type="button" aria-pressed={subjectFilter === subj} onClick={() => setSubjectFilter(subj)} className={`min-h-9 px-3.5 rounded-lg text-xs font-semibold capitalize whitespace-nowrap transition-all shrink-0 ${subjectFilter === subj ? 'bg-accent text-white shadow-sm' : 'bg-[var(--surface-raised)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'}`}>
+                <button key={subj} type="button" aria-pressed={subjectFilter === subj} onClick={() => setSubjectFilter(subj)} className={`min-h-11 px-3.5 rounded-xl text-xs font-semibold capitalize whitespace-nowrap transition-all shrink-0 ${subjectFilter === subj ? 'bg-[var(--surface)] text-accent-text border border-accent' : 'bg-[var(--surface-raised)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'}`}>
                   {subj === 'all' ? 'All subjects' : subj}
                 </button>
               ))}
@@ -369,12 +369,12 @@ export function GrandLinePage() {
                   <article
                     key={test.id}
                     data-arena-status={effectiveStatus}
-                    className="group relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 flex flex-col justify-between gap-4 w-full min-w-0 h-full shadow-[0_2px_12px_rgba(15,23,42,0.035)] hover:shadow-[0_12px_30px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 hover:border-accent/25 transition-all duration-200"
+                    className="group relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 flex flex-col justify-between gap-4 w-full min-w-0 h-full motion-safe:hover:-translate-y-0.5 hover:border-accent/50 motion-safe:transition-all duration-200"
                   >
                     <div className="flex flex-col gap-2.5 min-w-0 w-full">
                       {/* Row 1: Badges */}
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-heading uppercase px-2 py-0.5 rounded-full bg-accent/15 border border-accent/30 text-accent-text whitespace-nowrap">
+                        <span className="text-[10px] font-heading uppercase px-2 py-0.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-accent-text max-w-full [overflow-wrap:anywhere]">
                           {test.subject}
                         </span>
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--muted)] whitespace-nowrap">
@@ -403,7 +403,7 @@ export function GrandLinePage() {
                       <Link
                         to={routes.grandLineTest(test.id, test.title)}
                         title={test.title}
-                        className="block w-full min-w-0 text-[17px] sm:text-lg font-extrabold leading-snug tracking-[-0.02em] text-[var(--text)] group-hover:text-accent-text transition-colors break-words line-clamp-3 min-h-[3.6em]"
+                        className="block w-full min-w-0 text-[17px] sm:text-lg font-extrabold leading-snug tracking-[-0.02em] text-[var(--text)] group-hover:text-accent-text transition-colors break-words line-clamp-3 sm:min-h-[3.6em]"
                       >
                         {test.title}
                       </Link>
