@@ -1,3 +1,4 @@
+import '@/styles/studentProgress.css';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -667,8 +668,9 @@ export function RewardsPage() {
         <GlassCard
           as="section"
           aria-labelledby="rewards-hero-heading"
-          className="p-6 sm:p-8 text-center flex flex-col items-center gap-5"
+          className="study-wallet p-5 sm:p-8 text-center flex flex-col items-center gap-4"
         >
+          <h1 id="rewards-hero-heading" className="font-heading text-2xl font-bold">{t('rewards.title')}</h1>
           <div className="flex items-center justify-center gap-2">
             <span
               className="text-xs font-heading font-bold tracking-wide"
@@ -689,12 +691,10 @@ export function RewardsPage() {
             )}
           </div>
 
-          <h1 id="rewards-hero-heading" className="sr-only">
-            {t('rewards.title')}
-          </h1>
+
 
           {/* Coin Icon + Kobans Amount in Doto */}
-          <div className="flex items-center justify-center gap-3">
+          <div className="study-coins flex items-center justify-center gap-3">
             <KobanCoinSvg size={40} />
             <div className="text-start">
               <span

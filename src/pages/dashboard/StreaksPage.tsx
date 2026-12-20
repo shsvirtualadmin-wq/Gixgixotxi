@@ -1,3 +1,4 @@
+import '@/styles/studentProgress.css';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -186,6 +187,13 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
           </div>
           <PixelFlame />
         </div>
+          {next && (
+            <div className="study-goal">
+              <span>Next · {milestoneName(next)}</span>
+              <strong>{next.days - current} {next.days - current === 1 ? 'day' : 'days'} to go</strong>
+              <progress aria-label={`Days toward ${milestoneName(next)}`} value={current} max={next.days} />
+            </div>
+          )}
           {historyReady && <ul className="stx-week" aria-label="Last seven days">
             {week.map(({ key, date, count }) => (
               <li key={key} aria-current={key === snap.todayKey ? 'date' : undefined}>
@@ -264,7 +272,7 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
 
       <section className="stx-panel stx-badges" aria-labelledby="stx-badges">
         <div className="stx-section-top"><p className="stx-kicker"><Trophy size={15} aria-hidden="true" /> Milestones</p><span className="stx-chip">{unlocked.size} / {STREAK_MILESTONES.length} unlocked</span></div>
-        <h2 id="stx-badges">Study milestones</h2>
+        <h2 id="stx-badges">Study milestones <span className="study-earned">{unlocked.size} / {STREAK_MILESTONES.length} earned</span></h2>
         {next ? (
           <div className="stx-next">
             <p className="stx-kicker">Next milestone</p>

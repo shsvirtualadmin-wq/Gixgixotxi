@@ -1,0 +1,98 @@
+.bp-layout.bp-page .bp-identity .bp-name {
+  font-size: clamp(22px, 5vw, 30px);
+  letter-spacing: -.025em;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+.bp-page .bp-identity .bp-bio { line-height: 1.55; overflow-wrap: anywhere; }
+.bp-page .bp-identity .bp-earned {
+  background: linear-gradient(110deg, #875aff1c, #ffb93612), var(--card);
+  border: 1px solid var(--border);
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 16px;
+}
+.bp-page .bp-identity .bp-stats {
+  border: 0;
+  margin-block: 12px;
+  padding: 0;
+  gap: 7px;
+}
+.bp-page .bp-identity .bp-stats > * {
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  min-width: 0;
+  min-height: 66px;
+  padding: 8px 3px;
+}
+.bp-page .bp-activity .bp-nav button { min-height: 44px; border-radius: 14px; }
+.bp-page .bp-nav button[aria-pressed="true"] { box-shadow: inset 0 -3px var(--accent); }
+@container (max-width: 370px) {
+  .bp-page .bp-identity .bp-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+.stx-root .study-goal {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-block: 14px;
+  background: #ffffff12;
+  border: 1px solid #ffffff26;
+  border-radius: 16px;
+  font-size: .875rem;
+}
+.study-goal strong { color: var(--bodi-gold, #ffd278); }
+.study-goal progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  background: #ffffff26;
+  border: none;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.study-goal progress::-webkit-progress-bar { background: transparent; }
+.study-goal progress::-webkit-progress-value { background: var(--bodi-gold, #ffd278); border-radius: 9px; }
+.study-goal progress::-moz-progress-bar { background: var(--bodi-gold, #ffd278); }
+.stx-root .stx-week [aria-current="date"] .stx-week-dot {
+  outline: 2px solid var(--bodi-gold, #ffd278);
+  outline-offset: 2px;
+}
+.stx-root #stx-badges { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.stx-root .study-earned { font-size: .8rem; color: var(--text-muted); font-weight: 600; }
+.stx-root .stx-badge.is-earned { background: color-mix(in srgb, var(--success) 7%, var(--card)); }
+.stx-root .stx-badge.is-next { border: 1px dashed var(--accent); }
+.rewards-page-root .study-wallet {
+  background-image: radial-gradient(ellipse at top, #ffbc3824, transparent 54%), linear-gradient(125deg, #8458ff0d, transparent);
+  border-radius: 26px;
+  box-shadow: none;
+}
+.rewards-page-root .study-coins {
+  padding: 14px clamp(10px, 4vw, 28px);
+  border: 1px solid #e6aa353d;
+  background: #ffc85b12;
+  border-radius: 20px;
+  max-width: 100%;
+}
+.study-coins > div { min-width: 0; overflow-wrap: anywhere; }
+.study-coins > svg { flex-shrink: 0; }
+.rewards-page-root .study-wallet .rw-jelly-btn { border-radius: 16px; white-space: normal; }
+@keyframes student-progress-enter {
+  from { opacity: .72; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bp-page .bp-earned, .bp-page .bp-stats, .stx-root .study-goal, .rewards-page-root .study-coins {
+    animation: student-progress-enter 360ms cubic-bezier(.2,.78,.2,1) backwards;
+  }
+  .bp-page .bp-stats { animation-delay: 55ms; }
+  .bp-page .bp-stats button, .bp-page .bp-earned, .stx-root .stx-task-link {
+    transition: scale 160ms ease, background-color 180ms ease;
+  }
+  .bp-page .bp-stats button:enabled:active, .bp-page .bp-earned:active, .stx-root .stx-task-link:active { scale: .97; }
+}

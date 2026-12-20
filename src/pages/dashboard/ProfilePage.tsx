@@ -1,3 +1,4 @@
+import '@/styles/studentProgress.css';
 import React from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { RefreshCw, AlertCircle } from 'lucide-react';
