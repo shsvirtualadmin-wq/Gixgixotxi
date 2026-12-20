@@ -127,7 +127,18 @@ export const MaterialDetailPage: React.FC = () => {
   const [viewerImage, setViewerImage] = useState<{ url: string; name?: string } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
-  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [activeFile, setActiveFile] = useState<number | null>(null);
+  const transfer = React.useRef<AbortController | null>(null);
+  const [preview, setPreview] = useState<{ url: string; index: number; uid: string; id: string } | null>(null);
+  useEffect(() => {
+    setPreview(null);
+    setDownloadNotice(null);
+    setActiveFile(null);
+    return () => { transfer.current?.abort(); transfer.current = null; };
+  }, [materialId, user?.uid, isGuest]);
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview.url);
+  }, [preview]);
   const [guestUpgradeOpen, setGuestUpgradeOpen] = useState(false);
 
   useEffect(() => { setViewerImage(null); }, [materialId]);
@@ -383,6 +394,12 @@ export const MaterialDetailPage: React.FC = () => {
                     </div>
                   </div>
 
+                  {preview && user && !isGuest && preview.uid === user.uid && preview.id === materialId && preview.index === idx && (
+                    <a href={preview.url} target="_blank" rel="noopener noreferrer"
+                      className="rounded-xl border border-[var(--border)] px-4 py-2.5 text-center text-xs font-semibold text-[var(--accent-text)]">
+                      Open PDF
+                    </a>
+                  )}
                   {authStatus === 'loading' ? (
                     <span role="status" className="text-xs text-[var(--text-muted)]">Checking sign-in…</span>
                   ) : user && !isGuest ? (
@@ -410,11 +427,20 @@ export const MaterialDetailPage: React.FC = () => {
                           }
                         }
 
-                        setDownloadBusy(true);
+                        if (transfer.current) return;
+                        const controller = new AbortController();
+                        transfer.current = controller;
+                        setActiveFile(idx);
                         try {
                           if (file.url.startsWith('/api/')) {
                             // Same-origin only: the helper attaches an account token.
-                            await downloadCommonsAttachment({ name: file.name, url: file.url });
+                            await downloadCommonsAttachment({
+                              name: file.name, url: file.url, expectedUid: user.uid,
+                              signal: controller.signal,
+                              onPdfReady: isPdf ? pdf => setPreview({
+                                url: URL.createObjectURL(pdf), index: idx, uid: user.uid, id: materialId,
+                              }) : undefined,
+                            });
                           } else {
                             const link = document.createElement('a');
                             link.href = file.url;
@@ -430,17 +456,27 @@ export const MaterialDetailPage: React.FC = () => {
                               effectivePlan.plan, recordLocalPdfDownloadTimestamp(user.uid, now), now
                             )));
                           }
-                        } catch {
-                          setDownloadNotice('Could not download this file. Please try again.');
+                        } catch (error) {
+                          if (!controller.signal.aborted) setDownloadNotice(
+                            error instanceof Error && error.message === 'Please sign in again'
+                              ? 'Your session expired. Sign in again to download.'
+                              : 'Could not download this file. Please try again.'
+                          );
                         } finally {
-                          setDownloadBusy(false);
+                          if (transfer.current === controller) {
+                            transfer.current = null;
+                            setActiveFile(null);
+                          }
                         }
                       }}
-                      disabled={downloadBusy}
+                      disabled={activeFile !== null || (getStudyMaterialFileKind(file) === 'PDF' && !effectivePlan.isSuperAdmin && effectivePlan.status === 'loading')}
+                      aria-busy={activeFile === idx}
                       className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
                     >
                       <Download size={15} />
-                      <span>Download File</span>
+                      <span aria-live="polite">{activeFile === idx ? 'Downloading…'
+                        : getStudyMaterialFileKind(file) === 'PDF' && !effectivePlan.isSuperAdmin && effectivePlan.status === 'loading'
+                          ? 'Checking plan…' : 'Download File'}</span>
                     </button>
                   ) : (
                     <button
