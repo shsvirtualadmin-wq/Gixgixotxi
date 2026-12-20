@@ -1,12 +1,4 @@
-/* Match the 16px Boardly grid used by Study Streak, without another fixed layer. */
-.boardly-dotted-surface {
-  --boardly-page-dot: var(--border);
-  background: radial-gradient(var(--boardly-page-dot) 1px, transparent 1.3px) 0 0 / 16px 16px var(--bg);
-}
-
-:is(.dark, [data-theme="dark"]) .boardly-dotted-surface {
-  --boardly-page-dot: var(--border);
-}
+.boardly-dotted-surface { background: var(--bg); }
 
 .admission-switch {
   display: grid;
@@ -14,12 +6,14 @@
   width: min(94%, 32rem);
   margin: 8px auto 4px;
   padding: 4px;
-  border-radius: 32px;
-  background: color-mix(in srgb, var(--text) 9%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-2);
 }
 .admission-switch button {
   min-height: 44px;
-  border-radius: inherit;
+  border: 1px solid transparent;
+  border-radius: 14px;
   color: var(--text);
   font-size: clamp(13px, 4vw, 16px);
   font-weight: 700;
@@ -28,9 +22,10 @@
   overflow-wrap: anywhere;
 }
 .admission-switch button[aria-pressed=true] {
-  background: var(--accent);
-  color: var(--text-on-accent);
-  box-shadow: var(--bodi-shadow);
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  box-shadow: none;
 }
 .admission-switch button:focus-visible { outline: 2px solid var(--accent-text); }
 .admission-card {
@@ -42,9 +37,42 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
-  box-shadow: var(--bodi-shadow);
+  box-shadow: none;
 }
 .admission-card:is(:hover,:focus-visible,:active) {
   border-color: var(--accent);
   color: var(--accent-text);
+}
+
+.boardly-dotted-surface :is(section, fieldset, label, select, input) {
+  min-inline-size: 0;
+}
+.boardly-dotted-surface :is(select, input) {
+  max-inline-size: 100%;
+  text-overflow: ellipsis;
+}
+.boardly-dotted-surface fieldset input { font-variant-numeric: tabular-nums; }
+.boardly-dotted-surface [aria-label="Calculation result"] output {
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.boardly-dotted-surface [aria-label="Calculation result"] dl > div {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.boardly-dotted-surface [aria-label="Calculation result"] dd {
+  margin-inline-start: auto;
+}
+@media (max-width: 420px) {
+  .boardly-dotted-surface article { padding-inline: 12px; }
+  .boardly-dotted-surface article section.rounded-2xl { padding: 14px; }
+  .boardly-dotted-surface fieldset input { padding-inline: 8px; }
+  .boardly-dotted-surface fieldset > .grid { gap: 8px; }
+  .boardly-dotted-surface .admission-card { padding: 12px; border-radius: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admission-card, .admission-switch button {
+    transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+  }
 }
