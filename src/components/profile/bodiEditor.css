@@ -6,8 +6,10 @@
   width: 100%;
   text-align: start;
   border-radius: 20px;
-  background: linear-gradient(115deg, #31187a, #6945ef);
-  color: white;
+  background: var(--surface);
+  border: 1px solid var(--border-strong, var(--border));
+  color: var(--text);
+  overflow-wrap: anywhere;
   font-weight: 750;
 }
 .be-launch small {
@@ -24,7 +26,7 @@
   margin-inline-start: auto;
 }
 dialog.be {
-  --panel: #242238;
+  --panel: #252b35;
   --purple: #7652f8;
   position: fixed;
   inset: 0;
@@ -34,7 +36,7 @@ dialog.be {
   max-width: none;
   height: 100dvh;
   max-height: none;
-  background: #13111f;
+  background: #15191f;
   color: #fff;
   overflow: hidden;
   border: 0;
@@ -42,7 +44,7 @@ dialog.be {
   color-scheme: dark;
 }
 .be::backdrop {
-  background: #13111f;
+  background: #15191f;
 }
 .be-frame {
   max-width: 740px;
@@ -87,11 +89,11 @@ dialog.be {
 }
 .be-head > div button {
   padding: 0 12px;
-  min-height: 38px;
+  min-height: 44px;
   font-size: 13px;
 }
 .be-head > div [aria-pressed="true"] {
-  background: #484261;
+  background: #3a4351;
 }
 .be .be-save {
   min-width: 68px;
@@ -176,13 +178,13 @@ dialog.be {
   aspect-ratio: 1;
   width: 100%;
   padding: 6px 0;
-  border: 2px solid transparent;
+  border: 2px solid #414957;
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
 }
 .be-grid button[aria-pressed="true"] {
-  border-color: #ae94ff;
-  background: #342b58;
+  border-color: #b7a3ff;
+  background: #303845;
 }
 .be-grid button > svg[width="320"] {
   height: 100%;
@@ -255,7 +257,7 @@ dialog.be {
   .be [role="alert"] {
     position: absolute;
     bottom: 0;
-    background: #191325;
+    background: #1b2028;
   }
   .be-head > div button {
     padding: 0 5px;
@@ -286,4 +288,13 @@ dialog.be {
       transform: translateY(14px);
     }
   }
+}
+
+.be .be-head > div [aria-pressed="true"] { box-shadow: inset 0 0 0 1px #b7a3ff; }
+.be .be-tools button { border: 1px solid #525c6c; }
+@media (max-width: 380px) {
+  .be-launch { gap: 8px; padding: 10px; }
+  .be-launch svg:first-child { width: 56px; height: 56px; }
+  .be .be-head > div button { padding-inline: 7px; }
+  .be .be-grid { gap: 7px; }
 }
