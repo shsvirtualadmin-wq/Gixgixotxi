@@ -80,14 +80,15 @@
 .stx-root .stx-badge.is-earned { background: color-mix(in srgb, var(--success) 7%, var(--card)); }
 .stx-root .stx-badge.is-next { border: 1px dashed var(--accent); }
 .rewards-page-root .study-wallet {
-  background-image: radial-gradient(ellipse at top, #ffbc3824, transparent 54%), linear-gradient(125deg, #8458ff0d, transparent);
+  background: var(--rw-card, var(--card));
+  border: 1px solid var(--rw-border, var(--border));
   border-radius: 26px;
   box-shadow: none;
 }
 .rewards-page-root .study-coins {
   padding: 14px clamp(10px, 4vw, 28px);
-  border: 1px solid #e6aa353d;
-  background: #ffc85b12;
+  border: 1px solid var(--rw-border, var(--border));
+  background: var(--surface-2);
   border-radius: 20px;
   max-width: 100%;
 }
@@ -116,4 +117,59 @@
   }
   .bp-layout.bp-page .bp-stats > * { min-height: 60px; }
   .bp-layout.bp-page .bp-stats strong { white-space: nowrap; font-size: 16px; }
+}
+
+.rewards-page-root .study-wallet .rw-jelly-btn { min-height: 44px; }
+.rewards-page-root .study-coins .rw-balance-number {
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.rewards-page-root [data-testid="wingmates-counters"] > div {
+  min-width: 0;
+  border-radius: 16px;
+}
+.rewards-page-root [data-testid="wingmates-counters"] .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  letter-spacing: .025em;
+}
+.stx-root .stx-panel.stx-hero {
+  --stx-hero-muted: #d4dae3;
+  --stx-hero-text: #fff;
+  background: #1c222c;
+  border-color: #364050;
+  border-radius: 20px;
+}
+.stx-root .stx-hero h2 { flex-wrap: wrap; }
+.stx-root .stx-week time { font-size: .72rem; }
+.stx-root .stx-week .stx-week-dot {
+  max-width: 100%;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+.stx-root .stx-week .stx-week-dot.is-complete {
+  background: #ffd278;
+  border-color: #ffd278;
+  color: #1c222c;
+}
+.stx-root .stx-hero .study-goal { gap: 6px 12px; border-radius: 12px; }
+.stx-root .study-goal strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .rewards-page-root .study-wallet { padding: 16px; gap: 12px; border-radius: 20px; }
+  .rewards-page-root .study-wallet > div { max-width: 100%; flex-wrap: wrap; }
+  .rewards-page-root .study-coins { width: 100%; gap: 8px; }
+  .rewards-page-root [data-testid="wingmates-counters"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .rewards-page-root [data-testid="wingmates-counters"] > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+  }
+  .stx-root .stx-week { gap: 6px; }
+  .stx-root .stx-hero .study-goal { padding: 10px; }
 }
