@@ -80,10 +80,8 @@
 .bai-root input {
   font-family: inherit;
 }
-.bai-root :is(textarea, input):focus-visible {
-  outline: 2px solid var(--bodi-focus-outline);
-  outline-offset: 2px;
-}
+.bai-root .bai-ds:focus-within { border-color: var(--ac); }
+.bai-root .bai-row textarea:focus { border: 0; }
 
 .bai-d {
   font-family: var(--font-heading);
@@ -549,13 +547,13 @@
 }
 
 .bai-mo.no {
-  border-color: var(--bodi-accent) !important;
-  background: color-mix(in srgb, var(--bodi-accent) 14%, var(--card)) !important;
+  border-color: var(--danger, #c43149) !important;
+  background: color-mix(in srgb, var(--danger, #c43149) 14%, var(--card)) !important;
   animation: bai-shk 0.4s;
 }
 
 .bai-mo.no b {
-  background: var(--bodi-accent);
+  background: var(--danger, #c43149);
   color: #fff;
 }
 
@@ -576,7 +574,7 @@
 }
 
 .bai-mw.no {
-  background: color-mix(in srgb, var(--bodi-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--danger, #c43149) 12%, transparent);
 }
 
 .bai-mw b {

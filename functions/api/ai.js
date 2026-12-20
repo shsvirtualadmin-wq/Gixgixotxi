@@ -34,6 +34,7 @@ import {
   looksLikeRawJsonText,
   MENTOR_META,
   MENTOR_REQUIRED_PLAN,
+  requestedQuizSize,
   validateStructuredAiReply,
   wrapPlainTextAsStructured,
 } from '../../shared/aiStructuredSchema.js';
@@ -2038,7 +2039,10 @@ export async function handleAiMentorsRequest(request, env) {
   const fastBalanced = depthId === 1 && !isAisha;
   // Move to the next candidate on overload instead of retrying the same model.
   const balancedOptions = fastBalanced ? { retryDelaysMs: [] } : {};
-  const systemInstructionText = executionPlan.systemInstruction;
+  const quizSize = mentorId === 1 ? requestedQuizSize(latestUserText) : null;
+  const systemInstructionText = executionPlan.systemInstruction + (quizSize
+    ? `\nFor this quiz, return exactly ${quizSize} distinct questions in ONE JSON array, even when asked one at a time. Keep explanations concise. Never include the options in q.`
+    : '');
   const geminiContents = trimContentsForDepth(validatedContents, executionPlan.maxHistoryMessages);
   const cfColo = String(request?.cf?.colo || '');
 
@@ -2059,7 +2063,7 @@ export async function handleAiMentorsRequest(request, env) {
     const generationConfig = buildModelGenerationConfig(
       modelName,
       {
-        maxOutputTokens: executionPlan.maxOutputTokens,
+        maxOutputTokens: Math.max(executionPlan.maxOutputTokens, (quizSize || 0) * 370),
         thinkingLevel: overrideThinkingLevel || executionPlan.rawThinkingLevel,
         responseMimeType: executionPlan.responseMimeType,
         responseSchema: executionPlan.responseSchema,
@@ -2521,7 +2525,7 @@ export async function handleAiMentorsRequest(request, env) {
     );
 
     if (check.valid && check.payload) {
-      const payload = compactQuickMentorReply(check.payload, depthId);
+      const payload = compactQuickMentorReply(check.payload, depthId, quizSize);
       const cleanJson = JSON.stringify(payload);
       const isValidVisual = payload.type === 'visual' && Boolean(payload.svg);
       if (isValidVisual && sceneCacheHash) {
@@ -2552,7 +2556,7 @@ export async function handleAiMentorsRequest(request, env) {
     // If Aisha produced valid derivation steps but SVG still failed after 1 retry,
     // return the clear text derivation with explicit diagram fallback note (and do NOT charge visual credits).
     if (isAisha && check.svgFailed && check.payload) {
-      const payload = compactQuickMentorReply(check.payload, depthId);
+      const payload = compactQuickMentorReply(check.payload, depthId, quizSize);
       const cleanJson = JSON.stringify(payload);
       recordAishaVisualTelemetry({
         dateKey,

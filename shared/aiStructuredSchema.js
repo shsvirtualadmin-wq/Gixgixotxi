@@ -1150,6 +1150,24 @@ function sanitizeColorHex(raw, fallback = '#0891b2') {
  * @param {{ mentorId: number, latestUserText?: string, depthId?: number }} opts
  * @returns {{ valid: boolean, payload?: any, svgFailed?: boolean, error?: string, parseError?: string, repaired?: boolean }}
  */
+// The card reveals one item per tap. The response must contain the complete set.
+export function requestedQuizSize(text) {
+  const request = String(text || '').replace(/^\[Student preferences[\s\S]*?\]\s*\n+/i, '').trim().toLowerCase();
+  const match = request.match(/\b(10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:(?:new|more|practice|quick|hard|difficult|mixed|additional|physics|maths?|chemistry|biology)\s+)*(?:mcqs?|questions?|multiple[- ]choice(?: questions?)?)\b/)
+    || request.match(/^(?:give me |ask me )?(10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten)\s+more\b/);
+  if (!match) return /^(?:more|more please|another set)[.!?]*$/.test(request) ? 5 : null;
+  return Number(match[1]) || ['zero','one','two','three','four','five','six','seven','eight','nine','ten'].indexOf(match[1]);
+}
+
+function cleanQuizStem(stem, options) {
+  if (typeof stem !== 'string' || !Array.isArray(options) || options.length !== 4) return stem;
+  const labels = [...stem.matchAll(/(?:^|\s)\(?([A-D])[.):]\s*/gi)].slice(-4);
+  if (labels.map(m => m[1].toUpperCase()).join('') !== 'ABCD') return stem;
+  const normalize = value => String(value).replace(/[\s,;.]+$/g, '').replace(/\s+/g, ' ').trim();
+  if (!labels.every((m, i) => normalize(stem.slice(m.index + m[0].length, labels[i + 1]?.index)) === normalize(options[i]))) return stem;
+  return stem.slice(0, labels[0].index).trim() || stem;
+}
+
 export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserText = '', depthId = 1 } = {}) {
   const parsedResult = parseAndRepairJsonObject(rawText);
   const obj = parsedResult.obj;
@@ -1235,6 +1253,7 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
     const topic = cleanStr(obj.topic, 120) || 'Practice Quiz';
     const rawQs = Array.isArray(obj.questions) ? obj.questions : [];
     const questions = [];
+    const requested = requestedQuizSize(latestUserText);
     for (const item of rawQs.slice(0, 10)) {
       if (!item || typeof item !== 'object') continue;
       const q = cleanStr(item.q || item.question, 500);
@@ -1244,8 +1263,14 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
       const why = cleanStr(item.why || item.explanation, 500);
       const qTopic = cleanStr(item.topic, 80) || topic;
       if (q && options.length === 4 && Number.isInteger(ans) && ans >= 0 && ans <= 3 && why) {
-        questions.push({ q, options, answer: ans, why, topic: qTopic });
+        const stem = cleanQuizStem(q, options);
+        if (questions.some(item => item.q === stem)) continue;
+        questions.push({ q: stem, options, answer: ans, why, topic: qTopic });
+        if (questions.length === requested) break;
       }
+    }
+    if (requested && questions.length !== requested) {
+      return { valid: false, error: `Return exactly ${requested} distinct questions in one MCQ questions array. The app shows them one at a time.` };
     }
     if (questions.length === 0) {
       return { valid: false, error: 'MCQ reply must contain at least 1 valid 4-option question.' };
@@ -1515,6 +1540,11 @@ export function parseStructuredAiMessage(rawText) {
   }
 
   // Defense-in-depth validation & compilation of Aisha diagrams on the client before rendering
+  if (obj.type === 'mcq' && Array.isArray(obj.questions)) {
+    for (const item of obj.questions) {
+      if (item && typeof item === 'object') item.q = cleanQuizStem(item.q, item.options);
+    }
+  }
   if (obj.type === 'visual') {
     const normalizedSubject = normalizeVisualSubject(obj.subject);
     const safeSteps = Array.isArray(obj.steps)
@@ -1696,6 +1726,8 @@ Return strictly this JSON schema:
     return `${sharedRules}
 
 YOUR ROLE: You are Zain, the MCQ Coach.
+- The example below shows ONE array element only. Generate the full set now. The app handles one-at-a-time presentation, grading, and feedback. An explicit quiz size overrides the depth default.
+- Put only the question stem in "q". Never repeat choices inside it. For follow-ups keep the topic and avoid repeating earlier questions.
 - Your ONLY job: generate interactive FBISE-style (Classes 9-12) and Pakistani entry-test MCQs to test the student.
 - Every question MUST have exactly 4 plausible options (no "A)" prefixes inside option strings) and "answer" as integer 0, 1, 2, or 3, plus a sharp 1-2 line "why" explanation.
 - NEVER build study timetables (redirect to Sehar, 2), give concept lectures without MCQs (redirect to Hamza, 3), answer admissions queries (redirect to Mahnoor, 4), draw diagrams (redirect to Aisha, 5), or solve non-MCQ homework (redirect to Noor, 0).

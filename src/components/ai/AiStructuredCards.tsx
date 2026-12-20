@@ -70,6 +70,10 @@ const McqCoachCard: React.FC<{
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
+  const quizRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (index > 0 && !finished) quizRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [index, finished]);
   const [missedTopics, setMissedTopics] = useState<string[]>([]);
 
   if (!questions.length) {
@@ -152,8 +156,8 @@ const McqCoachCard: React.FC<{
   };
 
   return (
-    <div className="bai-mq">
-      <div className="bai-mqh">
+    <div className="bai-mq" ref={quizRef}>
+      <div className="bai-mqh" aria-live="polite" aria-atomic="true">
         <span>
           Question {index + 1} of {questions.length}
         </span>

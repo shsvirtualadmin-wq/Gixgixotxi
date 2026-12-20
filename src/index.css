@@ -1695,7 +1695,7 @@
 }
 
 /* Focus ring for non-form keyboard controls only (never inputs, textareas, selects, or search bars) */
-:focus-visible:not(input):not(textarea):not(select):not(.fsm-search-input):not(.ai-composer-textarea) {
+:focus-visible:not(input):not(textarea):not(select):not([contenteditable]):not(.fsm-search-input):not(.ai-composer-textarea) {
   outline: 2px solid var(--red) !important;
   outline-offset: 2px;
 }
@@ -1705,7 +1705,8 @@
   outline: none;
 }
 
-:is(input, textarea, select):focus-visible {
+select:focus-visible,
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]):focus-visible {
   outline: 2px solid var(--bodi-focus-outline);
   outline-offset: 3px;
 }
@@ -27203,4 +27204,14 @@ html.smooth-mode .bfx-layer,
 [data-theme="dark"] .bodi-wordmark,
 [data-admin-theme="dark"] .bodi-wordmark {
   filter: brightness(0) invert(1);
+}
+
+/* Typing gets a caret and a bottom accent, without a second box inside the field. */
+html body :is(textarea, input:not([type]), input:is([type="text"],[type="search"],[type="email"],[type="number"],[type="url"],[type="password"],[type="tel"]), [contenteditable]:not([contenteditable="false"])):focus {
+  outline: none !important;
+  caret-color: var(--bodi-focus-outline, #6846de);
+  border-bottom-color: var(--bodi-focus-outline, #6846de);
+}
+@media (forced-colors: active) {
+  html body :is(input,textarea,[contenteditable]):focus { outline: 2px solid Highlight !important; }
 }

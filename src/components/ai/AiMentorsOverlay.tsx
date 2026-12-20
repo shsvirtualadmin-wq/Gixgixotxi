@@ -103,7 +103,7 @@ export interface AiMentorsOverlayProps {
 
 const STUDY_STARTERS = [
   ['Explain a concept', 'Explain this in simple steps with a real-life example: '],
-  ['Quiz me', 'Ask me five MCQs, one at a time. Wait for my answer and explain each mistake. Topic: '],
+  ['Quiz me', 'Give me 5 MCQs on mixed exam topics. Explain each mistake after I answer.'],
   ['Check my solution', 'Check my working and give me a hint at the first mistake. Here is my solution: '],
   ['Plan my revision', 'Make a revision plan with short practice tests. My exam, date and topics are: '],
 ] as const;
@@ -1313,6 +1313,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                 <div className="bai-starters" role="group" aria-label="Start a study question">
                   {STUDY_STARTERS.map(([label, prompt]) => (
                     <button key={label} type="button" onClick={() => {
+                      if (label === 'Quiz me' && mentorId !== 1) handlePickMentor(1);
                       setDraft(prompt);
                       textareaRef.current?.focus();
                     }}>

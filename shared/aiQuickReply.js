@@ -35,7 +35,7 @@ function compact(text, wordLimit, charLimit) {
   return appendWords(value.length) ? value : prefix();
 }
 
-export function compactQuickMentorReply(payload, depthId) {
+export function compactQuickMentorReply(payload, depthId, quizSize = 3) {
   if (depthId !== 0 || !payload || typeof payload !== 'object') return payload;
   const { spoken, ...fields } = payload;
   const compactSteps = (steps, maxItems, words, chars) => (steps || [])
@@ -50,7 +50,7 @@ export function compactQuickMentorReply(payload, depthId) {
         steps: compactSteps(fields.steps, 1, 22, 180), spoken: quickSpoken };
     }
     case 'mcq':
-      return { ...fields, questions: (fields.questions || []).slice(0, 3).map((q) => ({
+      return { ...fields, questions: (fields.questions || []).slice(0, quizSize || 3).map((q) => ({
         ...q, why: compact(q.why, 15, 140),
       })), spoken: quickSpoken };
     case 'plan': {
