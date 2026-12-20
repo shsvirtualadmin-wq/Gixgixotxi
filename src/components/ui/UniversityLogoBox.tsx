@@ -32,6 +32,12 @@ export function normalizeUniversityLogoUrl(
     }
   }
 
+  // This retired media object returns 404. Preserve any newly uploaded SAT logo.
+  if (pathPart === 'https://boardly.cfd/api/media/universities/logos/uni_sat_43e22d/d91653d8a2fd-logo.webp' ||
+      pathPart === '/api/media/universities/logos/uni_sat_43e22d/d91653d8a2fd-logo.webp') {
+    return '/pdf-bank-logos/sat.png';
+  }
+
   const versionTag = String(updatedAt || existingVersion || '').trim();
   const appendVersion = (targetUrl: string): string => {
     if (!versionTag) return targetUrl;
@@ -177,12 +183,16 @@ export function preloadUniversityLogo(logoUrl?: string | null): Promise<boolean>
   const loadPromise = new Promise<boolean>((resolve) => {
     const img = new Image();
     img.decoding = 'async';
+    img.fetchPriority = 'low';
 
     let settled = false;
+    const timeout = setTimeout(() => finish(false), 12000);
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
-      inFlightLogoPreloads.delete(clean);
+      clearTimeout(timeout);
+      img.onload = null;
+      img.onerror = null;
       if (ok) {
         loadedLogoUrlCache.add(clean);
         decodedLogoUrlCache.add(clean);
@@ -226,6 +236,7 @@ export function preloadUniversityLogo(logoUrl?: string | null): Promise<boolean>
   });
 
   inFlightLogoPreloads.set(clean, loadPromise);
+  void loadPromise.then(() => inFlightLogoPreloads.delete(clean), () => inFlightLogoPreloads.delete(clean));
   return loadPromise;
 }
 
@@ -286,15 +297,15 @@ export function preloadUniversityLogosInBatches(
     }
   };
 
+  // Refill each slot independently so one slow logo cannot block the rest.
+  const runWorker = async () => {
+    while (!cancelled && cursor < queue.length) {
+      const url = queue[cursor++];
+      await preloadUniversityLogo(url).catch(() => false);
+    }
+  };
   const runNextBatch = () => {
-    if (cancelled || cursor >= queue.length) return;
-    const batch = queue.slice(cursor, cursor + batchSize);
-    cursor += batch.length;
-    void Promise.allSettled(batch.map((u) => preloadUniversityLogo(u))).then(() => {
-      if (!cancelled && cursor < queue.length) {
-        scheduleIdle(runNextBatch);
-      }
-    });
+    for (let i = 0; i < Math.min(batchSize, queue.length); i++) void runWorker();
   };
 
   // Wait until after the dashboard's first paint before scheduling idle batches
