@@ -1,3 +1,4 @@
+import { ArenaPodium } from '@/components/arena/ArenaPodium';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -237,6 +238,11 @@ export function GrandLinePage() {
   const liveTestsCount = tests.filter((t) => computeGrandLineTestStatus(t, nowMs) === 'live').length;
   const scheduledTestsCount = tests.filter((t) => computeGrandLineTestStatus(t, nowMs) === 'scheduled').length;
 
+  const featuredTest = loading || loadError ? undefined : (
+    filteredTests.find(test => !myAttemptsMap[test.id] && computeGrandLineTestStatus(test, nowMs) === 'live') ??
+    filteredTests.find(test => !myAttemptsMap[test.id] && computeGrandLineTestStatus(test, nowMs) === 'scheduled')
+  );
+
   return (
     <>
       <PageMeta
@@ -310,6 +316,15 @@ export function GrandLinePage() {
             </div>
           </div>
 
+          {featuredTest && (
+            <Link className="arena-banner" to={routes.grandLineTest(featuredTest.id, featuredTest.title)}>
+              <div>
+                <small>{computeGrandLineTestStatus(featuredTest, nowMs) === 'live' ? 'Live now' : 'Upcoming'} · {featuredTest.subject}</small>
+                <h3>{featuredTest.title}</h3>
+              </div>
+              <span><Clock size={17} aria-hidden="true" />{getGrandLineCountdownLabel(featuredTest, nowMs) || 'View test details'}</span>
+            </Link>
+          )}
           {loading ? (
             <div className="space-y-3">
               <Skeleton height={80} />
@@ -353,6 +368,7 @@ export function GrandLinePage() {
                 return (
                   <article
                     key={test.id}
+                    data-arena-status={effectiveStatus}
                     className="group relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 flex flex-col justify-between gap-4 w-full min-w-0 h-full shadow-[0_2px_12px_rgba(15,23,42,0.035)] hover:shadow-[0_12px_30px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 hover:border-accent/25 transition-all duration-200"
                   >
                     <div className="flex flex-col gap-2.5 min-w-0 w-full">
@@ -614,6 +630,11 @@ export function GrandLinePage() {
             </div>
           ) : (
             <div className="glass-panel p-3 sm:p-6 rounded-[28px] space-y-2 overflow-hidden">
+              <ArenaPodium entries={leaderboard.map((entry, idx) => ({
+                rank: entry.rank ?? idx + 1,
+                name: String(entry.userName || entry.studentName || entry.name || 'Student').trim() || 'Student',
+                result: `${computeScorePercentage(entry.score, entry.totalQuestions, entry.percentage)}%`,
+              }))} />
               {leaderboard.map((entry, idx) => {
                 const rank = entry.rank ?? idx + 1;
                 const studentName =

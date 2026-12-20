@@ -1,3 +1,4 @@
+import { ArenaPodium } from '@/components/arena/ArenaPodium';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy, ArrowRight, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
@@ -261,6 +262,16 @@ export const GrandLineLeaderboardPage: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-2.5">
+              <ArenaPodium entries={scorers.map((entry, idx) => {
+                const uid = (entry.studentUid || '').trim();
+                const profile = uid ? profilesByUid[uid] : undefined;
+                return {
+                  rank: entry.rank || idx + 1,
+                  name: getDisplayName({ display_name: profile?.displayName, studentName: entry.studentName,
+                    name: entry.name, username: profile?.username, userName: entry.userName }, 'Student'),
+                  result: new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(entry.percentage / 100),
+                };
+              })} />
               {scorers.map((entry, idx) => {
                 const rank = entry.rank || idx + 1;
                 const uid = (entry.studentUid || '').trim();

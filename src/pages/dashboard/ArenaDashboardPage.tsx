@@ -1,3 +1,4 @@
+import { ArenaPodium } from '@/components/arena/ArenaPodium';
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getGrandLineLeaderboard, type GrandLineLeaderboardEntry } from '@/services/ambassadorTestService';
@@ -47,6 +48,10 @@ export function ArenaDashboardPage() {
 
   return (
     <div data-student-page="arena" className="w-full flex flex-col gap-6">
+      <header className="arena-banner">
+        <div><h1>Boardly Arena</h1><p>Timed mock exams and national rankings</p></div>
+        <Link to="/grand-line">Find a test <ArrowRight size={16} /></Link>
+      </header>
       {/* ── Segmented Control: "Leaderboard | Grand Line" ─────────────── */}
       <div className="arena-switch">
         <Link
@@ -118,6 +123,11 @@ export function ArenaDashboardPage() {
             </div>
           ) : (
             <div className="flex flex-col gap-2 mt-4">
+              <ArenaPodium entries={leaderboard.map((item, index) => ({
+                rank: item.rank ?? index + 1,
+                name: item.displayName || 'Student',
+                result: new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(item.bestPercentage / 100),
+              }))} />
               {leaderboard.map((item, index) => {
                 const isCurrentUser = item.uid === user?.uid;
                 const rankNum = String(item.rank ?? index + 1).padStart(2, '0');
@@ -218,10 +228,10 @@ export function ArenaDashboardPage() {
               </div>
               <div>
                 <h3 className="font-heading font-bold text-sm text-[var(--text)]">
-                  Available Any Time
+                  Test schedule
                 </h3>
                 <p className="text-xs text-[var(--muted)] mt-1">
-                  Tests published by verified Boardly Examiners from leading universities across Pakistan.
+                  Check opening and closing times before starting your mock exam.
                 </p>
               </div>
               <Link to="/grand-line" className="btn-outline w-full text-center text-xs">
