@@ -53,6 +53,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
 
+  if (['/api/store/purchase', '/api/store/unlock', '/api/store/buy', '/api/kobans/purchase'].includes(path)) {
+    return Response.json({ ok: false, code: 'STORE_RETIRED', error: 'The profile store has closed.' }, { status: 410 });
+  }
+
   // AI endpoints rely on upstream LLM keys rather than D1
   if (path === '/api/ai/commons-mentor') {
     return handleCommonsMentorQuestion(request, env);
@@ -341,7 +345,6 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   // 3. Route to cloudflare/worker.ts for routes owned by worker.ts, otherwise cloudflare/worker.js
   const isDedicatedEconomyOrProRoute =
-    path === '/api/store/purchase' ||
     path === '/api/admin/coupons' ||
     path.startsWith('/api/admin/coupons/') ||
     path === '/api/admin/plan-audit' ||

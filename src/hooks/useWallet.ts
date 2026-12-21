@@ -99,7 +99,6 @@ function fetchKobanBalance(uid: string): Promise<void> {
   return pending;
 }
 
-const inFlightSingleItemPurchases = new Set<string>();
 const walletSubscribers = new Set<
   (uid: string, doc: WalletDoc, confirmed: boolean) => void
 >();
@@ -991,123 +990,6 @@ export function useWallet() {
     [persistEquipSlots]
   );
 
-  /**
-   * Purchases a cosmetic item via transactional balance deduction and ledger writing.
-   * Super Admin can unlock any item for 0 Kobans.
-   */
-  const purchaseCosmetic = useCallback(
-    async (
-      item: import('@/data/cosmeticsCatalog').CosmeticItem,
-      idempotencyKey?: string
-    ) => {
-      if (!user?.uid) throw new Error('Must be logged in to purchase cosmetics');
-      const currentOwned = Array.from(
-        new Set([
-          ...(walletRef.current.owned || []),
-          ...(sessionWalletCache[user.uid]?.owned || []),
-        ])
-      );
-      if (!isSuperAdminUser && currentOwned.includes(item.id)) {
-        throw new Error('You already own this item.');
-      }
-
-      const lockKey = `${user.uid}:${item.id}`;
-      if (inFlightSingleItemPurchases.has(lockKey)) {
-        throw new Error('Purchase is already in progress. Please wait.');
-      }
-      inFlightSingleItemPurchases.add(lockKey);
-
-      try {
-        const { purchaseCosmeticItem } = await import('@/services/kobanService');
-        const result = await purchaseCosmeticItem(
-          user.uid,
-          item,
-          isSuperAdminUser,
-          idempotencyKey
-        );
-        const merged = mergeCanonicalInventory({
-          uid: user.uid,
-          walletDoc: {
-            owned: [
-              ...currentOwned,
-              ...(Array.isArray(result.owned) ? result.owned : []),
-              item.id,
-            ],
-            equipped: (sessionWalletCache[user.uid] || walletRef.current).equipped,
-          },
-        });
-        const updated: WalletDoc = {
-          ...(sessionWalletCache[user.uid] || walletRef.current),
-          balance: result.newBalance,
-          balanceKnown: true,
-          owned: merged.owned,
-          equipped: merged.equipped,
-        };
-        walletRef.current = updated;
-        sessionWalletCache[user.uid] = updated;
-        setWallet(updated);
-        setInventoryLoaded(true);
-        setWalletError(null);
-        notifyWalletSubscribers(user.uid, updated, true);
-        return {
-          ...result,
-          owned: merged.owned,
-        };
-      } finally {
-        inFlightSingleItemPurchases.delete(lockKey);
-      }
-    },
-    [user?.uid, isSuperAdminUser]
-  );
-
-  /**
-   * Purchases a batch of cosmetic items atomically via checkoutStoreCart.
-   */
-  const purchaseCosmeticBatch = useCallback(
-    async (
-      items: import('@/data/cosmeticsCatalog').CosmeticItem[],
-      idempotencyKey?: string
-    ) => {
-      if (!user?.uid) throw new Error('Must be logged in to purchase cosmetics');
-      const { checkoutStoreCart } = await import('@/services/kobanService');
-      const result = await checkoutStoreCart({
-        userId: user.uid,
-        items,
-        idempotencyKey: idempotencyKey || `chk_${Date.now()}`,
-        isSuperAdmin: isSuperAdminUser,
-      });
-      const baseWallet = sessionWalletCache[user.uid] || walletRef.current;
-      const merged = mergeCanonicalInventory({
-        uid: user.uid,
-        walletDoc: {
-          owned: [
-            ...(baseWallet.owned || []),
-            ...(result.owned || []),
-            ...(result.flaggedItems.length === 0
-              ? result.purchasedItems.map((i) => i.id)
-              : []),
-          ],
-          equipped: baseWallet.equipped,
-        },
-      });
-      const updated: WalletDoc = {
-        ...baseWallet,
-        balance: result.newBalance,
-        balanceKnown: true,
-        owned: merged.owned,
-        equipped: merged.equipped,
-      };
-      walletRef.current = updated;
-      sessionWalletCache[user.uid] = updated;
-      setWallet(updated);
-      setInventoryLoaded(true);
-      setWalletError(null);
-      notifyWalletSubscribers(user.uid, updated, true);
-      return result;
-    },
-    [user?.uid, isSuperAdminUser]
-  );
-
   const refreshKobans = useCallback(async () => {
     if (authStatus === 'authenticated' && user?.uid) await fetchKobanBalance(user.uid);
   }, [authStatus, user?.uid]);
@@ -1141,8 +1023,6 @@ export function useWallet() {
     equipCosmetic,
     unequipCosmetic,
     equipMultipleCosmetics,
-    purchaseCosmetic,
-    purchaseCosmeticBatch,
     refreshWallet,
     refreshKobans,
   };

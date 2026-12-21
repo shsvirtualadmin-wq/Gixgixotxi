@@ -157,9 +157,6 @@ export function KobansPage() {
                 <span>Redeem for a Plan</span>
               </button>
             )}
-            {['Store', 'Inventory'].map(label => (
-              <Link key={label} to={'/' + label.toLowerCase()} className="flex min-h-[50px] items-center justify-center rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-bold text-[var(--text)]">{label}</Link>
-            ))}
             <Link
               to="/settings#koban-icon"
               className="border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] justify-center text-xs sm:text-sm px-2 sm:px-5 py-3 rounded-2xl hover:border-[var(--accent)] font-bold flex items-center gap-2"
