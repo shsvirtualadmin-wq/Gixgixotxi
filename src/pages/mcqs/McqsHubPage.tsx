@@ -1,3 +1,4 @@
+import { PublicMcqBankCount } from '@/components/ui/PublicMcqBankCount';
 import { publicChapterSlug as slugify } from './publicChapters';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -246,6 +247,7 @@ export const McqsHubPage: React.FC = () => {
           <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-3xl leading-relaxed">
             Pick a subject or entrance exam. Try sample questions before signing in.
           </p>
+          <div className="mt-4"><PublicMcqBankCount /></div>
           <input type="search" aria-label="Search subjects and exams" placeholder="Search Physics, NET, MDCAT…"
             value={query} onChange={event => setQuery(event.target.value)}
             className="mt-4 w-full min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base" />

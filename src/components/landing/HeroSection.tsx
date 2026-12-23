@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
+import { PublicMcqBankCount } from '@/components/ui/PublicMcqBankCount';
 const warmup = [
   { topic: 'Physics', prompt: 'A car doubles its speed. Its mass stays the same. What happens to its kinetic energy?',
     options: ['It doubles', 'It quadruples', 'It stays the same'], answer: 1,
@@ -135,6 +136,8 @@ export const HeroSection = React.memo(function HeroSection() {
             <p data-boardly-motion-lead className="text-[15px] sm:text-base text-[var(--muted)] max-w-xl mb-4 leading-relaxed">
               Try three questions without signing in. Get an explanation after each answer, then choose your exam.
             </p>
+
+            <div className="mb-4 max-w-full"><PublicMcqBankCount /></div>
 
             {/* Hero CTAs: Direct 1-click access to Subject MCQs & Study Material (no login wall) */}
             <div data-actions className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
