@@ -111,11 +111,13 @@ export const McqChapterPage: React.FC = () => {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [generalVisible, setGeneralVisible] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showAllAnswers, setShowAllAnswers] = useState(false);
 
   useEffect(() => {
     setSelectedAnswers({});
     setGeneralVisible(false);
     setCopied(false);
+    setShowAllAnswers(false);
   }, [subjectPath, chapterSlug]);
 
   if (isTwoSegmentUniSubject) {
@@ -150,7 +152,7 @@ export const McqChapterPage: React.FC = () => {
   }
 
   const canonicalPath = `${subjectPath}/${chapterSlug}`;
-  const chapterIntroParagraph = `Explore ${matchedChapterTitle} in ${subjectName}. Try the free practice below, then sign in to open the chapter in the full practice bank.`;
+  const chapterIntroParagraph = `Practice ${matchedChapterTitle} in ${subjectName}. Answer questions and review worked explanations without signing in. These are Boardly practice questions, not official past-paper reproductions.`;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -252,7 +254,7 @@ export const McqChapterPage: React.FC = () => {
                 <span>{copied ? 'Link Copied' : 'Share'}</span>
               </button>
               <span className="glass-pill px-3 py-1 text-xs text-[var(--muted)]">
-                {sampleQuestions.length} {chapterQuestions ? 'Chapter' : 'General Subject'} Samples
+                {sampleQuestions.length} free {chapterQuestions ? 'chapter' : 'subject'} questions
               </span>
             </div>
           </div>
@@ -316,9 +318,16 @@ export const McqChapterPage: React.FC = () => {
           )}
           <div className="flex flex-wrap gap-2 items-center justify-between">
             <h2 className="font-heading text-xl sm:text-2xl font-bold text-[var(--text)]">
-              {chapterQuestions ? 'Chapter Sample Questions' : `General ${subjectName} Sample Questions`}
+              {chapterQuestions ? 'Chapter practice' : `General ${subjectName} Sample Questions`}
             </h2>
             <div className="flex items-center gap-3 flex-wrap">
+              {sampleQuestions.length > 0 && (chapterQuestions || generalVisible) && (
+                <button type="button" aria-pressed={showAllAnswers}
+                  className="text-xs font-semibold underline min-h-11"
+                  onClick={() => setShowAllAnswers(v => !v)}>
+                  {showAllAnswers ? 'Hide all answers' : 'Show all answers'}
+                </button>
+              )}
               {Object.keys(selectedAnswers).length > 0 && (
                 <button
                   type="button"
@@ -376,7 +385,7 @@ export const McqChapterPage: React.FC = () => {
 
                     let optionStyle =
                       'bg-[var(--surface-raised)] border-[var(--border)] text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]';
-                    if (hasAnswered) {
+                    if (hasAnswered || showAllAnswers) {
                       if (isThisCorrect) {
                         optionStyle =
                           'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--text)] font-semibold';
@@ -407,7 +416,7 @@ export const McqChapterPage: React.FC = () => {
                           </div>
                         </div>
 
-                        {hasAnswered && isThisCorrect && (
+                        {(hasAnswered || showAllAnswers) && isThisCorrect && (
                           <CheckCircle2 size={17} aria-hidden="true" className="motion-answer-mark text-[var(--success)] shrink-0" />
                         )}
                         {hasAnswered && isThisChosen && !isThisCorrect && (
@@ -419,10 +428,10 @@ export const McqChapterPage: React.FC = () => {
                 </div>
 
                 {/* Step-by-step Explanation (only shown if explanation exists in stored data) */}
-                {hasAnswered && (
+                {(hasAnswered || showAllAnswers) && (
                   <div role="status" className="mt-5 pt-4 border-t border-[var(--border)] boardly-motion-panel">
                     <div className="flex items-center gap-2 mb-2">
-                      {isCorrect ? (
+                      {isCorrect || !hasAnswered ? (
                         <span className="text-xs font-bold text-[var(--success)] uppercase tracking-wider">
                           Correct Answer
                         </span>
@@ -448,7 +457,7 @@ export const McqChapterPage: React.FC = () => {
                 )}
 
                 {/* Visible Answer & Stored Explanation Drawer for verified questions */}
-                {!hasAnswered &&
+                {!hasAnswered && !showAllAnswers &&
                   mcq.correctIndex >= 0 &&
                   mcq.correctIndex < mcq.options.length &&
                   mcq.explanation.trim().length > 0 && (

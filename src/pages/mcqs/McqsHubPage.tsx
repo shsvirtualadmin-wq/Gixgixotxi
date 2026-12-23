@@ -1,3 +1,4 @@
+import publicPracticeCounts from './publicPracticeCounts.json';
 import { PublicMcqBankCount } from '@/components/ui/PublicMcqBankCount';
 import { publicChapterSlug as slugify } from './publicChapters';
 import React from 'react';
@@ -245,9 +246,16 @@ export const McqsHubPage: React.FC = () => {
                 : 'Practice MCQs'}
           </h1>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-3xl leading-relaxed">
-            Pick a subject or entrance exam. Try sample questions before signing in.
+            Choose a subject or entrance exam and solve free interactive MCQs with instant answers and explanations. No account required.
           </p>
-          <div className="mt-4"><PublicMcqBankCount /></div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              <strong className="text-lg font-bold tabular-nums">{Object.values(publicPracticeCounts).reduce((sum, count) => sum + count, 0).toLocaleString('en-US')}</strong>
+              <span className="text-sm font-semibold"> free practice MCQs</span>
+              <p className="text-xs text-[var(--muted)]">{Object.keys(publicPracticeCounts).length} chapters · No sign-in required</p>
+            </div>
+            <PublicMcqBankCount />
+          </div>
           <input type="search" aria-label="Search subjects and exams" placeholder="Search Physics, NET, MDCAT…"
             value={query} onChange={event => setQuery(event.target.value)}
             className="mt-4 w-full min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base" />

@@ -9,6 +9,8 @@ import { useAuthGate } from '@/contexts/AuthGateContext';
 import { UNIVERSITY_META } from '@/utils/routeSeoMeta';
 import { McqsHubPage } from './McqsHubPage';
 import { AdSlot } from '@/components/AdSlot';
+import publicPracticeCounts from './publicPracticeCounts.json';
+const counts: Record<string, number> = publicPracticeCounts;
 import officialExamGuidance from './officialExamGuidance.json';
 import { publicChapterSlug as slugify } from './publicChapters';
 
@@ -429,6 +431,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             <h1 className="font-heading text-3xl sm:text-5xl font-bold text-[var(--text)] mb-3">
               {uniMeta ? `${uniMeta.name} ${subjectName}` : subjectName} Chapters &amp; MCQs
             </h1>
+            <p className="text-sm font-semibold">{[...(syllabus?.chaptersClass11 ?? []), ...(syllabus?.chaptersClass12 ?? [])].reduce((sum, ch) => sum + (counts[ch.id] ?? 0), 0)} free questions · No sign-in required</p>
             <details className="mt-2">
               <summary className="cursor-pointer py-2 text-sm font-semibold">Syllabus overview</summary>
             <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-2xl leading-relaxed">
@@ -506,12 +509,12 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                         <span className="font-heading text-xs font-bold text-[var(--accent-text)] w-6 shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="text-xs sm:text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors truncate">
+                        <span className="text-xs sm:text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors break-words">
                           {ch}
                         </span>
                       </div>
                       <span className="text-[11px] text-[var(--muted)] group-hover:text-[var(--text)] inline-flex items-center gap-1 shrink-0">
-                        <span>Practice</span>
+                        <span>{counts[syllabus?.chaptersClass11[idx]?.id ?? ""] ?? 0} MCQs</span>
                         <ArrowRight size={12} />
                       </span>
                     </Link>
@@ -549,12 +552,12 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                         <span className="font-heading text-xs font-bold text-[var(--accent-text)] w-6 shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="text-xs sm:text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors truncate">
+                        <span className="text-xs sm:text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors break-words">
                           {ch}
                         </span>
                       </div>
                       <span className="text-[11px] text-[var(--muted)] group-hover:text-[var(--text)] inline-flex items-center gap-1 shrink-0">
-                        <span>Practice</span>
+                        <span>{counts[syllabus?.chaptersClass12[idx]?.id ?? ""] ?? 0} MCQs</span>
                         <ArrowRight size={12} />
                       </span>
                     </Link>

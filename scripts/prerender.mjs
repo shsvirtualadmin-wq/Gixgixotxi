@@ -1391,8 +1391,10 @@ function buildDirectoryPages(syllabus) {
       }
       for (const [position, name] of chapters.entries()) {
         const next = chapters[position + 1];
-        const prefix = { mathematics:'math', physics:'phy' }[subjectSlug];
-        const samples = prefix && position < info.class11.length ? worked[prefix+'11-'+String(position+1).padStart(2,'0')] : null;
+        const prefix = { mathematics:'math', physics:'phy', chemistry:'chem', biology:'bio', 'computer-science':'cs', english:'eng' }[subjectSlug];
+        const classLevel = position < info.class11.length ? '11' : '12';
+        const classPosition = classLevel === '11' ? position : position - info.class11.length;
+        const samples = prefix ? worked[prefix+classLevel+'-'+String(classPosition+1).padStart(2,'0')] : null;
         const description = `Explore ${name} in the ${subjectName} practice directory on Boardly.`;
         pages.push({
           path: `${parent}/${publicChapterSlug(name)}`,
@@ -1404,7 +1406,7 @@ function buildDirectoryPages(syllabus) {
             breadcrumbs: [...breadcrumbs, { label: name }],
             bodyHtml: `<p>${escapeHtml(description)}</p>
               ${(samples || []).map(q => '<h2>'+escapeHtml(q.question)+'</h2><ol>'+q.options.map(o=>'<li>'+escapeHtml(o)+'</li>').join('')+'</ol><details><summary>Show answer</summary>'+escapeHtml(q.options[q.correctIndex])+' — '+escapeHtml(q.explanation)+'</details>').join('')}
-              <p>Open this page with JavaScript for an interactive preview, or browse the <a href="${parent}">${escapeHtml(subjectName)} chapter list</a>.</p>
+              <p>Open this page with JavaScript to solve free interactive questions without signing in, or browse the <a href="${parent}">${escapeHtml(subjectName)} chapter list</a>.</p>
               ${next ? `<p><a href="${parent}/${publicChapterSlug(next)}">Next chapter: ${escapeHtml(next)}</a></p>` : ''}`,
           }),
         });

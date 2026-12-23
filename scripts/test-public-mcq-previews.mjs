@@ -15,19 +15,45 @@ assert.equal(publicChapterPosition(ordered, 'electro'), -1);
 assert.equal(publicChapterSlug(ordered.at(2)), 'motion-force-kinematics-dynamics');
 
 const measurements = getPublicMcqPreview('physics', 'phy11-01');
-assert.deepEqual(measurements.sampleQuestions.map(({ id }) => id), ['measurement-si-unit', 'measurement-significant-figures']);
+assert.ok(measurements.sampleQuestions.some(({ id }) => id === 'measurement-si-unit'));
+assert.ok(measurements.sampleQuestions.some(({ id }) => id === 'measurement-significant-figures'));
 assert.equal(measurements.chapterQuestions, measurements.sampleQuestions);
 const motion = getPublicMcqPreview('physics', 'phy11-03');
-assert.deepEqual(motion.sampleQuestions.map(({ id }) => id), ['sample-phys-1']);
+assert.ok(motion.sampleQuestions.some(({ id }) => id === 'sample-phys-1'));
 const fallback = getPublicMcqPreview('physics', 'phy11-06');
-assert.equal(fallback.chapterQuestions, undefined);
-assert.equal(fallback.sampleQuestions.length, 4);
+assert.ok(fallback.chapterQuestions.length >= 2);
+assert.equal(fallback.sampleQuestions, fallback.chapterQuestions);
+assert.equal(getPublicMcqPreview('physics', 'unknown').chapterQuestions, undefined);
 assert.match(getPublicMcqPreview('mathematics', 'math11-01').sampleQuestions[0].question, /irrational/);
 for (const { id, options, correctIndex } of [...measurements.sampleQuestions, ...motion.sampleQuestions, ...fallback.sampleQuestions]) {
   assert.ok(options[correctIndex], id);
 }
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const data = JSON.parse(fs.readFileSync(path.join(root, 'src/pages/mcqs/workedChapters.json'), 'utf8'));
+const counts = JSON.parse(fs.readFileSync(path.join(root, 'src/pages/mcqs/publicPracticeCounts.json'), 'utf8'));
+const seen = new Set();
+let total = 0;
+for (const [subject, syllabus] of Object.entries(SYLLABUS_MAP)) {
+  for (const { id } of [...syllabus.chaptersClass11, ...syllabus.chaptersClass12]) {
+    const { chapterQuestions } = getPublicMcqPreview(subject, id);
+    assert.ok(chapterQuestions?.length, id);
+    assert.equal(chapterQuestions.length, counts[id]);
+    assert.equal(chapterQuestions.length, data[id].length);
+    for (const q of chapterQuestions) {
+      assert.ok(!seen.has(q.id), q.id);
+      seen.add(q.id);
+      assert.equal(q.options.length, 4, q.id);
+      assert.equal(new Set(q.options).size, 4, q.id);
+      assert.ok(q.question.trim() && q.explanation.trim(), q.id);
+      assert.ok(Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < 4, q.id);
+      total++;
+    }
+  }
+}
+assert.equal(Object.keys(counts).length, 123);
+assert.equal(total, 500);
+console.log('Verified 500 public questions across 123 syllabus chapters');
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'boardly-mcq-prerender-'));
 try {
   for (const [input, output] of [
@@ -35,7 +61,10 @@ try {
     ['scripts/prerender.mjs', 'scripts/prerender.mjs'],
     ['src/constants/syllabusMap.ts', 'src/constants/syllabusMap.ts'],
     ['src/pages/mcqs/officialExamGuidance.json', 'src/pages/mcqs/officialExamGuidance.json'],
+    ['src/pages/mcqs/workedChapters.json', 'src/pages/mcqs/workedChapters.json'],
     ['src/lib/planTier.ts', 'src/lib/planTier.ts'],
+    ['src/studyGuides.json', 'src/studyGuides.json'],
+    ['src/studyIntro.json', 'src/studyIntro.json'],
   ]) {
     const dest = path.join(fixture, output);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -52,8 +81,11 @@ try {
   for (const route of chapterRoutes) {
     const html = read(route + '.html');
     assert.ok(html.includes(`rel="canonical" href="https://boardly.cfd/${route}"`), route);
-    assert.match(html, /name="robots" content="noindex, follow"/);
-    assert.ok(!read('sitemap-static.xml').includes(`/${route}<`), route);
+    if (route.includes('/mdcat/')) {
+      assert.match(html, /name="robots" content="noindex, follow"/);
+      assert.ok(!read('sitemap-static.xml').includes(`/${route}<`), route);
+    }
+    assert.match(html, /without signing in/);
   }
   assert.match(read('mcqs/physics/measurements-physical-quantities.html'), /Next chapter: Vectors &amp; Equilibrium/);
   assert.match(read('mcqs/physics/vectors-equilibrium.html'), /Next chapter: Motion/);
