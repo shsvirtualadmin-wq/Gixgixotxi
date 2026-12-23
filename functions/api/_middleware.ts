@@ -1,3 +1,4 @@
+import { d1AuthQuotaResponse, isD1DailyQuotaError } from '../_utils/d1QuotaAvailability';
 // A superseded browser must lose authenticated Boardly API access immediately,
 // independently of when its open tab has a chance to run its next heartbeat.
 import {
@@ -41,7 +42,8 @@ export async function checkDisplacedBrowser(
         return error(409, 'SESSION_DEVICE_PENDING', 'Finishing sign-in verification on this device. Please try again.');
       }
     }
-  } catch {
+  } catch (cause) {
+    if (isD1DailyQuotaError(cause)) return d1AuthQuotaResponse();
     return error(503, 'SESSION_CHECK_UNAVAILABLE', 'Could not check the active device. Please try again.');
   }
   return next();

@@ -1849,6 +1849,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         const statusData = (await statusRes.json().catch(() => ({}))) as {
           ok?: boolean;
+          code?: string;
+          error?: string;
           verified?: boolean;
           emailVerified?: boolean;
           twoFactorEnabled?: boolean;
@@ -1887,6 +1889,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             error: null,
           });
           return true;
+        }
+
+        // Quota exhaustion must not be treated as successful OTP/device verification.
+        if (statusRes.status === 503 && statusData.code === 'D1_QUOTA_EXCEEDED') {
+          const message = statusData.error || 'Sign-in is temporarily unavailable. Please try again after 5 AM Pakistan time.';
+          setAuthError({ code: 'D1_QUOTA_EXCEEDED', message });
+          setOtpVerificationState({
+            status: 'checking', purpose: null, email: firebaseUser.email || '',
+            maskedEmail: maskEmailClient(firebaseUser.email || ''), cooldownSeconds: 0, error: message,
+          });
+          return false;
         }
 
         // Transient non-auth server/gateway errors (5xx/404) must not kick already-verified users to /login

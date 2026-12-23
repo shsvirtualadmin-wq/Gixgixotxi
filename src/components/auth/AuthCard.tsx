@@ -337,6 +337,10 @@ export function AuthCard({
       if (cancelled) return;
       if (res.available) {
         setGuestCheckState({ status: 'available' });
+      } else if (res.code === 'D1_QUOTA_EXCEEDED') {
+        // The server cannot check availability: never tell students a name is taken.
+        setGuestCheckState({ status: 'idle' });
+        setGeneralError(res.reason || 'Sign-in is temporarily unavailable. Please try again after 5 AM Pakistan time.');
       } else {
         setGuestCheckState({
           status: 'taken',
@@ -456,10 +460,9 @@ export function AuthCard({
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : t('auth.errGuestSession');
-      setGuestCheckState({
-        status: 'taken',
-        reason: msg,
-      });
+      setGuestCheckState((err as {code?: string})?.code === 'D1_QUOTA_EXCEEDED'
+        ? { status: 'idle' }
+        : { status: 'taken', reason: msg });
       setGeneralError(msg);
     } finally {
       setGuestSubmitting(false);
@@ -769,7 +772,12 @@ export function AuthCard({
               className="p-3.5 rounded-2xl border boardly-auth-error flex items-start gap-2.5 text-xs text-[var(--text)]"
             >
               <AlertCircle size={16} className="text-[var(--danger)] shrink-0 mt-0.5" />
-              <span>{sanitizeFriendlyAuthMessage(generalError)}</span>
+              <div className="flex-1">
+                <span>{sanitizeFriendlyAuthMessage(generalError)}</span>
+                {(authError?.code === 'D1_QUOTA_EXCEEDED' || /daily database limit|temporarily unavailable/i.test(generalError)) && (
+                  <Link to="/mcqs" className="block mt-2 font-semibold underline">Browse free sample MCQs without signing in</Link>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1144,6 +1152,9 @@ export function AuthCard({
                 <p className="text-[var(--text)] leading-relaxed font-medium">
                   {displayedError}
                 </p>
+                {authError?.code === 'D1_QUOTA_EXCEEDED' && (
+                  <Link to="/mcqs" className="block mt-2 font-semibold underline">Browse free sample MCQs without signing in</Link>
+                )}
               </div>
               <button
                 type="button"

@@ -1,3 +1,4 @@
+import { d1AuthQuotaResponse, isD1DailyQuotaError } from '../../_utils/d1QuotaAvailability';
 import { claimActiveSignIn, isSupersededSignIn, readActiveSignIn, signedAuthTime } from '../../_utils/singleDeviceSignIn';
 import { requireSuperAdmin } from '../../_utils/adminRoleGate';
 import { readStrictAdminSession } from '../../_utils/adminSessionStrict';
@@ -304,7 +305,9 @@ export async function ensureEmailVerificationD1Schema(db: RewardsD1Database): Pr
       ensuredAuthSchemaDbs.add(db);
     }
     return;
-  } catch {
+  } catch (error) {
+    // An unavailable/quota-limited database is not a missing schema.
+    if (!/no such (?:table|column)|has no column named/i.test(String((error as Error)?.message || error))) throw error;
     // Tables or columns missing — run idempotent setup once per DB instance
   }
   try {
@@ -535,7 +538,8 @@ export async function ensureEmailVerificationD1Schema(db: RewardsD1Database): Pr
       )`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_device_account_sessions_user ON device_account_sessions (user_id, revoked_at, last_used_at DESC)`),
     ]);
-  } catch {
+  } catch (error) {
+    if (isD1DailyQuotaError(error)) throw error;
     // Tables already initialized
   }
   // Safe column migrations for existing D1 tables
@@ -557,7 +561,8 @@ export async function ensureEmailVerificationD1Schema(db: RewardsD1Database): Pr
   for (const sql of migrations) {
     try {
       await db.prepare(sql).run();
-    } catch {
+    } catch (error) {
+      if (isD1DailyQuotaError(error)) throw error;
       // Column or index already exists
     }
   }
@@ -9623,9 +9628,14 @@ export const onRequest = async (context: {
     console.error('[PagesFunction:/api/auth/*] D1 binding missing (env.DB is undefined).');
     return d1BindingMissingResponse(context.request);
   }
-  return handleAuthApiRequest({
-    request: context.request,
-    env: context.env,
-  });
+  try {
+    return await handleAuthApiRequest({
+      request: context.request,
+      env: context.env,
+    });
+  } catch (error) {
+    if (isD1DailyQuotaError(error)) return d1AuthQuotaResponse();
+    throw error;
+  }
 };
 
