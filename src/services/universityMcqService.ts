@@ -1,3 +1,4 @@
+import { chapterStudyParams, parseChapterStudyPage, type ChapterStudyScope, type ChapterStudyPageData } from '@/utils/chapterStudy';
 import { getPKTDateKey } from '@/hooks/usePKTDate';
 import { prependUniqueAttempt } from '@/utils/practiceAttemptLifecycle';
 import {
@@ -217,7 +218,11 @@ async function getD1RequestHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+let d1QuotaRetryUntil = 0;
 async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  if (Date.now() < d1QuotaRetryUntil && /^\/api\/(mcqs|universities)(?:[/?]|$)/.test(url)) {
+    throw new Error('D1_QUOTA_EXCEEDED: Database read limit reached; retry after midnight UTC.');
+  }
   const method = String(init?.method || 'GET').toUpperCase();
   const isGet = method === 'GET';
   const maxAttempts = isGet ? 2 : 1;
@@ -261,7 +266,13 @@ async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
       if (!res.ok) {
         const err: any = new Error(data?.error || data?.message || `Request failed (${res.status})`);
         err.status = res.status;
-        if (isGet && attempt < maxAttempts && (res.status >= 500 || res.status === 429 || res.status === 408)) {
+        if (data?.code === 'D1_QUOTA_EXCEEDED') {
+          const now = new Date();
+          d1QuotaRetryUntil = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+          err.message = 'D1_QUOTA_EXCEEDED: ' + err.message;
+          throw err;
+        }
+        if (isGet && attempt < maxAttempts && !/daily row (read|write) limit|D1_QUOTA_EXCEEDED/i.test(err.message) && (res.status >= 500 || res.status === 429 || res.status === 408)) {
           lastErr = err;
           await new Promise((resolve) => setTimeout(resolve, 350));
           continue;
@@ -275,7 +286,7 @@ async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
     } catch (err: any) {
       lastErr = err;
       const isExternalAbort = Boolean(externalSignal?.aborted);
-      if (isGet && attempt < maxAttempts && !isExternalAbort) {
+      if (isGet && attempt < maxAttempts && !isExternalAbort && !/daily row (read|write) limit|D1_QUOTA_EXCEEDED/i.test(String(err?.message || err))) {
         await new Promise((resolve) => setTimeout(resolve, 350));
         continue;
       }
@@ -887,6 +898,22 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
   }
 }
 
+// A chapter reader is a bounded, exact, live read, never a random draw or a local substitute.
+export async function fetchChapterStudyPage(scope: ChapterStudyScope, offset: number, signal?: AbortSignal): Promise<ChapterStudyPageData> {
+  const params = chapterStudyParams(scope, offset);
+  const raw = await apiRequest<unknown>(`/api/mcqs?${params.toString()}`, { signal });
+  const page = parseChapterStudyPage(raw, scope, offset);
+  return { ...page, mcqs: page.mcqs.map(repairD1McqRow) };
+}
+
+export async function reportChapterStudyQuestion(question: D1McqRow): Promise<void> {
+  const result = await apiRequest<{ ok?: boolean; success?: boolean; reportId?: string; report?: D1McqReportRow }>('/api/mcqs/reports', {
+    method: 'POST',
+    body: JSON.stringify({ mcq_id: question.id, university_id: question.university_id, reason: 'student_flag', comment: 'Flagged from Chapter Study Mode' }),
+  });
+  if (!(result.ok || result.success) || !(result.reportId || result.report?.id)) throw new Error('Report was not confirmed.');
+}
+
 export async function fetchUniversityTopics(
   universityIdOrSlug?: string
 ): Promise<{
@@ -1172,10 +1199,11 @@ export async function verifyMcqAnswers(
 // Health & Student Reports (D1) — Single Shared Live Question Bank Source
 // ============================================================================
 
-const LIVE_BANK_STATS_TTL_MS = 30_000;
+const LIVE_BANK_STATS_TTL_MS = 120_000;
 const LIVE_BANK_STATS_SESSION_KEY = 'boardly_live_bank_stats_swr_v1';
 let liveBankStatsMemoryCache: { data: BankHealthData; expiresAt: number } | null = null;
 let liveBankStatsInFlight: Promise<BankHealthData> | null = null;
+let liveBankStatsGeneration = 0;
 
 const CANONICAL_SUBJECT_LABELS: Record<string, string> = {
   mathematics: 'Mathematics',
@@ -1358,6 +1386,7 @@ export function getCachedLiveQuestionBankStats(): BankHealthData | null {
 }
 
 export function invalidateLiveQuestionBankStatsCache(): void {
+  liveBankStatsGeneration++;
   liveBankStatsMemoryCache = null;
   liveBankStatsInFlight = null;
   lastKnownPositiveBankTotal = 0;
@@ -1389,17 +1418,17 @@ export async function fetchLiveQuestionBankStats(options?: {
   if (!force && cachedValid) {
     return cachedValid;
   }
-  if (!force && liveBankStatsInFlight) {
+  if (liveBankStatsInFlight) {
     return liveBankStatsInFlight;
   }
 
-  const fetchAndParseHealth = async (cacheBust: boolean): Promise<{
+  const fetchAndParseHealth = async (): Promise<{
     result: BankHealthData;
     hasRawTotal: boolean;
     subjectSum: number;
     uniSum: number;
   }> => {
-    const endpoint = cacheBust ? `/api/mcqs/health?_t=${Date.now()}` : '/api/mcqs/health';
+    const endpoint = '/api/mcqs/health';
     const raw = await apiRequest<any>(endpoint, {
       cache: 'no-store',
       headers: { 'Cache-Control': 'no-cache' },
@@ -1487,23 +1516,17 @@ export async function fetchLiveQuestionBankStats(options?: {
     return { result, hasRawTotal, subjectSum: normalizedSubjects.sum, uniSum };
   };
 
+  const generation = liveBankStatsGeneration;
   const run = (async (): Promise<BankHealthData> => {
-    let parsed = await fetchAndParseHealth(force);
-
-    // Guard against transient 0-count responses when universities exist or a positive bank was previously observed
-    const isSuspiciousZero =
-      parsed.result.totalMcqs === 0 &&
-      (parsed.result.liveUniversities > 0 ||
-        lastKnownPositiveBankTotal > 0 ||
+    let parsed = await fetchAndParseHealth();
+    // Retain one verification for suspicious zero data, but never create a timestamped
+    // cache key or start duplicate requests when multiple admin cards load together.
+    const suspiciousZero = parsed.result.totalMcqs === 0 &&
+      (parsed.result.liveUniversities > 0 || lastKnownPositiveBankTotal > 0 ||
         (strict && parsed.result.totalUniversities > 0));
-
-    if (isSuspiciousZero) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      try {
-        parsed = await fetchAndParseHealth(true);
-      } catch {
-        // Keep initial parsed result to evaluate strict validation below
-      }
+    if (suspiciousZero) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      try { parsed = await fetchAndParseHealth(); } catch { /* Validate the first payload below. */ }
     }
 
     const { result, hasRawTotal, subjectSum, uniSum } = parsed;
@@ -1521,6 +1544,7 @@ export async function fetchLiveQuestionBankStats(options?: {
       throw new Error('GET /api/mcqs/health transiently returned 0 for an active question bank');
     }
 
+    if (generation !== liveBankStatsGeneration) return result;
     if (result.totalMcqs > 0) {
       lastKnownPositiveBankTotal = result.totalMcqs;
       liveBankStatsMemoryCache = {
@@ -1536,9 +1560,7 @@ export async function fetchLiveQuestionBankStats(options?: {
     return result;
   })();
 
-  if (!force) {
-    liveBankStatsInFlight = run;
-  }
+  liveBankStatsInFlight = run;
 
   try {
     return await run;

@@ -1,3 +1,4 @@
+import { ensureMcqRollup, type McqRollupRow } from './mcqRollup';
 import { TRENDING_WINDOW_MS, recentCommonsOrderSql, rankRecentCommonsPosts } from '../src/lib/commonsTrending';
 import { canonicalUniversityBankAlias } from '../src/constants/universityTracks';
 import { POST_QUOTA_PREDICATE, POST_QUOTA_COUNTER_SQL, postQuotaBinds } from './postSafety.js';
@@ -417,7 +418,9 @@ async function ensureD1Schema(db: D1Database): Promise<void> {
       ]);
       schemaInitialized = true;
       return;
-    } catch {
+    } catch (err) {
+      // A quota or network failure is not an uninitialized schema.
+      if (!/no such table/i.test(String((err as Error)?.message || err))) throw err;
       // One or more core tables do not exist yet — run one-time additive schema bootstrap below.
     }
     await db.batch([
@@ -5417,8 +5420,9 @@ ${[...urls]
       };
 
       const recalculateD1UniCount = async (uniId: string) => {
+        await ensureMcqRollup(env.DB!);
         const countRow = await env.DB!.prepare(
-          'SELECT COUNT(*) AS cnt FROM mcqs WHERE university_id = ?'
+          'SELECT COALESCE(SUM(question_count), 0) AS cnt FROM mcq_bank_rollup WHERE university_id = ?'
         )
           .bind(uniId)
           .first<{ cnt: number }>();
@@ -5432,10 +5436,11 @@ ${[...urls]
       };
 
       const recalculateAllD1UniCounts = async () => {
+        await ensureMcqRollup(env.DB!);
         const [{ results: unis }, { results: counts }] = await Promise.all([
           env.DB!.prepare('SELECT id FROM universities').all<{ id: string }>(),
           env.DB!.prepare(
-            'SELECT university_id, COUNT(*) AS cnt FROM mcqs GROUP BY university_id'
+            'SELECT university_id, SUM(question_count) AS cnt FROM mcq_bank_rollup GROUP BY university_id'
           ).all<{ university_id: string; cnt: number }>(),
         ]);
         const countMap = new Map<string, number>();
@@ -6078,14 +6083,15 @@ ${[...urls]
             if (matchedUni) resolvedUniId = matchedUni.id;
           }
 
+          await ensureMcqRollup(env.DB);
           const { results } = resolvedUniId
             ? await env.DB.prepare(
-                'SELECT subject, topic, COUNT(*) as cnt FROM mcqs WHERE university_id = ? GROUP BY subject, topic'
+                'SELECT subject, topic, SUM(question_count) as cnt FROM mcq_bank_rollup WHERE university_id = ? GROUP BY subject, topic'
               )
                 .bind(resolvedUniId)
                 .all<{ subject: string; topic: string; cnt: number }>()
             : await env.DB.prepare(
-                'SELECT subject, topic, COUNT(*) as cnt FROM mcqs GROUP BY subject, topic'
+                'SELECT subject, topic, SUM(question_count) as cnt FROM mcq_bank_rollup GROUP BY subject, topic'
               ).all<{ subject: string; topic: string; cnt: number }>();
 
           const subjectsMap = new Map<
@@ -6122,37 +6128,25 @@ ${[...urls]
           }, 200, { ...cors, 'Cache-Control': 'no-store' });
         }
 
-        // GET /api/mcqs/health (consolidated aggregate queries + 5-min Edge Cache)
+        // GET /api/mcqs/health — read compact durable rollups, not raw MCQ rows
         if (mcqSub === '/health' && req.method === 'GET') {
           if (!checkPublicIpRateLimit(req, 'mcqs_health', 60, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
           }
-          const edgeHealthHit = await matchEdgeCache(url, cors, 'mcq_health_v1');
-          if (edgeHealthHit) return edgeHealthHit;
-          const cachedHealth = getWorkerCached<Record<string, any>>('mcqs:health');
-          if (cachedHealth) {
-            const resp = jsonResponse(cachedHealth, 200, {
-              ...cors,
-              'Cache-Control': 'public, max-age=120, s-maxage=300',
-            });
-            storeInEdgeCache(url, resp, ctx, 'mcq_health_v1');
-            return resp;
+          // Unauthenticated crawlers share one canonical cache key. Signed-in admin
+          // reads remain exact immediately after imports, without a question-table scan.
+          const publicHealth = !req.headers.get('Authorization') && !req.headers.get('X-Guest-Session');
+          const healthUrl = new URL('/api/mcqs/health', url.origin);
+          if (publicHealth) {
+            const hit = await matchEdgeCache(healthUrl, cors, 'mcq_health_rollup_v1');
+            if (hit) return hit;
           }
-
-          // Consolidated: 1 grouped summary query + 1 scalar aggregate instead of 6 separate full scans of mcqs
-          const [uniRes, summaryRes, groupedRes, repRes, lastImportRes] = await Promise.all([
+          await ensureMcqRollup(env.DB);
+          const [uniRes, groupedRes, repRes, lastImportRes] = await Promise.all([
             env.DB.prepare(
               'SELECT id, name, slug, logo_url, sort_order, mcq_count, is_live, created_at FROM universities ORDER BY sort_order ASC, name ASC'
             ).all<D1UniversityRow>(),
-            env.DB.prepare(
-              `SELECT COUNT(*) AS cnt,
-                      SUM(CASE WHEN TRIM(COALESCE(explanation, '')) = '' THEN 1 ELSE 0 END) AS missing_cnt,
-                      MAX(created_at) AS last_at
-               FROM mcqs`
-            ).first<{ cnt: number; missing_cnt: number; last_at: string | null }>(),
-            env.DB.prepare(
-              'SELECT university_id, subject, difficulty, COUNT(*) AS cnt FROM mcqs GROUP BY university_id, subject, difficulty'
-            ).all<{ university_id: string; subject: string; difficulty: string; cnt: number }>(),
+            env.DB.prepare('SELECT university_id, subject, topic, difficulty, question_count, missing_count, last_at FROM mcq_bank_rollup').all<McqRollupRow>(),
             env.DB.prepare("SELECT COUNT(*) as cnt FROM mcq_reports WHERE status = 'open'").first<{ cnt: number }>(),
             env.DB.prepare('SELECT MAX(created_at) as last_at FROM imports').first<{ last_at: string | null }>().catch(() => null),
           ]);
@@ -6161,9 +6155,13 @@ ${[...urls]
           const bySubject: Record<string, number> = {};
           const byDifficulty: Record<string, number> = { easy: 0, medium: 0, hard: 0 };
           let subjectSum = 0;
+          let missingCount = 0;
+          let latestQuestionAt = '';
 
           for (const row of groupedRes.results || []) {
-            const cnt = Number(row.cnt || 0);
+            const cnt = Number(row.question_count || 0);
+            missingCount += Number(row.missing_count || 0);
+            if (row.last_at > latestQuestionAt) latestQuestionAt = row.last_at;
             const uid = String(row.university_id || '').trim();
             if (uid) {
               liveCountByUni.set(uid, (liveCountByUni.get(uid) || 0) + cnt);
@@ -6176,23 +6174,17 @@ ${[...urls]
           }
 
           const universities = (uniRes.results || []).map((u) => {
-            const liveCount = liveCountByUni.has(u.id)
-              ? liveCountByUni.get(u.id)!
-              : Number(u.mcq_count || 0);
+            const liveCount = liveCountByUni.get(u.id) || 0;
             return {
               ...u,
               mcq_count: liveCount,
               is_live: liveCount > 0 ? 1 : 0,
             };
           });
-          const uniSum = universities.reduce((acc, u) => acc + Number(u.mcq_count || 0), 0);
-          const directTotal = Number(summaryRes?.cnt || 0);
-          const totalMcqs = Math.max(directTotal, subjectSum, uniSum);
-
-          const missingCount = Number(summaryRes?.missing_cnt || 0);
+          const totalMcqs = subjectSum;
           const openRepCount = Number(repRes?.cnt || 0);
 
-          const candidateTimestamps = [lastImportRes?.last_at, summaryRes?.last_at]
+          const candidateTimestamps = [lastImportRes?.last_at, latestQuestionAt]
             .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
             .map((v) => v.trim());
           let lastImportAt: string | null = null;
@@ -6209,12 +6201,12 @@ ${[...urls]
             }
           }
 
-          const payload = setWorkerCached(
-            'mcqs:health',
-            {
+          const payload = {
               ok: true,
               success: true,
               source: 'cloudflare-d1',
+              statsSource: 'mcq_rollup_v1',
+              rollupGroups: groupedRes.results?.length || 0,
               databaseName: 'boardly-posts-db',
               totalUniversities: universities.length,
               liveUniversities: universities.filter((u) => Number(u.mcq_count) > 0).length,
@@ -6229,16 +6221,10 @@ ${[...urls]
               byDifficulty,
               byUniversity: universities,
               universities,
-            },
-            3 * 60_000
-          );
-
-          const healthResp = jsonResponse(payload, 200, {
-            ...cors,
-            'Cache-Control': 'public, max-age=120, s-maxage=300',
-          });
-          storeInEdgeCache(url, healthResp, ctx, 'mcq_health_v1');
-          return healthResp;
+          };
+          const response = jsonResponse(payload, 200, { ...cors, 'Cache-Control': publicHealth ? 'public, max-age=60, s-maxage=120' : 'no-store' });
+          if (publicHealth) storeInEdgeCache(healthUrl, response, ctx, 'mcq_health_rollup_v1');
+          return response;
         }
 
         // GET & POST & PATCH /api/mcqs/reports
@@ -6459,11 +6445,16 @@ ${[...urls]
 
             stmts.push(
               env.DB.prepare(
-                `INSERT OR REPLACE INTO mcqs (
+                `INSERT INTO mcqs (
                   id, university_id, subject, topic, question,
                   option_a, option_b, option_c, option_d,
                   correct_answer, explanation, difficulty, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  university_id=excluded.university_id, subject=excluded.subject, topic=excluded.topic,
+                  question=excluded.question, option_a=excluded.option_a, option_b=excluded.option_b,
+                  option_c=excluded.option_c, option_d=excluded.option_d, correct_answer=excluded.correct_answer,
+                  explanation=excluded.explanation, difficulty=excluded.difficulty, created_at=excluded.created_at`
               ).bind(
                 id,
                 uni.id,
@@ -6577,6 +6568,7 @@ ${[...urls]
             ''
           ).trim();
           const freshSample = url.searchParams.get('sampling') === 'fresh';
+          const chapterBrowse = url.searchParams.get('chapter_browse') === '1';
           const isRandom =
             freshSample ||
             url.searchParams.get('random') === '1' ||
@@ -6606,6 +6598,10 @@ ${[...urls]
             return isAllFilter(val) && (!freshSample || (v !== 'general' && v !== 'mixed'));
           };
 
+          if (chapterBrowse && (isAllFilter(uniParam) || !subjectParam || !topicParam || isRandom)) {
+            return jsonResponse({ success: false, error: 'Select an exact university, subject and chapter.' }, 400, cors);
+          }
+
           let clauses: string[] = [];
           let binds: any[] = [];
           let matchedUniInfo: { id: string; slug: string; name: string } | null =
@@ -6616,12 +6612,12 @@ ${[...urls]
             clauses.push('university_id = ?');
             binds.push(matchedUniInfo ? matchedUniInfo.id : uniParam);
           }
-          if (!isAllSelection(subjectParam)) {
-            clauses.push('subject = ? COLLATE NOCASE');
+          if (chapterBrowse || !isAllSelection(subjectParam)) {
+            clauses.push(chapterBrowse ? (subjectParam === 'General' ? "COALESCE(NULLIF(subject, ''), 'General') = ?" : 'subject = ?') : 'subject = ? COLLATE NOCASE');
             binds.push(subjectParam);
           }
-          if (!isAllSelection(topicParam)) {
-            clauses.push('topic = ? COLLATE NOCASE');
+          if (chapterBrowse || !isAllSelection(topicParam)) {
+            clauses.push(chapterBrowse ? (topicParam === 'General' ? "COALESCE(NULLIF(topic, ''), 'General') = ?" : 'topic = ?') : 'topic = ? COLLATE NOCASE');
             binds.push(topicParam);
           }
           if (!isAllFilter(difficultyParam)) {
@@ -6636,39 +6632,32 @@ ${[...urls]
             binds.push(like, like, like, like, like, like);
           }
 
+          await ensureMcqRollup(env.DB);
           let whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-          const countRow = await env.DB.prepare(`SELECT COUNT(*) as cnt FROM mcqs ${whereSql}`)
-            .bind(...binds).first<{ cnt: number }>();
-          let total = Number(countRow?.cnt || 0);
+          // Text search still needs to inspect the matching rows, but ordinary bank, topic and
+          // difficulty totals are maintained transactionally and never count raw questions.
+          const countFiltered = async (where: string, values: any[]) => {
+            const sql = searchParam
+              ? `SELECT COUNT(*) AS cnt FROM mcqs ${where}`
+              : `SELECT COALESCE(SUM(question_count), 0) AS cnt FROM mcq_bank_rollup ${where}`;
+            const row = await env.DB!.prepare(sql).bind(...values).first<{ cnt: number }>();
+            return Number(row?.cnt || 0);
+          };
+          let total = await countFiltered(whereSql, binds);
 
-          // Fallback for legacy rows where mcqs.university_id stored a slug/name or differing case
-          if (total === 0 && !isAllFilter(uniParam) && clauses[0] === 'university_id = ?') {
-            const altIds = Array.from(
-              new Set(
-                [
-                  uniParam,
-                  matchedUniInfo?.id || '',
-                  matchedUniInfo?.slug || '',
-                  matchedUniInfo?.name || '',
-                ]
-                  .map((s) => s.trim().toLowerCase())
-                  .filter(Boolean)
-              )
-            );
+          // Resolve legacy IDs in the small rollup, never LOWER(university_id) on the MCQ table.
+          if (!chapterBrowse && total === 0 && !isAllFilter(uniParam) && clauses[0] === 'university_id = ?') {
+            const aliases = Array.from(new Set([uniParam, matchedUniInfo?.id || '',
+              matchedUniInfo?.slug || '', matchedUniInfo?.name || ''].map(v => v.trim().toLowerCase()).filter(Boolean)));
+            const found = await env.DB.prepare(
+              `SELECT DISTINCT university_id FROM mcq_bank_rollup WHERE LOWER(university_id) IN (${aliases.map(() => '?').join(', ')})`
+            ).bind(...aliases).all<{ university_id: string }>();
+            const altIds = (found.results || []).map(row => row.university_id);
             if (altIds.length > 0) {
-              const altClauses = [
-                `LOWER(university_id) IN (${altIds.map(() => '?').join(', ')})`,
-                ...clauses.slice(1),
-              ];
+              const altClauses = [`university_id IN (${altIds.map(() => '?').join(', ')})`, ...clauses.slice(1)];
               const altBinds = [...altIds, ...binds.slice(1)];
               const altWhereSql = `WHERE ${altClauses.join(' AND ')}`;
-              const altCountRow = await env.DB.prepare(
-                `SELECT COUNT(*) as cnt FROM mcqs ${altWhereSql}`
-              )
-                .bind(...altBinds)
-                .first<{ cnt: number }>()
-                .catch(() => null);
-              const altTotal = Number(altCountRow?.cnt || 0);
+              const altTotal = await countFiltered(altWhereSql, altBinds);
               if (altTotal > 0) {
                 clauses = altClauses;
                 binds = altBinds;
@@ -9941,6 +9930,9 @@ ${[...urls]
       return jsonResponse({ error: 'Endpoint not found' }, 404, cors);
     } catch (err: any) {
       console.error('[CloudflareWorker] Unhandled exception:', err);
+      if (/daily row (read|write) limit|daily (read|write) quota/i.test(String(err?.message || err))) {
+        return jsonResponse({ success: false, code: 'D1_QUOTA_EXCEEDED', error: 'Database daily row read/write limit reached. Please try after the UTC midnight reset.' }, 503, { ...cors, 'Cache-Control': 'no-store' });
+      }
       if (err?.message === 'POSTING_BANNED') {
         return jsonResponse(
           { error: 'Your account is restricted from posting in Boardly Commons.' },
@@ -9956,6 +9948,9 @@ ${[...urls]
     }
     } catch (fatalErr: any) {
       console.error('[CloudflareWorker] Top-level unhandled exception:', fatalErr);
+      if (/daily row (read|write) limit|daily (read|write) quota/i.test(String(fatalErr?.message || fatalErr))) {
+        return jsonResponse({ success: false, code: 'D1_QUOTA_EXCEEDED', error: 'Database daily row read/write limit reached. Please try after the UTC midnight reset.' }, 503, { ...cors, 'Cache-Control': 'no-store' });
+      }
       return jsonResponse(
         {
           success: false,

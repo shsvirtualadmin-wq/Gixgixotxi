@@ -44,7 +44,6 @@ import {
   reorderUniversities,
   deleteUniversity,
   fetchMcqs,
-  fetchUniversityTopics,
   createMcq,
   updateMcq,
   deleteMcq,
@@ -662,8 +661,8 @@ export const AdminQuestionsPage: React.FC = () => {
         }
         setHealthData(fresh.healthData);
         setReports(fresh.reports);
-        if (fresh.universities.length > 0 && !fresh.universities.some((u) => u.id === selectedUniId)) {
-          setSelectedUniId(fresh.universities[0].id);
+        if (fresh.universities.length > 0) {
+          setSelectedUniId(previous => fresh.universities.some(u => u.id === previous) ? previous : fresh.universities[0].id);
         }
       } catch (err: any) {
         if (isMountedRef.current) {
@@ -675,7 +674,7 @@ export const AdminQuestionsPage: React.FC = () => {
         }
       }
     },
-    [selectedUniId, showBanner]
+    [showBanner]
   );
 
   useEffect(() => {
@@ -745,8 +744,8 @@ export const AdminQuestionsPage: React.FC = () => {
           setTotalMcqsForFilter(fresh.total);
           setUniTopics(fresh.subjects || []);
         } else {
-          const [mcqRes, topicsRes] = await Promise.all([
-            fetchMcqs({
+          // Paging a list should not read its unchanged topic inventory again.
+          const mcqRes = await fetchMcqs({
               university_id: selectedUniId,
               subject: subjectParam,
               topic: topicParam,
@@ -755,14 +754,11 @@ export const AdminQuestionsPage: React.FC = () => {
               limit: 20,
               offset: nextOffset,
               include_answers: true,
-            }),
-            fetchUniversityTopics(selectedUniId),
-          ]);
+            });
           if (!isMountedRef.current || mcqLoadReqIdRef.current !== reqId) return;
           setMcqs((prev) => [...prev, ...mcqRes.mcqs]);
           setMcqPageOffset((prev) => prev + mcqRes.mcqs.length);
           setTotalMcqsForFilter(mcqRes.total);
-          setUniTopics(topicsRes.subjects || []);
         }
       } catch (err: any) {
         if (isMountedRef.current && mcqLoadReqIdRef.current === reqId) {

@@ -137,6 +137,9 @@ const OverviewPage = lazyWithRetry(() =>
 const PracticePage = lazyWithRetry(() =>
   import('./pages/dashboard/PracticePage').then((m) => ({ default: m.PracticePage }))
 );
+const ChapterStudyPage = lazyWithRetry(() =>
+  import('./pages/dashboard/ChapterStudyPage').then((m) => ({ default: m.ChapterStudyPage }))
+);
 const PlansBillingPage = lazyWithRetry(() =>
   import('./pages/dashboard/PlansBillingPage').then((m) => ({ default: m.PlansBillingPage }))
 );
@@ -449,6 +452,7 @@ function AppInner() {
               <Route path="formula-vault" element={<FormulaVaultPage />} />
               <Route path="formula-vault/:formulaId" element={<FormulaVaultPage />} />
               <Route path="practice" element={<PracticePage />} />
+              <Route path="practice/study" element={<ChapterStudyPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="weak-chapters" element={<DirectLink to="/dashboard/notifications" />} />
               <Route path="streak" element={<StreaksPage />} />

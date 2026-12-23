@@ -7704,6 +7704,10 @@ ${postSitemaps}
     const idsParam = String(req.query.ids || '').trim();
     const excludeIdsParam = String(req.query.exclude_ids || '').trim();
     const isRandom = req.query.random === '1' || req.query.random === 'true';
+    const chapterBrowse = req.query.chapter_browse === '1';
+    if (chapterBrowse && (!uniParam || ['all','all subjects','all topics','any','general','mixed'].includes(uniParam.toLowerCase()) || !subjectParam || !topicParam || isRandom || req.query.sampling === 'fresh')) {
+      return res.status(400).json({ success: false, error: 'Select an exact university, subject and chapter.' });
+    }
     const includeAnswers = isAdmin || req.query.practice === '1' || req.query.include_answers === '1';
 
     const limit = Math.min(Math.max(parseInt(String(req.query.limit || '50'), 10) || 50, 1), 500);
@@ -7733,15 +7737,16 @@ ${postSitemaps}
       if (requestedIds && !requestedIds.has(m.id)) return false;
       if (excludedIds && excludedIds.has(m.id)) return false;
       if (resolvedUniId && resolvedUniId !== 'all' && m.university_id !== resolvedUniId) return false;
+      if (chapterBrowse && ((m.subject || 'General') !== subjectParam || (m.topic || 'General') !== topicParam)) return false;
       if (
-        subjectParam &&
+        !chapterBrowse && subjectParam &&
         subjectParam !== 'all' &&
         m.subject.toLowerCase() !== subjectParam.toLowerCase()
       ) {
         return false;
       }
       if (
-        topicParam &&
+        !chapterBrowse && topicParam &&
         topicParam !== 'all' &&
         m.topic.toLowerCase() !== topicParam.toLowerCase()
       ) {

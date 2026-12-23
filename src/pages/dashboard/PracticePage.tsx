@@ -1,3 +1,5 @@
+import { chapterStudyHref } from '@/utils/chapterStudy';
+import { Link } from 'react-router-dom';
 import {PracticeKit} from '@/components/settings/customize/StudyKit';
 import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
 import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
@@ -216,7 +218,7 @@ export function PracticePage() {
   const [topicsSnapshot, setTopicsSnapshot] = useState<{ bankId: string; subjects: PaperBankSubject[] }>();
   const [subjectFilter, setSubjectFilter] = useState<{ scope: string; subject: string }>();
   const [allBanksOpen, setAllBanksOpen] = useState(false);
-  const [topicsOpen, setTopicsOpen] = useState(false);
+  const [topicsOpen, setTopicsOpen] = useState(() => searchParams.get('browse') === '1');
   const openBank = (slug: string) => {
     setSelectedUniversity(slug);
     setSubjectFilter(undefined);
@@ -250,8 +252,11 @@ export function PracticePage() {
   const scopedBankSubjects = paperTopics ? restrictPaperTopics(selectedPaper, d1SubjectsTree) : d1SubjectsTree;
   const visibleTopicTotal = scopedBankSubjects.reduce((sum, row) => sum + row.total, 0);
   const topicFilterKey = JSON.stringify([activeD1Uni?.id, paperTopics ? selectedPaperId : 'bank']);
+  const fromStudy = searchParams.get('studySubject');
   const d1SelectedSubject = subjectFilter?.scope === topicFilterKey &&
-    scopedBankSubjects.some(({ subject }) => subject === subjectFilter.subject) ? subjectFilter.subject : 'all';
+    (subjectFilter.subject === 'all' || scopedBankSubjects.some(({ subject }) => subject === subjectFilter.subject))
+    ? subjectFilter.subject
+    : !subjectFilter && topicsOpen && fromStudy && scopedBankSubjects.some(({ subject }) => subject === fromStudy) ? fromStudy : 'all';
   const setD1SelectedSubject = (subject: string) => setSubjectFilter({ scope: topicFilterKey, subject });
   const changeTopicScope = (scope: 'bank' | 'paper') => {
     const nextParams = new URLSearchParams(searchParams);
@@ -720,7 +725,7 @@ export function PracticePage() {
                         aria-controls="practice-bank-topics"
                         onClick={() => setTopicsOpen((open) => !open)}
                       >
-                        {topicsOpen ? 'Hide topics' : 'Browse topics'}
+                        {topicsOpen ? 'Hide topics' : 'Browse topics & Study Mode'}
                         <ChevronDown size={15} aria-hidden="true" />
                       </button>
                     </div>
@@ -804,23 +809,24 @@ export function PracticePage() {
                         </summary>
                         <div className="practice-topic-list">
                           {(s.topics || []).map((topicItem) => (
-                            <button
-                              key={topicItem.topic}
-                              type="button"
-                              disabled={d1LoadingPractice}
-                              onClick={() =>
-                                startD1UniversityPractice({
-                                  subject: s.subject,
-                                  topic: topicItem.topic,
-                                  label: `${s.subject} · ${topicItem.topic}`,
-                                })
-                              }
-                              className="practice-topic"
-                            >
-                              <Layers size={12} className="text-[var(--accent)] shrink-0" aria-hidden="true" />
-                              <span className="min-w-0 break-words">{topicItem.topic}</span>
-                              <span className="tabular-nums text-[10px] text-[var(--muted)] ltr-nums shrink-0">({formatNumber(topicItem.count)})</span>
-                            </button>
+                            <div className="practice-topic-row" key={topicItem.topic}>
+                              <div className="practice-topic-info">
+                                <strong className="min-w-0 break-words">{topicItem.topic}</strong>
+                                <span className="tabular-nums text-xs text-[var(--muted)]">{formatNumber(topicItem.count)} MCQs</span>
+                              </div>
+                              <div className="practice-topic-actions">
+                                <button type="button" disabled={d1LoadingPractice}
+                                  onClick={() => startD1UniversityPractice({ subject: s.subject, topic: topicItem.topic, label: `${s.subject} · ${topicItem.topic}` })}
+                                  className="practice-topic" aria-label={`Practice ${topicItem.topic}`}>
+                                  <Layers size={14} aria-hidden="true" /> Practice
+                                </button>
+                                <Link className="practice-topic practice-topic-study"
+                                  to={chapterStudyHref({ universityId: activeD1Uni.id, subject: s.subject, topic: topicItem.topic }, activeD1Uni.name, requestedPaper, paperTopics ? 'paper' : 'bank')}
+                                  aria-label={`Study ${topicItem.topic}`}>
+                                  <BookOpen size={14} aria-hidden="true" /> Study
+                                </Link>
+                              </div>
+                            </div>
                           ))}
                         </div>
                       </details>

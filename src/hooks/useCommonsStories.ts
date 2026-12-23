@@ -37,10 +37,11 @@ export function useCommonsStories(
   const { data, isError, isPending, refetch } = useQuery({
     queryKey: key,
     queryFn: loadStories,
-    staleTime: 15000,
-    refetchInterval: 60000,
-    refetchOnWindowFocus: 'always',
-    retry: 2,
+    staleTime: 2 * 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: 1,
   });
   const updateStory = useCallback(
     (post: CommonsPost, remove = false) => {

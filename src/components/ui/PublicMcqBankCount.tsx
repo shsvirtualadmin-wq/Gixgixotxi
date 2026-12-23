@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { readPublicMcqBankCount } from '@/lib/publicMcqBankCount';
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 5 * 60_000;
+const MIN_RESUME_INTERVAL_MS = 60_000;
 
 export function PublicMcqBankCount() {
   const [count, setCount] = useState<number | null>(null);
@@ -10,9 +11,11 @@ export function PublicMcqBankCount() {
   useEffect(() => {
     let active = true;
     let controller: AbortController | null = null;
+    let lastRequested = 0;
 
     async function refresh() {
-      if (document.hidden || controller) return;
+      if (document.hidden || controller || Date.now() - lastRequested < MIN_RESUME_INTERVAL_MS) return;
+      lastRequested = Date.now();
       const request = new AbortController();
       controller = request;
       const timeout = window.setTimeout(() => request.abort(), 12_000);
