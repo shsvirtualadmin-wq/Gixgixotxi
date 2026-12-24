@@ -7,7 +7,7 @@ export function createConvexFixture(){
  const reads=['probe','groups','plan','byIds','search'],writes=['stageWriteProbe','importRows','edit','moveIds','deleteIds'];
  const match=(r,f)=>!f||(!f.universityId||r.university_id===f.universityId)&&(!f.subject||(f.exact?r.subject===f.subject:r.subject.toLowerCase()===f.subject.toLowerCase()))&&(!f.topic||(f.exact?r.topic===f.topic:r.topic.toLowerCase()===f.topic.toLowerCase()))&&(!f.difficulty||r.difficulty.toLowerCase()===f.difficulty.toLowerCase())&&(!f.search||[r.question,r.topic,r.option_a,r.option_b,r.option_c,r.option_d].some(s=>s.toLowerCase().includes(f.search.toLowerCase())));
  const fetcher=async(input,init)=>{
-  const u=new URL(String(input));assert.equal(u.origin,env.MCQ_CONVEX_SITE_URL);assert.equal(u.pathname,'/boardly-mcq-v1');assert.equal(init.redirect,'error');
+  const u=new URL(String(input));assert.equal(u.origin,env.MCQ_CONVEX_SITE_URL);assert.equal(u.pathname,'/boardly-mcq-v1');assert.equal(init.redirect,'manual');
   const {op,args}=JSON.parse(init.body),token=new Headers(init.headers).get('Authorization');
   if(![read,write].map(x=>'Bearer '+x).includes(token))return fail(401,'Unauthorized.');
   if(!(token==='Bearer '+read&&reads.includes(op)||token==='Bearer '+write&&writes.includes(op)))return fail(403,'Operation forbidden.');

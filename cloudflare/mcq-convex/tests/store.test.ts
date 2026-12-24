@@ -24,7 +24,7 @@ const setup=async()=>{
  const t=convexTest(schema,modules);
  await t.mutation(refMutation("initialize"),{});
  const http=(token:string,op:string,args:unknown={})=>t.fetch("/boardly-mcq-v1",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({op,args})});
- const fetcher:typeof fetch=async(url,init)=>{const parsed=new URL(String(url));expect(parsed.origin).toBe("https://boardly-mcq-test.convex.site");expect(init?.redirect).toBe("error");return t.fetch(parsed.pathname,init)};
+ const fetcher:typeof fetch=async(url,init)=>{const parsed=new URL(String(url));expect(parsed.origin).toBe("https://boardly-mcq-test.convex.site");expect(init?.redirect).toBe("manual");return t.fetch(parsed.pathname,init)};
  const connection=createConvexTransport(env,fetcher);const store=new ConvexMcqStore(connection);
  return {t,http,store,connection};
 };
@@ -70,8 +70,17 @@ describe("Convex isolated HTTP/runtime",()=>{
   expect((await store.groups()).reduce((a,b)=>a+b.question_count,0)).toBe(2);
   const refs=await t.run(async ctx=>ctx.db.query("refs").collect());expect(refs.length).toBe(2);
  });
- it("rejects bad endpoint and shared secrets, never forwards redirected auth",()=>{
+ it("rejects bad endpoint and shared secrets, never forwards redirected auth",async()=>{
   expect(()=>createConvexTransport({...env,MCQ_CONVEX_SITE_URL:"https://example.com"})).toThrow();
   expect(()=>createConvexTransport({...env,MCQ_CONVEX_WRITE_TOKEN:read})).toThrow();
+  expect(()=>createConvexTransport({...env,MCQ_CONVEX_SITE_URL:"https://determined-gecko-765.eu-west-1.convex.site.evil.test"})).toThrow();
+  let calls=0;
+  const redirected=createConvexTransport({...env,MCQ_CONVEX_SITE_URL:"https://determined-gecko-765.eu-west-1.convex.site"},async(input,init)=>{
+   calls++;expect(String(input)).toBe("https://determined-gecko-765.eu-west-1.convex.site/boardly-mcq-v1");expect(init?.redirect).toBe("manual");
+   return new Response(null,{status:302,headers:{Location:"https://other.test/"}});
+  });
+  await expect(redirected.request("read","probe",{})).rejects.toThrow("redirected");
+  expect(calls).toBe(1);
+
  });
 });

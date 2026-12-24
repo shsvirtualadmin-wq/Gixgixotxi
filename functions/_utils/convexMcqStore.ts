@@ -12,7 +12,7 @@ class ConvexStagingDenied extends McqError{constructor(){super(503,"Convex stora
 const providerId=(id:string)=>/^ext-convex-q-[0-9a-f]{32}$/.test(id);
 function endpoint(url:string){
  const u=new URL(url);
- if(u.protocol!=="https:"||!/^[a-z0-9][a-z0-9-]{2,100}\.convex\.site$/.test(u.hostname)||u.port||u.username||u.password||u.pathname!=="/"||u.search||u.hash)throw new McqError(503,"Convex endpoint not verified.");
+ if(u.protocol!=="https:"||!/^[a-z0-9][a-z0-9-]{2,100}(?:\.[a-z]{2}-[a-z]+-[0-9]{1,2})?\.convex\.site$/.test(u.hostname)||u.port||u.username||u.password||u.pathname!=="/"||u.search||u.hash)throw new McqError(503,"Convex endpoint not verified.");
  return u.origin+"/boardly-mcq-v1";
 }
 export function createConvexTransport(env:ConvexMcqEnv,fetcher:typeof fetch=fetch):ConvexTransport{
@@ -20,7 +20,9 @@ export function createConvexTransport(env:ConvexMcqEnv,fetcher:typeof fetch=fetc
  const url=endpoint(env.MCQ_CONVEX_SITE_URL);
  return {async request<T>(scope:"read"|"write",op:string,args:Record<string,unknown>){
    try{
-     const res=await fetcher(url,{method:"POST",redirect:"error",signal:AbortSignal.timeout(12_000),headers:{"Authorization":"Bearer "+(scope==="read"?env.MCQ_CONVEX_READ_TOKEN:env.MCQ_CONVEX_WRITE_TOKEN),"Content-Type":"application/json","Cache-Control":"no-store"},body:JSON.stringify({op,args})});
+     const res=await fetcher(url,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(12_000),headers:{"Authorization":"Bearer "+(scope==="read"?env.MCQ_CONVEX_READ_TOKEN:env.MCQ_CONVEX_WRITE_TOKEN),"Content-Type":"application/json","Cache-Control":"no-store"},body:JSON.stringify({op,args})});
+     // Never forward server credentials through a redirect; manual works on the pinned Worker date.
+     if(res.status>=300&&res.status<400)throw new McqError(503,"Convex endpoint redirected.");
      if(!res.ok){const status=res.status;
        if(status===503){const data=await res.json().catch(()=>null) as {error?:string}|null;if(data?.error==="Convex storage is staging.")throw new ConvexStagingDenied();}
        if(status===400||status===404||status===409||status===403)throw new McqError(status,"Convex rejected the request. Retry the same operation if appropriate.");throw new McqError(503,"Convex question storage temporarily unavailable.");}

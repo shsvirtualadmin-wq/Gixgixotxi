@@ -9,7 +9,7 @@ const fail=(code,type)=>Response.json({type},{status:code});
 const fetcher=async(input,init)=>{
  calls++;const url=new URL(String(input));
  assert.equal(url.origin,'https://sgp.cloud.appwrite.io');
- assert.equal(init?.redirect,'error');assert.equal(init?.cache,'no-store');
+ assert.equal(init?.redirect,'manual');assert.equal(new Headers(init?.headers).get('cache-control'),'no-store');
  const h=new Headers(init?.headers),key=h.get('x-appwrite-key');assert.equal(h.get('x-appwrite-project'),env.MCQ_APPWRITE_PROJECT_ID);
  const d=init?.body?JSON.parse(String(init.body)):{};const path=url.pathname;
  if(path.endsWith('/rows/query')){
