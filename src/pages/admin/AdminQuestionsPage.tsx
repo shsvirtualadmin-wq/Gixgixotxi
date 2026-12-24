@@ -1373,7 +1373,7 @@ export const AdminQuestionsPage: React.FC = () => {
           state.failedCount ? 'info' : 'success',
           `Imported ${state.importedCount.toLocaleString()} MCQs into ${
             bulkModalUniversity?.name || lockedUniversityId
-          }${state.failedCount ? ` • ${state.failedCount.toLocaleString()} skipped` : ''}${state.storage ? ' · D1 '+state.storage.d1+', Neon '+state.storage.neon+', Supabase '+state.storage.supabase+(state.storage.turso!==undefined?', Turso '+state.storage.turso:'')+(state.storage.aiven!==undefined?', Aiven '+state.storage.aiven:'')+(state.storage.convex!==undefined?', Convex '+state.storage.convex:'')+(state.storage.appwrite!==undefined?', Appwrite '+state.storage.appwrite:'') : ''}`
+          }${state.failedCount ? ` • ${state.failedCount.toLocaleString()} skipped` : ''}${state.storage ? ' · D1 '+state.storage.d1+', Neon '+state.storage.neon+', Supabase '+state.storage.supabase+(state.storage.turso!==undefined?', Turso '+state.storage.turso:'')+(state.storage.aiven!==undefined?', Aiven '+state.storage.aiven:'')+(state.storage.convex!==undefined?', Convex '+state.storage.convex:'')+(state.storage.appwrite!==undefined?', Appwrite '+state.storage.appwrite:'')+(state.storage.tidb!==undefined?', TiDB '+state.storage.tidb:'') : ''}`
         );
         await Promise.all([loadInitialData(true), loadUniversityMcqs(true, true)]);
       } else {

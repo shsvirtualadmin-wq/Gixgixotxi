@@ -6556,6 +6556,7 @@ ${[...urls]
             const aivenRows=indexedRows.filter((_,i)=>destinations[i]==='aiven');
             const convexRows=indexedRows.filter((_,i)=>destinations[i]==='convex');
             const appwriteRows=indexedRows.filter((_,i)=>destinations[i]==='appwrite');
+            const tidbRows=indexedRows.filter((_,i)=>destinations[i]==='tidb');
             await Promise.all([
               unified.importRows('neon',uni,batchId,neonRows),
               unified.importRows('supabase',uni,batchId,supabaseRows),
@@ -6563,6 +6564,7 @@ ${[...urls]
               unified.importRows('aiven',uni,batchId,aivenRows),
               unified.importRows('convex',uni,batchId,convexRows),
               unified.importRows('appwrite',uni,batchId,appwriteRows),
+              unified.importRows('tidb',uni,batchId,tidbRows),
               (async()=>{
                 if(!d1Rows.length)return;
                 const entries=d1Rows.map(r=>({id:`mcq_unified_${batchId}_${r.index}`,...r.input}));
@@ -6576,7 +6578,7 @@ ${[...urls]
             const ext=await unified.counts({universityId:uni.id},true);
             if(ext.some(r=>!r.available))throw new McqError(503,'Could not confirm combined totals. Resume this same batch safely.');
             const count=d1Count+ext.reduce((sum,r)=>sum+r.total,0);
-            return jsonResponse({success:true,ok:true,universityId:uni.id,imported:indexedRows.length,importedCount:indexedRows.length,failed:rowErrors.length,skippedCount:rowErrors.length,rowErrors,errors:rowErrors.map(e=>({row:e.row,message:e.message})),universityMcqCount:count,universityIsLive:count>0,storage:{d1:d1Rows.length,neon:neonRows.length,supabase:supabaseRows.length,...(env.MCQ_TURSO_ENABLED==='1'||tursoRows.length?{turso:tursoRows.length}:{}),...(env.MCQ_AIVEN_ENABLED==='1'||aivenRows.length?{aiven:aivenRows.length}:{}),...(env.MCQ_CONVEX_ENABLED==='1'||convexRows.length?{convex:convexRows.length}:{}),...(env.MCQ_APPWRITE_ENABLED==='1'||appwriteRows.length?{appwrite:appwriteRows.length}:{})}},200,cors);
+            return jsonResponse({success:true,ok:true,universityId:uni.id,imported:indexedRows.length,importedCount:indexedRows.length,failed:rowErrors.length,skippedCount:rowErrors.length,rowErrors,errors:rowErrors.map(e=>({row:e.row,message:e.message})),universityMcqCount:count,universityIsLive:count>0,storage:{d1:d1Rows.length,neon:neonRows.length,supabase:supabaseRows.length,...(env.MCQ_TURSO_ENABLED==='1'||tursoRows.length?{turso:tursoRows.length}:{}),...(env.MCQ_AIVEN_ENABLED==='1'||aivenRows.length?{aiven:aivenRows.length}:{}),...(env.MCQ_CONVEX_ENABLED==='1'||convexRows.length?{convex:convexRows.length}:{}),...(env.MCQ_APPWRITE_ENABLED==='1'||appwriteRows.length?{appwrite:appwriteRows.length}:{}),...(env.MCQ_TIDB_ENABLED==='1'||tidbRows.length?{tidb:tidbRows.length}:{})}},200,cors);
           }
 
           // Execute in sub-batches of 50 to respect D1 batch limits per call
