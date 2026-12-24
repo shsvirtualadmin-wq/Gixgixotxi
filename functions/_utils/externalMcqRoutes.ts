@@ -6,6 +6,7 @@ import { DEFAULT_FIREBASE_PROJECT_ID, verifyFirebaseIdToken, type RewardsEnv } f
 
 export interface ExternalMcqEnv extends RewardsEnv {
   MCQ_EXTERNAL_PROVIDERS?: string;
+  MCQ_UNIFIED?: string;
   MCQ_NEON_HYPERDRIVE?: McqBinding;
   MCQ_SUPABASE_HYPERDRIVE?: McqBinding;
   MCQ_CACHE?: McqKV;
@@ -85,7 +86,7 @@ export async function handleExternalMcqRequest(req:Request,ctx:Context):Promise<
       // Not mixed into existing D1 counts. Each configured provider reports success
       // or explicit unavailability independently; missing counts are null, never 0.
       const states=await Promise.all(enabled(ctx.env).map(async provider=>{
-        try{const banks=await store(ctx,provider).banks();return {provider,status:'available',banks,total:banks.reduce((n,b)=>n+b.question_count,0)}}
+        try{const banks=await store(ctx,provider).banks(ctx.env.MCQ_UNIFIED==='1');return {provider,status:'available',banks,total:banks.reduce((n,b)=>n+b.question_count,0)}}
         catch(e){
           const preflight=e instanceof StagingStorageError ? await stagingVerified(ctx,provider):false;
           return {provider,status:'unavailable',banks:null,total:null,preflight:preflight?'passed':undefined};
@@ -98,6 +99,7 @@ export async function handleExternalMcqRequest(req:Request,ctx:Context):Promise<
       const denied=await admin(req,ctx,true);if(denied)return denied;
       const b=await body(req),p=readProvider(b.provider);
       if(typeof b.slug!=='string'||!/^[a-z0-9][a-z0-9-]{2,62}$/.test(b.slug))throw new McqError(400,'Invalid bank identifier.');
+      if(/^u-[0-9a-f]{32}$/.test(b.slug))throw new McqError(400,'Reserved unified bank identifier.');
       const id='ext-'+p+'-'+b.slug;
       return json({success:true,bank:await store(ctx,p).createBank(id,b.name,b.university_slug)},201);
     }

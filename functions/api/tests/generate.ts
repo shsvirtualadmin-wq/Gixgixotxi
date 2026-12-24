@@ -1,5 +1,6 @@
 import { BALANCED_MCQ_POOL, type BalancedSeedQuestion } from '../../../src/data/seedBalancedPool';
-import type { Env } from '../../../cloudflare/worker';
+import worker, {type Env} from '../../../cloudflare/worker';
+import {unifiedEnabled} from '../../_utils/unifiedMcqStore';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -118,6 +119,20 @@ export async function onRequest(context: {
     // Query D1 `mcqs` table using exact composite index filters (no OR full-table scan)
     if (env?.DB && typeof env.DB.prepare === 'function') {
       try {
+        let rows:Record<string,unknown>[];
+        if(unifiedEnabled(env)){
+          const target=new URL('/api/mcqs',request.url);
+          target.searchParams.set('sampling','fresh');
+          target.searchParams.set('limit',String(Math.min(Math.max(count*3,15),40)));
+          target.searchParams.set('include_answers','1');
+          if(universityLower&&!['all','any'].includes(universityLower))target.searchParams.set('university',university);
+          if(subjectLower&&!['all','all subjects','any','general'].includes(subjectLower))target.searchParams.set('subject',subject);
+          if(chapterLower&&!['all','all topics','any'].includes(chapterLower))target.searchParams.set('topic',chapter);
+          const result=await worker.fetch(new Request(target,{headers:{'CF-Connecting-IP':request.headers.get('CF-Connecting-IP')||'unknown'}}),env,{waitUntil:()=>{}} as any);
+          if(!result.ok)throw Error('Question storage unavailable');
+          const response=await result.json() as {mcqs?:Record<string,unknown>[]};
+          rows=Array.isArray(response.mcqs)?response.mcqs:[];
+        }else{
         const whereParts: string[] = [];
         const binds: unknown[] = [];
         let matchedUni: { id: string; slug: string; name: string; mcq_count: number } | undefined;
@@ -211,7 +226,8 @@ export async function onRequest(context: {
               .all()
           : { results: [] };
 
-        const rows = Array.isArray(d1Res?.results) ? d1Res.results : [];
+        rows = Array.isArray(d1Res?.results) ? d1Res.results : [];
+        }
         if (rows.length > 0) {
           const letterMap: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
           const d1Questions: BalancedSeedQuestion[] = rows.map((r: Record<string, unknown>) => {

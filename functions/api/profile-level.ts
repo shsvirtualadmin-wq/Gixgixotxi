@@ -1,3 +1,4 @@
+import {UnifiedPg,unifiedEnabled,providerOf,type UnifiedEnv} from '../_utils/unifiedMcqStore';
 import { sendVerifiedProductEmail, type ProductEmailEnv } from '../_utils/verifiedProductEmail';
 import {
   DEFAULT_FIREBASE_PROJECT_ID, verifyFirebaseIdToken,
@@ -7,7 +8,7 @@ import {
   profileLevelForCounts, profileLevels, profileLevelMaxAnswers, type ProfileLevelAnswer, type ProfileLevelBank,
 } from '../../src/lib/profileLevels';
 
-type Env = ProductEmailEnv & { DB?: RewardsD1Database; FIREBASE_PROJECT_ID?: string; VITE_FIREBASE_PROJECT_ID?: string };
+type Env = ProductEmailEnv & UnifiedEnv & { DB?: RewardsD1Database; FIREBASE_PROJECT_ID?: string; VITE_FIREBASE_PROJECT_ID?: string };
 type Row = Record<string, unknown>;
 const requestLimit = 128 * 1024;
 const uidPattern = /^[A-Za-z0-9_-]{1,128}$/;
@@ -104,12 +105,28 @@ export function canonicalProfileLevelAnswer(answer: ProfileLevelAnswer, row: Row
 }
 
 async function grade(
-  db: RewardsD1Database, bank: ProfileLevelBank, answers: ProfileLevelAnswer[],
+  db: RewardsD1Database, bank: ProfileLevelBank, answers: ProfileLevelAnswer[], env:Env,
 ): Promise<string[]> {
   const fingerprints = new Set<string>();
+  // External IDs use their authoritative store; never award for an unverified answer.
+  const ext=bank==='university'?answers.filter(a=>!!providerOf(a.id)):[];
+  if(ext.length){
+    if(!unifiedEnabled(env))throw new Error('Question storage unavailable');
+    const rows=await new UnifiedPg(env).byIds(ext.map(a=>a.id));
+    const unis=[...new Set(rows.map(r=>r.university_id))];
+    const known=new Set<string>();
+    for(let i=0;i<unis.length;i+=75){
+      const part=unis.slice(i,i+75);
+      const result=await db.prepare('SELECT id FROM universities WHERE id IN ('+part.map(()=>'?').join(',')+')').bind(...part).all<{id:string}>();
+      for(const row of result.results)known.add(row.id);
+    }
+    const lookup=new Map(rows.filter(r=>known.has(r.university_id)).map(r=>[r.id,r]));
+    for(const answer of ext){const row=lookup.get(answer.id);const key=row?canonicalProfileLevelAnswer(answer,row as unknown as Row,bank):null;if(key)fingerprints.add(key);}
+  }
+  const legacy=bank==='university'?answers.filter(a=>!providerOf(a.id)):answers;
   // D1 limits bind placeholders; each query stays well below the cap.
-  for (let offset = 0; offset < answers.length; offset += 75) {
-    const part = answers.slice(offset, offset + 75);
+  for (let offset = 0; offset < legacy.length; offset += 75) {
+    const part = legacy.slice(offset, offset + 75);
     const marks = part.map(() => '?').join(',');
     const sql = bank === 'university'
       ? `SELECT m.id, m.question, m.option_a, m.option_b, m.option_c, m.option_d, m.correct_answer
@@ -200,7 +217,7 @@ export async function handleProfileLevel(
     if (isPost && !batch && !awardOnly) return failure(400, 'Invalid answers');
     if (isPost && !(await db.prepare(init).run()).success) throw new Error('Badge storage unavailable');
     if (batch) {
-      const graded = await grade(db, batch.bank, batch.answers);
+      const graded = await grade(db, batch.bank, batch.answers, env);
       const writes = [];
       for (let offset = 0; offset < graded.length; offset += 30) {
         const digests = graded.slice(offset, offset + 30);

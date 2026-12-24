@@ -125,3 +125,20 @@ test('returning to the same bank reads newly imported topics instead of cached i
   assert.equal(fetchMock.mock.callCount(), 2, 'duplicates in flight are still deduplicated');
   assert.ok(next.every(result => result.subjects[0].topics.some(topic => topic.topic === 'Imported topic')));
 });
+
+test('unified admin import uses stable batch and preserves offset when a response is lost', async t => {
+  const requests=[]; let fail=true;
+  t.mock.method(globalThis,'fetch',async(_path,options)=>{
+    const body=JSON.parse(options.body);requests.push(body);
+    if(body.chunk_offset===100&&fail){fail=false;throw Error('lost response');}
+    const n=body.rows.length;
+    return Response.json({success:true,universityId:body.university_id,importedCount:n,failed:0,storage:{d1:0,neon:Math.ceil(n/2),supabase:Math.floor(n/2)}});
+  });
+  const row={rowIndex:1,subject:'Math',topic:'Algebra',question:'Synthetic',option_a:'A',option_b:'B',option_c:'C',option_d:'D',correct_answer:'A',difficulty:'medium',explanation:''};
+  const state={universityId:'uni_nust_net',storageMode:'unified-v1',defaultSubject:'Math',defaultTopic:'Algebra',rows:Array.from({length:110},(_,i)=>({...row,rowIndex:i+1,question:'Synthetic '+i})),nextRowOffset:0,importedCount:0,failedCount:0,errors:[]};
+  const partial=await service.runChunkedMcqImport({state,chunkSize:100});
+  assert.equal(partial.completed,false);assert.equal(partial.state.nextRowOffset,100);assert.equal(partial.state.importedCount,100);
+  const complete=await service.runChunkedMcqImport({state:partial.state,chunkSize:100});
+  assert.equal(complete.completed,true);assert.deepEqual(complete.state.storage,{d1:0,neon:55,supabase:55});
+  assert.equal(requests[0].storage_mode,'unified-v1');assert.equal(requests[0].batch_id,requests[1].batch_id);assert.deepEqual(requests[1],requests[2]);
+});

@@ -1,3 +1,8 @@
+import { UnifiedPg, unifiedEnabled, providerOf, weightedDraw, pageSlices, type UnifiedEnv, type IndexedRow, type Filter } from '../functions/_utils/unifiedMcqStore';
+import { McqError, parseMcq } from '../functions/_utils/externalMcqStore';
+import { readStrictAdminSession } from '../functions/_utils/adminSessionStrict';
+import { resolveConfiguredAuthHmacSecret } from '../functions/_utils/authHmacSecret';
+import { verifyFirebaseIdToken as verifyAdminToken, DEFAULT_FIREBASE_PROJECT_ID } from '../functions/_utils/firestoreRestAdmin';
 import { ensureMcqRollup, type McqRollupRow } from './mcqRollup';
 import { TRENDING_WINDOW_MS, recentCommonsOrderSql, rankRecentCommonsPosts } from '../src/lib/commonsTrending';
 import { canonicalUniversityBankAlias } from '../src/constants/universityTracks';
@@ -91,7 +96,7 @@ function r2ResponseBody(object: R2ObjectBody): ReadableStream<Uint8Array> {
   return object.body;
 }
 
-export interface Env {
+export interface Env extends UnifiedEnv {
   DB?: D1Database;
   R2_BUCKET?: R2Bucket;
   FIREBASE_PROJECT_ID?: string;
@@ -5419,6 +5424,14 @@ ${[...urls]
         };
       };
 
+      const unified = unifiedEnabled(env) ? new UnifiedPg(env) : null;
+      const requireUnifiedAdmin = async () => {
+        if(req.headers.get('Origin')!==url.origin)throw new McqError(403,'Invalid request origin.');
+        const token=await verifyAdminToken(req.headers.get('Authorization'),env.FIREBASE_PROJECT_ID||DEFAULT_FIREBASE_PROJECT_ID,env as any);
+        if(!token||!env.DB)throw new McqError(403,'Administrator verification required.');
+        const proof=await readStrictAdminSession(env.DB as any,token,req,resolveConfiguredAuthHmacSecret(env));
+        if(proof.status!=='verified')throw new McqError(403,'Complete admin verification first.');
+      };
       const recalculateD1UniCount = async (uniId: string) => {
         await ensureMcqRollup(env.DB!);
         const countRow = await env.DB!.prepare(
@@ -5656,7 +5669,12 @@ ${[...urls]
           if (!checkPublicIpRateLimit(req, 'universities_list', 180, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
           }
-          return jsonResponse({ success: true, universities: await fetchNormalizedD1Universities() }, 200, {
+          const rows=await fetchNormalizedD1Universities();
+          const summary=unified?await unified.summary(Boolean(req.headers.get('Authorization'))):null;
+          const extCounts=new Map<string,number>();
+          for(const r of summary?.groups||[])extCounts.set(r.university_id,(extCounts.get(r.university_id)||0)+r.question_count);
+          const universities=rows.map(r=>({...r,mcq_count:Number(r.mcq_count)+ (extCounts.get(r.id)||0),is_live:Number(r.mcq_count)+(extCounts.get(r.id)||0)>0?1:0}));
+          return jsonResponse({ success: true, universities, storageComplete:summary?.complete??true }, 200, {
             ...cors, 'Cache-Control': 'no-store',
           });
         }
@@ -6052,6 +6070,10 @@ ${[...urls]
           if (!existing) {
             return jsonResponse({ success: false, error: 'University not found.' }, 404, cors);
           }
+          if(unified){
+            const ext=await unified.counts({universityId:existing.id},true);
+            if(ext.some(r=>!r.available||r.total>0))throw new McqError(409,'This bank has external questions or storage is unavailable. Remove its questions explicitly before deleting the university.');
+          }
           await deleteOldWorkerUniversityLogo(existing.id, existing.logo_url);
           await env.DB.batch([
             env.DB.prepare('DELETE FROM mcqs WHERE university_id = ?').bind(existing.id),
@@ -6066,6 +6088,16 @@ ${[...urls]
       // ── /api/mcqs ─────────────────────────────────────────────────────────
       if (url.pathname.startsWith('/api/mcqs')) {
         const mcqSub = url.pathname.slice('/api/mcqs'.length).replace(/\/+$/, '') || '/';
+
+        if(mcqSub==='/storage-status'&&req.method==='GET'){
+          if(!checkPublicIpRateLimit(req,'mcq_storage_status',30,60_000))return jsonResponse({success:false,error:'Too many requests.'},429,cors);
+          await ensureMcqRollup(env.DB);
+          const d1=Number((await env.DB.prepare('SELECT COALESCE(SUM(question_count),0) AS cnt FROM mcq_bank_rollup').first<{cnt:number}>())?.cnt||0);
+          const counts=unified?await unified.counts({},false):[];
+          const stores=[{provider:'d1',total:d1,available:true},...counts.map(c=>({...c,total:c.available?c.total:null}))];
+          const complete=stores.every(c=>c.available);
+          return jsonResponse({success:true,unified:!!unified,complete,stores,total:complete?stores.reduce((n,c)=>n+(c.total??0),0):null},200,{...cors,'Cache-Control':'no-store'});
+        }
 
         // GET /api/mcqs/topics — current topic inventory used to plan student draws
         if (mcqSub === '/topics' && req.method === 'GET') {
@@ -6094,12 +6126,21 @@ ${[...urls]
                 'SELECT subject, topic, SUM(question_count) as cnt FROM mcq_bank_rollup GROUP BY subject, topic'
               ).all<{ subject: string; topic: string; cnt: number }>();
 
+          const externalSummary=unified?await unified.summary(Boolean(req.headers.get('Authorization'))):null;
+          const combinedTopics=new Map<string,{subject:string;topic:string;cnt:number}>();
+          const addTopic=(subject:string,topic:string,cnt:number)=>{
+            const key=JSON.stringify([subject,topic]);const old=combinedTopics.get(key);
+            if(old)old.cnt+=cnt;else combinedTopics.set(key,{subject,topic,cnt});
+          };
+          for(const r of results||[])addTopic(String(r.subject||'General'),String(r.topic||'General'),Number(r.cnt||0));
+          for(const g of externalSummary?.groups||[])if(!resolvedUniId||g.university_id===resolvedUniId)addTopic(g.subject,g.topic,g.question_count);
+
           const subjectsMap = new Map<
             string,
             { subject: string; count: number; topics: Array<{ topic: string; count: number }> }
           >();
           let totalMcqs = 0;
-          for (const r of results || []) {
+          for (const r of combinedTopics.values()) {
             const sub = String(r.subject || 'General');
             const top = String(r.topic || 'General');
             const cnt = Number(r.cnt || 0);
@@ -6124,7 +6165,7 @@ ${[...urls]
             s.topics.map((t) => ({ subject: s.subject, topic: t.topic, count: t.count }))
           );
           return jsonResponse({
-            ok: true, success: true, universityId: resolvedUniId || null, totalMcqs, subjects, flat,
+            ok: true, success: true, universityId: resolvedUniId || null, totalMcqs, subjects, flat, storageComplete:externalSummary?.complete??true,
           }, 200, { ...cors, 'Cache-Control': 'no-store' });
         }
 
@@ -6138,7 +6179,7 @@ ${[...urls]
           const publicHealth = !req.headers.get('Authorization') && !req.headers.get('X-Guest-Session');
           const healthUrl = new URL('/api/mcqs/health', url.origin);
           if (publicHealth) {
-            const hit = await matchEdgeCache(healthUrl, cors, 'mcq_health_rollup_v1');
+            const hit = await matchEdgeCache(healthUrl, cors, unified?'mcq_health_unified_v1':'mcq_health_rollup_v1');
             if (hit) return hit;
           }
           await ensureMcqRollup(env.DB);
@@ -6151,6 +6192,11 @@ ${[...urls]
             env.DB.prepare('SELECT MAX(created_at) as last_at FROM imports').first<{ last_at: string | null }>().catch(() => null),
           ]);
 
+          const externalSummary=unified?await unified.summary(!publicHealth):null;
+          if(externalSummary&&!externalSummary.complete)return jsonResponse({success:false,error:'Combined question totals are temporarily unavailable.'},503,{...cors,'Cache-Control':'no-store'});
+          const canonicalIds=new Set((uniRes.results||[]).map(u=>u.id));
+          const externalGroups=(externalSummary?.groups||[]).filter(r=>canonicalIds.has(r.university_id));
+          const healthGroups=[...(groupedRes.results||[]),...externalGroups];
           const liveCountByUni = new Map<string, number>();
           const bySubject: Record<string, number> = {};
           const byDifficulty: Record<string, number> = { easy: 0, medium: 0, hard: 0 };
@@ -6158,7 +6204,7 @@ ${[...urls]
           let missingCount = 0;
           let latestQuestionAt = '';
 
-          for (const row of groupedRes.results || []) {
+          for (const row of healthGroups) {
             const cnt = Number(row.question_count || 0);
             missingCount += Number(row.missing_count || 0);
             if (row.last_at > latestQuestionAt) latestQuestionAt = row.last_at;
@@ -6204,8 +6250,9 @@ ${[...urls]
           const payload = {
               ok: true,
               success: true,
-              source: 'cloudflare-d1',
-              statsSource: 'mcq_rollup_v1',
+              source: unified?'unified':'cloudflare-d1',
+              statsSource: unified?'unified_rollup_v1':'mcq_rollup_v1',
+              storageComplete: true,
               rollupGroups: groupedRes.results?.length || 0,
               databaseName: 'boardly-posts-db',
               totalUniversities: universities.length,
@@ -6223,7 +6270,7 @@ ${[...urls]
               universities,
           };
           const response = jsonResponse(payload, 200, { ...cors, 'Cache-Control': publicHealth ? 'public, max-age=60, s-maxage=120' : 'no-store' });
-          if (publicHealth) storeInEdgeCache(healthUrl, response, ctx, 'mcq_health_rollup_v1');
+          if (publicHealth) storeInEdgeCache(healthUrl, response, ctx, unified?'mcq_health_unified_v1':'mcq_health_rollup_v1');
           return response;
         }
 
@@ -6251,9 +6298,9 @@ ${[...urls]
           if (!mcqId) {
             return jsonResponse({ success: false, error: 'mcq_id is required.' }, 400, cors);
           }
-          const mcq = await env.DB.prepare(`SELECT ${MCQ_PUBLIC_COLS} FROM mcqs WHERE id = ? LIMIT 1`)
-            .bind(mcqId)
-            .first<D1McqRow>();
+          const mcq = providerOf(mcqId)&&unified
+            ? (await unified.byIds([mcqId]))[0]
+            : await env.DB.prepare(`SELECT ${MCQ_PUBLIC_COLS} FROM mcqs WHERE id = ? LIMIT 1`).bind(mcqId).first<D1McqRow>();
           const reportId = `mcqrep_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`;
           const nowIso = new Date().toISOString();
 
@@ -6309,8 +6356,11 @@ ${[...urls]
             const rowMap = new Map<string,D1McqRow>();
             const ids = [...new Set(qIds)];
             if (ids.length > 500) return jsonResponse({success:false,error:'Too many questions'},400,cors);
-            for (let offset=0;offset<ids.length;offset+=80) {
-              const chunk=ids.slice(offset,offset+80);
+            const pgIds=ids.filter(id=>!!providerOf(id));
+            if(pgIds.length){if(!unified)throw new McqError(503,'Question storage unavailable.');for(const row of await unified.byIds(pgIds))rowMap.set(row.id,row);}
+            const d1Ids=ids.filter(id=>!providerOf(id));
+            for (let offset=0;offset<d1Ids.length;offset+=80) {
+              const chunk=d1Ids.slice(offset,offset+80);
               const {results:rows}=await env.DB.prepare(`SELECT ${MCQ_FULL_COLS} FROM mcqs WHERE id IN (${chunk.map(()=>'?').join(',')})`).bind(...chunk).all<D1McqRow>();
               for(const row of rows||[]) rowMap.set(row.id,row);
             }
@@ -6382,6 +6432,14 @@ ${[...urls]
             return jsonResponse({ success: false, error: 'Target university not found.' }, 404, cors);
           }
 
+          const useUnified=body.storage_mode==='unified-v1';
+          const batchId=String(body.batch_id||'');
+          if(useUnified){
+            if(!unified)throw new McqError(503,'Unified imports are temporarily unavailable. Retry without changing this batch.');
+            await requireUnifiedAdmin();
+            if(!/^[a-z0-9-]{8,80}$/.test(batchId)||!Number.isSafeInteger(chunkOffset)||rawRows.length>100||rawRows.length===0)throw new McqError(400,'Invalid import batch.');
+          }
+          const indexedRows:IndexedRow[]=[];
           const rowErrors: Array<{ rowNumber: number; reason: string; row: number; message: string }> = [];
           const stmts: D1PreparedStatement[] = [];
           const nowIso = new Date().toISOString();
@@ -6443,6 +6501,12 @@ ${[...urls]
             const explanation = String(r.explanation ?? r.explain ?? '').trim();
             const id = String(r.id || `mcq_${uni.slug}_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`).trim();
 
+            if(useUnified){
+              try{indexedRows.push({index:chunkOffset+i,input:parseMcq({subject,topic,question,option_a:optA,option_b:optB,option_c:optC,option_d:optD,correct_answer:correctLetter,explanation,difficulty})})}
+              catch(e){const message=e instanceof McqError?e.message:'Invalid question';rowErrors.push({rowNumber:rowNum,reason:message,row:rowNum,message})}
+              continue;
+            }
+
             stmts.push(
               env.DB.prepare(
                 `INSERT INTO mcqs (
@@ -6471,6 +6535,32 @@ ${[...urls]
                 nowIso
               )
             );
+          }
+
+          if(useUnified&&unified){
+            // Persist the plan before any provider writes. A lost response retries the
+            // same IDs in the same stores; existing questions never get overwritten.
+            const destinations=await unified.reserve(uni,batchId,chunkOffset,indexedRows);
+            const d1Rows=indexedRows.filter((_,i)=>destinations[i]==='d1');
+            const neonRows=indexedRows.filter((_,i)=>destinations[i]==='neon');
+            const supabaseRows=indexedRows.filter((_,i)=>destinations[i]==='supabase');
+            await Promise.all([
+              unified.importRows('neon',uni,batchId,neonRows),
+              unified.importRows('supabase',uni,batchId,supabaseRows),
+              (async()=>{
+                if(!d1Rows.length)return;
+                const entries=d1Rows.map(r=>({id:`mcq_unified_${batchId}_${r.index}`,...r.input}));
+                await env.DB!.batch(entries.map(r=>env.DB!.prepare(`INSERT INTO mcqs(id,university_id,subject,topic,question,option_a,option_b,option_c,option_d,correct_answer,explanation,difficulty,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).bind(r.id,uni.id,r.subject,r.topic,r.question,r.option_a,r.option_b,r.option_c,r.option_d,r.correct_answer,r.explanation,r.difficulty,nowIso)));
+                const {results}=await env.DB!.prepare(`SELECT ${MCQ_FULL_COLS} FROM mcqs WHERE university_id=? AND id IN (${entries.map(()=>'?').join(',')})`).bind(uni.id,...entries.map(r=>r.id)).all<D1McqRow>();
+                for(const r of entries){const old=results.find(q=>q.id===r.id);if(!old||Object.entries(r).some(([k,v])=>(old as any)[k]!==v))throw new McqError(409,'D1 question conflicts with this import retry.');}
+                await recalculateD1UniCount(uni.id);
+              })(),
+            ]);
+            const d1Count=Number((await env.DB.prepare('SELECT mcq_count FROM universities WHERE id=?').bind(uni.id).first<{mcq_count:number}>())?.mcq_count||0);
+            const ext=await unified.counts({universityId:uni.id},true);
+            if(ext.some(r=>!r.available))throw new McqError(503,'Could not confirm combined totals. Resume this same batch safely.');
+            const count=d1Count+ext.reduce((sum,r)=>sum+r.total,0);
+            return jsonResponse({success:true,ok:true,universityId:uni.id,imported:indexedRows.length,importedCount:indexedRows.length,failed:rowErrors.length,skippedCount:rowErrors.length,rowErrors,errors:rowErrors.map(e=>({row:e.row,message:e.message})),universityMcqCount:count,universityIsLive:count>0,storage:{d1:d1Rows.length,neon:neonRows.length,supabase:supabaseRows.length}},200,cors);
           }
 
           // Execute in sub-batches of 50 to respect D1 batch limits per call
@@ -6512,15 +6602,25 @@ ${[...urls]
           const body = (await req.json().catch(() => ({}))) as Record<string, any>;
           if (Array.isArray(body.ids) && body.ids.length > 0) {
             const ids = body.ids.map((x: any) => String(x).trim()).filter(Boolean);
+            if(ids.some((id:string)=>providerOf(id))){
+              if(!unified)throw new McqError(503,'External storage unavailable.');
+              await requireUnifiedAdmin();await unified.deleteIds(ids);
+              if(ids.every((id:string)=>providerOf(id)))return jsonResponse({success:true},200,cors);
+            }
+            const d1Ids=ids.filter((id:string)=>!providerOf(id));
             const batchSize = 50;
-            for (let i = 0; i < ids.length; i += batchSize) {
-              const slice = ids.slice(i, i + batchSize);
+            for (let i = 0; i < d1Ids.length; i += batchSize) {
+              const slice = d1Ids.slice(i, i + batchSize);
               const placeholders = slice.map(() => '?').join(',');
               await env.DB.prepare(`DELETE FROM mcqs WHERE id IN (${placeholders})`)
                 .bind(...slice)
                 .run();
             }
           } else if (body.university_id) {
+            if(unified){
+              const ext=await unified.counts({universityId:String(body.university_id),subject:body.subject&&body.subject!=='all'?String(body.subject):undefined,topic:body.topic&&body.topic!=='all'?String(body.topic):undefined},true);
+              if(ext.some(r=>!r.available||r.total>0))throw new McqError(409,'Bulk selection spans external storage or is unavailable. Select individual question IDs to delete safely.');
+            }
             const clauses = ['university_id = ?'];
             const binds: any[] = [String(body.university_id)];
             if (body.subject && body.subject !== 'all') {
@@ -6668,29 +6768,31 @@ ${[...urls]
           }
 
           const selectCols = includeAnswers ? MCQ_FULL_COLS : MCQ_PUBLIC_COLS;
-          let results: D1McqRow[] = [];
-
-          if (total > 0) {
-            if (isRandom) {
-              // Randomize only IDs, not full question rows. The independent draw scans
-              // matching IDs and samples without replacement; no upload-order clusters.
-              const res = await env.DB.prepare(
-                `SELECT ${selectCols} FROM mcqs WHERE id IN (
-                   SELECT id FROM mcqs ${whereSql} ORDER BY RANDOM() LIMIT ?
-                 )`
-              )
-                .bind(...binds, limit)
-                .all<D1McqRow>();
-              results = shuffleInPlace([...(res.results || [])]);
-            } else {
-              const res = await env.DB.prepare(
-                `SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
-              )
-                .bind(...binds, limit, offset)
-                .all<D1McqRow>();
-              results = res.results || [];
+          const d1Total=total;
+          const f:Filter={universityId:isAllFilter(uniParam)?undefined:matchedUniInfo?.id||uniParam,
+            subject:chapterBrowse||!isAllSelection(subjectParam)?subjectParam:undefined,
+            topic:chapterBrowse||!isAllSelection(topicParam)?topicParam:undefined,
+            difficulty:!isAllFilter(difficultyParam)?difficultyParam:undefined,search:searchParam||undefined,exact:chapterBrowse};
+          const external=unified?await unified.counts(f,isAdmin):[];
+          const storageComplete=external.every(r=>r.available);
+          if(!storageComplete&&(chapterBrowse||isAdmin||searchParam))throw new McqError(503,'A connected question store is unavailable. Retry before browsing the full bank.');
+          const totals=[...external.map(r=>r.total),d1Total];
+          total=totals.reduce((a,b)=>a+b,0);
+          const slices=isRandom?weightedDraw(totals,limit).map(n=>({limit:n,offset:0})):pageSlices(totals,limit,offset);
+          const d1Slice=slices.at(-1)!;
+          const pgRows=await Promise.all(external.map((r,i)=>slices[i].limit>0&&r.available&&unified?unified.rows(r.provider,f,slices[i].limit,slices[i].offset,isRandom):Promise.resolve([])));
+          let d1Rows: D1McqRow[] = [];
+          if(d1Slice.limit>0){
+            if(isRandom){
+              const res=await env.DB.prepare(`SELECT ${selectCols} FROM mcqs WHERE id IN (SELECT id FROM mcqs ${whereSql} ORDER BY RANDOM() LIMIT ?)`).bind(...binds,d1Slice.limit).all<D1McqRow>();
+              d1Rows=res.results||[];
+            }else{
+              const res=await env.DB.prepare(`SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`).bind(...binds,d1Slice.limit,d1Slice.offset).all<D1McqRow>();
+              d1Rows=res.results||[];
             }
           }
+          let results=[...pgRows.flat(),...d1Rows];
+          if(isRandom)results=shuffleInPlace(results);
 
           const letterToIdx: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
           const repairWorkerMcqOpts = (opts: [string, string, string, string]): [string, string, string, string] => {
@@ -6757,6 +6859,7 @@ ${[...urls]
             limit,
             offset,
             hasMore: !isRandom && offset + mcqs.length < total,
+            storageComplete,
           };
           return jsonResponse(responsePayload, 200, { ...cors, 'Cache-Control': 'no-store' });
         }
@@ -6840,25 +6943,30 @@ ${[...urls]
           );
           const exportOffset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
           const exportCols = `id, university_id, university_slug, import_batch_id, subject, topic, question, option_a, option_b, option_c, option_d, correct_answer, explanation, difficulty, created_at`;
-          const [uniRes, mcqRes] = await Promise.all([
-            env.DB.prepare(
-              'SELECT id, name, slug, logo_url, sort_order, mcq_count, is_live, created_at FROM universities ORDER BY sort_order ASC, name ASC'
-            ).all<D1UniversityRow>(),
-            uniFilter && uniFilter !== 'all'
-              ? env.DB.prepare(
-                  `SELECT ${exportCols} FROM mcqs WHERE university_id = ? ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
-                )
-                  .bind(uniFilter, exportLimit, exportOffset)
-                  .all<D1McqRow>()
-              : env.DB.prepare(
-                  `SELECT ${exportCols} FROM mcqs ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
-                )
-                  .bind(exportLimit, exportOffset)
-                  .all<D1McqRow>(),
+          const universityId=uniFilter&&uniFilter!=='all'?uniFilter:undefined;
+          const f:Filter={universityId};
+          const external=unified?await unified.counts(f,true):[];
+          if(unified){
+            if(external.some(r=>!r.available))throw new McqError(503,'Cannot export an incomplete bank. Retry when every store is available.');
+          }
+          const externalRows=await Promise.all(external.map(async(r,i)=>{
+            const slices=pageSlices([...external.map(x=>x.total),Number.MAX_SAFE_INTEGER],exportLimit,exportOffset);
+            return slices[i].limit&&unified?unified.rows(r.provider,f,slices[i].limit,slices[i].offset):[];
+          }));
+          const d1Slice=pageSlices([...external.map(r=>r.total),Number.MAX_SAFE_INTEGER],exportLimit,exportOffset).at(-1)!;
+          const [uniRes,mcqRes]=await Promise.all([
+            env.DB.prepare('SELECT id, name, slug, logo_url, sort_order, mcq_count, is_live, created_at FROM universities ORDER BY sort_order ASC,name ASC').all<D1UniversityRow>(),
+            d1Slice.limit===0?Promise.resolve({results:[] as D1McqRow[]}):universityId?
+              env.DB.prepare(`SELECT ${exportCols} FROM mcqs WHERE university_id=? ORDER BY created_at DESC,id ASC LIMIT ? OFFSET ?`).bind(universityId,d1Slice.limit,d1Slice.offset).all<D1McqRow>():
+              env.DB.prepare(`SELECT ${exportCols} FROM mcqs ORDER BY created_at DESC,id ASC LIMIT ? OFFSET ?`).bind(d1Slice.limit,d1Slice.offset).all<D1McqRow>()
           ]);
-          const universities = uniRes.results || [];
+          const summary=unified?await unified.summary(true):null;
+          if(summary&&!summary.complete)throw new McqError(503,'Cannot export an incomplete bank.');
+          const extCount=new Map<string,number>();
+          for(const row of summary?.groups||[])extCount.set(row.university_id,(extCount.get(row.university_id)||0)+row.question_count);
+          const universities=(uniRes.results||[]).map(u=>({...u,mcq_count:Number(u.mcq_count||0)+(extCount.get(u.id)||0),is_live:Number(u.mcq_count||0)+(extCount.get(u.id)||0)>0?1:0}));
           const uniMap = new Map(universities.map((u) => [u.id, u.slug]));
-          const rows = (mcqRes.results || []).map((m) => ({
+          const rows = [...externalRows.flat(),...(mcqRes.results || [])].map((m) => ({
             ...m,
             university_slug: m.university_slug || uniMap.get(m.university_id) || '',
             import_batch_id: m.import_batch_id || '',
@@ -6943,9 +7051,15 @@ ${[...urls]
           if (!targetUni) {
             return jsonResponse({ success: false, error: 'Target university not found.' }, 404, cors);
           }
+          if(ids.some(id=>providerOf(id))){
+            if(!unified)throw new McqError(503,'External storage unavailable.');
+            await requireUnifiedAdmin();
+            await unified.moveIds(ids,targetUni);
+          }
+          const d1Ids=ids.filter(id=>!providerOf(id));
           const batchSize = 50;
-          for (let i = 0; i < ids.length; i += batchSize) {
-            const slice = ids.slice(i, i + batchSize);
+          for (let i = 0; i < d1Ids.length; i += batchSize) {
+            const slice = d1Ids.slice(i, i + batchSize);
             const placeholders = slice.map(() => '?').join(',');
             await env.DB.prepare(
               `UPDATE mcqs SET university_id = ? WHERE id IN (${placeholders})`
@@ -6984,9 +7098,9 @@ ${[...urls]
           if (!adminUser) {
             return jsonResponse({ success: false, error: 'Forbidden' }, 403, cors);
           }
-          const existing = await env.DB.prepare(`SELECT ${MCQ_FULL_COLS} FROM mcqs WHERE id = ? LIMIT 1`)
-            .bind(mcqId)
-            .first<D1McqRow>();
+          const isExternal=!!providerOf(mcqId)&&!!unified;
+          if(isExternal)await requireUnifiedAdmin();
+          const existing=isExternal?(await unified!.byIds([mcqId]))[0]:await env.DB.prepare(`SELECT ${MCQ_FULL_COLS} FROM mcqs WHERE id = ? LIMIT 1`).bind(mcqId).first<D1McqRow>();
           if (!existing) {
             return jsonResponse({ success: false, error: 'MCQ not found.' }, 404, cors);
           }
@@ -7016,6 +7130,11 @@ ${[...urls]
                   }) || existing.correct_answer
                 : existing.correct_answer;
 
+            if(isExternal&&unified){
+              const uni=await resolveUniversityIdentity(nextUniId);if(!uni)throw new McqError(400,'Target university not found.');
+              const updated=await unified.edit(mcqId,uni,parseMcq({subject:nextSub,topic:nextTop,question:nextQ,option_a:nextA,option_b:nextB,option_c:nextC,option_d:nextD,correct_answer:nextCorr,explanation:nextExp,difficulty:nextDiff}));
+              return jsonResponse({success:true,mcq:updated},200,cors);
+            }
             await env.DB.prepare(
               `UPDATE mcqs
                SET university_id = ?, subject = ?, topic = ?, question = ?,
@@ -7050,6 +7169,7 @@ ${[...urls]
           }
 
           if (req.method === 'DELETE') {
+            if(isExternal&&unified){await unified.deleteIds([mcqId]);return jsonResponse({success:true,deletedId:mcqId},200,cors);}
             await env.DB.prepare('DELETE FROM mcqs WHERE id = ?').bind(existing.id).run();
             await recalculateD1UniCount(existing.university_id);
             return jsonResponse({ success: true, deletedId: existing.id }, 200, cors);
@@ -9929,6 +10049,7 @@ ${[...urls]
 
       return jsonResponse({ error: 'Endpoint not found' }, 404, cors);
     } catch (err: any) {
+      if(err instanceof McqError)return jsonResponse({success:false,error:err.message}, err.status, {...cors,'Cache-Control':'no-store'});
       console.error('[CloudflareWorker] Unhandled exception:', err);
       if (/daily row (read|write) limit|daily (read|write) quota/i.test(String(err?.message || err))) {
         return jsonResponse({ success: false, code: 'D1_QUOTA_EXCEEDED', error: 'Database daily row read/write limit reached. Please try after the UTC midnight reset.' }, 503, { ...cors, 'Cache-Control': 'no-store' });
@@ -9947,6 +10068,7 @@ ${[...urls]
       );
     }
     } catch (fatalErr: any) {
+      if(fatalErr instanceof McqError)return jsonResponse({success:false,error:fatalErr.message}, fatalErr.status, {...cors,'Cache-Control':'no-store'});
       console.error('[CloudflareWorker] Top-level unhandled exception:', fatalErr);
       if (/daily row (read|write) limit|daily (read|write) quota/i.test(String(fatalErr?.message || fatalErr))) {
         return jsonResponse({ success: false, code: 'D1_QUOTA_EXCEEDED', error: 'Database daily row read/write limit reached. Please try after the UTC midnight reset.' }, 503, { ...cors, 'Cache-Control': 'no-store' });

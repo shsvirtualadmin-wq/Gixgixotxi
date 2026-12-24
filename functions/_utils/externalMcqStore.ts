@@ -92,7 +92,7 @@ async function questionId(provider:Provider,bankId:string,batch:string,index:num
   return 'ext-'+provider+'-q-'+Array.from(hash.slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');
 }
 function assertScope(provider:Provider,id:string){if(providerForBank(id)!==provider)throw new McqError(400,'Bank belongs to another provider.')}
-async function active(db:PgSession,provider:Provider){
+export async function active(db:PgSession,provider:Provider){
   const {rows}=await db.query<{state:string;provider:string;restricted:boolean}>(`SELECT state,provider,
     current_user='boardly_mcq_runtime' AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolbypassrls
     AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=pg_roles.oid)
@@ -144,10 +144,10 @@ export class ExternalMcqStore {
       return {connected:true,restricted:true,gateWriteDenied:true,rls:true,state:r.state,provider:r.provider,stagingWriteDenied:r.state==='staging'};
     })
   }
-  async banks():Promise<Bank[]>{
+  async banks(excludeCanonical=false):Promise<Bank[]>{
     return this.connection.transaction(async db=>{
       await active(db,this.provider);
-      const {rows}=await db.query('SELECT id,name,university_slug,question_count,version,created_at FROM boardly_mcq.banks ORDER BY name,id LIMIT 201');
+      const {rows}=await db.query('SELECT id,name,university_slug,question_count,version,created_at FROM boardly_mcq.banks '+(excludeCanonical?'WHERE canonical_university_id IS NULL ':'')+'ORDER BY name,id LIMIT 201');
       if(rows.length>200) throw new McqError(503,'External bank directory limit exceeded.');
       return rows.map(bankRow);
     })

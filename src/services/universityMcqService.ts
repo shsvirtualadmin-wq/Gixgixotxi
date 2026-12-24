@@ -60,6 +60,8 @@ export interface ChunkImportProgress {
 export interface ResumableImportState {
   universityId: string;
   batchId?: string;
+  storageMode?: 'unified-v1';
+  storage?: {d1:number;neon:number;supabase:number};
   defaultSubject: string;
   defaultTopic: string;
   rows: ParsedImportMcqRow[];
@@ -2181,7 +2183,10 @@ export async function runChunkedMcqImport(options: {
   state: ResumableImportState;
 }> {
   const chunkSize = options.chunkSize || 100;
-  const batchId = options.state.batchId ?? crypto.randomUUID();
+  const newBatch = options.state.storageMode==='unified-v1'&&!options.state.batchId
+    ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([options.state.universityId,options.state.rows]))))).map(x=>x.toString(16).padStart(2,'0')).join('')
+    : null;
+  const batchId = options.state.batchId ?? newBatch ?? crypto.randomUUID();
   const state: ResumableImportState = {
     ...options.state,
     batchId,
@@ -2212,10 +2217,13 @@ export async function runChunkedMcqImport(options: {
         skippedCount?: number;
         errors?: Array<{ row?: number; rowNumber?: number; message?: string; reason?: string }>;
         rowErrors?: Array<{ row?: number; rowNumber?: number; message?: string; reason?: string }>;
+        storage?: {d1:number;neon:number;supabase:number};
       }>('/api/mcqs/import-chunk', {
         method: 'POST',
         body: JSON.stringify({
           university_id: state.universityId,
+          storage_mode: state.storageMode,
+          batch_id: batchId,
           default_subject: state.defaultSubject,
           default_topic: state.defaultTopic,
           subject: state.defaultSubject,
@@ -2242,6 +2250,12 @@ export async function runChunkedMcqImport(options: {
       ) {
         return { completed: false, state, error: 'The server did not confirm this batch. Resume to retry it safely.' };
       }
+      if(state.storageMode==='unified-v1'){
+        const split=response.storage;
+        if(!split||[split.d1,split.neon,split.supabase].some(n=>!Number.isSafeInteger(n)||n<0)||split.d1+split.neon+split.supabase!==importedInChunk)return {completed:false,state,error:'Combined import was not confirmed. Resume to retry safely.'};
+        const old=state.storage||{d1:0,neon:0,supabase:0};
+        state.storage={d1:old.d1+split.d1,neon:old.neon+split.neon,supabase:old.supabase+split.supabase};
+      }
       state.importedCount += importedInChunk;
       state.failedCount += failedInChunk;
 
@@ -2256,9 +2270,9 @@ export async function runChunkedMcqImport(options: {
           message: String(e?.message ?? e?.reason ?? 'Validation error'),
         });
       }
-    } catch {
+    } catch (err) {
       if (options.signal?.aborted) return { completed: false, state };
-      return { completed: false, state, error: 'Could not confirm this batch on the server. Resume to retry it safely.' };
+      return { completed: false, state, error: (err instanceof Error ? err.message+' ' : '')+'Resume the same batch to retry safely.' };
     }
 
     state.nextRowOffset = chunkStart + chunkRows.length;

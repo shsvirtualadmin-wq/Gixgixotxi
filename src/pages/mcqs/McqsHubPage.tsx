@@ -248,7 +248,6 @@ export const McqsHubPage: React.FC = () => {
           <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-3xl leading-relaxed">
             Choose a subject or entrance exam and solve free interactive MCQs with instant answers and explanations. No account required.
           </p>
-          <Link to="/mcqs/additional-banks" className="mt-3 inline-block text-sm font-semibold underline">Browse additional university MCQ banks</Link>
           <div className="mt-4 flex flex-wrap gap-3">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
               <strong className="text-lg font-bold tabular-nums">{Object.values(publicPracticeCounts).reduce((sum, count) => sum + count, 0).toLocaleString('en-US')}</strong>

@@ -13,6 +13,22 @@ const { outputFiles } = await build({
   plugins: [{
     name: 'local-admin-test-fixture',
     setup(plugin) {
+      plugin.onResolve({ filter: /^pg$/ }, () => ({path:'pg',namespace:'test-pg'}));
+      plugin.onLoad({filter:/.*/,namespace:'test-pg'},()=>({contents: `
+        export class Client {
+          constructor(options){this.db=globalThis.__boardlyUnifiedPgFixture?.[options.connectionString]}
+          async connect(){if(!this.db)throw Error('PG test fixture missing')}
+          async query(sql,values){const r=await this.db.query(sql,values||[]);return {rows:r.rows,rowCount:r.affectedRows??r.rows.length}}
+          async end(){}
+        }
+      `}));
+      plugin.onResolve({filter:/firestoreRestAdmin$/}, ({importer})=>importer.endsWith('/cloudflare/worker.ts')?{path:'direct-auth',namespace:'test-auth'}:undefined);
+      plugin.onResolve({filter:/adminSessionStrict$/}, ({importer})=>importer.endsWith('/cloudflare/worker.ts')?{path:'strict-session',namespace:'test-auth'}:undefined);
+      plugin.onLoad({filter:/.*/,namespace:'test-auth'},({path})=>({contents:path==='direct-auth'?`
+        export const DEFAULT_FIREBASE_PROJECT_ID='fixture';
+        export const verifyFirebaseIdToken=async header=>header==='Bearer local-test-admin'?{uid:'test-admin',emailVerified:true,authTime:100}:null;
+        export const isD1UserSessionVerified=async()=>true;
+      `:`export const readStrictAdminSession=async(_db,token)=>({status:token?.uid==='test-admin'?'verified':'denied'});`}));
       plugin.onResolve({ filter: /adminRoleGate$/ }, () => ({ path: 'admin', namespace: 'test-roles' }));
       plugin.onLoad({ filter: /.*/, namespace: 'test-roles' }, () => ({ contents: `
         export const enforceAdminOrSuperAdminGate = async () => ({ ok: false });
@@ -83,4 +99,51 @@ test('imports are visible in university counts, topics, and student draws immedi
     assert.equal((await read(topics)).subjects[0].topics[0].topic, 'Renamed topic');
     assert.equal((await read(questions)).mcqs[0].question, 'Replaced without count change');
   }
+});
+
+test('same ordinary university routes distribute new imports across three databases and verify answer IDs', async t => {
+  const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+  const {readFileSync}=await import('node:fs');
+  const pg={neon:new PGlite(),supabase:new PGlite()};
+  globalThis.__boardlyUnifiedPgFixture=pg;
+  for(const [provider,engine] of Object.entries(pg)){
+    for(const f of ['0001_mcq_schema.sql','0002_external_bank_runtime.sql','0003_unified_bank.sql'])await engine.exec(readFileSync('cloudflare/mcq-postgres/'+f,'utf8'));
+    await engine.exec("UPDATE boardly_mcq.storage_gate SET state='active',provider='"+provider+"'; SET ROLE boardly_mcq_runtime;");
+  }
+  const db=new DatabaseSync(':memory:');
+  t.after(async()=>{db.close();await Promise.all(Object.values(pg).map(x=>x.close()));delete globalThis.__boardlyUnifiedPgFixture;});
+  db.exec(`
+   CREATE TABLE universities(id TEXT PRIMARY KEY,slug TEXT,name TEXT,logo_url TEXT,sort_order INTEGER,mcq_count INTEGER,is_live INTEGER,created_at TEXT);
+   CREATE TABLE mcqs(id TEXT PRIMARY KEY,university_id TEXT,university_slug TEXT,import_batch_id TEXT,subject TEXT,topic TEXT,question TEXT,option_a TEXT,option_b TEXT,option_c TEXT,option_d TEXT,correct_answer TEXT,explanation TEXT,difficulty TEXT,created_at TEXT);
+   CREATE TABLE mcq_reports(id TEXT,status TEXT);CREATE TABLE imports(created_at TEXT);
+   INSERT INTO universities VALUES('uni_nust_net','nust-net','NUST','','0',1,1,'');
+   INSERT INTO mcqs VALUES('existing-id','uni_nust_net','nust-net','','Math','Algebra','Original question','A','B','C','D','D','Old explanation','medium','2026-12-23');
+  `);
+  const prepare=(query,params=[])=>({bind:(...args)=>prepare(query,args),first:async()=>db.prepare(query).get(...params)??null,all:async()=>({success:true,results:db.prepare(query).all(...params)}),run:async()=>({success:true,meta:db.prepare(query).run(...params)})});
+  const env={DB:{prepare,batch:async stmts=>Promise.all(stmts.map(s=>s.run()))},MCQ_UNIFIED:'1',MCQ_D1_IMPORT_DAILY_CAP:'1000',MCQ_NEON_HYPERDRIVE:{connectionString:'neon'},MCQ_SUPABASE_HYPERDRIVE:{connectionString:'supabase'}};
+  const ctx={waitUntil(){}};
+  async function call(path,method='GET',body,admin=false){
+    const r=await worker.fetch(new Request('https://boardly.cfd'+path,{method,headers:{...(admin?{Authorization:'Bearer local-test-admin',Origin:'https://boardly.cfd'}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env,ctx);
+    const data=await r.json();return {status:r.status,data}
+  }
+  const rows=Array.from({length:100},(_,i)=>({subject:'Math',topic:'Algebra',question:'Synthetic '+i,option_a:'A',option_b:'B',option_c:'C',option_d:'D',correct_answer:'B',explanation:'Synthetic explanation',difficulty:'medium'}));
+  const body={university_id:'uni_nust_net',storage_mode:'unified-v1',batch_id:'real-worker-fixture',chunk_offset:0,rows};
+  assert.equal((await call('/api/mcqs/import-chunk','POST',body)).status,403);
+  const imported=await call('/api/mcqs/import-chunk','POST',body,true);
+  assert.equal(imported.status,200,JSON.stringify(imported.data));assert.deepEqual(imported.data.storage,{d1:20,neon:40,supabase:40});assert.equal(imported.data.universityMcqCount,101);
+  assert.equal((await call('/api/mcqs/import-chunk','POST',body,true)).data.universityMcqCount,101);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mcqs').get().n,21);
+  assert.equal(db.prepare("SELECT question FROM mcqs WHERE id='existing-id'").get().question,'Original question');
+  const universities=await call('/api/universities');assert.equal(universities.data.universities.find(u=>u.id==='uni_nust_net').mcq_count,101);
+  const topics=await call('/api/mcqs/topics?university_id=uni_nust_net');assert.equal(topics.data.totalMcqs,101);
+  const all=[];
+  for(let offset=0;offset<101;offset+=24){const r=await call('/api/mcqs?university_id=uni_nust_net&subject=Math&topic=Algebra&chapter_browse=1&limit=24&offset='+offset+'&include_answers=1');assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.total,101);all.push(...r.data.mcqs)}
+  assert.equal(all.length,101);assert.equal(new Set(all.map(r=>r.id)).size,101);assert.ok(all.every(r=>r.university_id==='uni_nust_net'));
+  const fresh=await call('/api/mcqs?university=nust&sampling=fresh&limit=100');assert.equal(fresh.status,200);assert.equal(new Set(fresh.data.mcqs.map(q=>q.id)).size,100);assert.ok(fresh.data.mcqs.every(q=>q.correct_answer===undefined));
+  const check=await call('/api/mcqs/verify','POST',{questionIds:all.map(q=>q.id)});assert.equal(check.status,200,JSON.stringify(check.data));assert.equal(Object.keys(check.data.results).length,101);assert.equal(check.data.results['existing-id'].correctAnswer,'D');
+  const health=await call('/api/mcqs/health');assert.equal(health.data.totalMcqs,101);assert.equal(health.data.bySubject.Math,101);
+  const status=await call('/api/mcqs/storage-status');assert.equal(status.data.total,101);assert.deepEqual(status.data.stores.map(x=>x.total),[21,40,40]);
+  const exportPage=await call('/api/mcqs/export?university_id=uni_nust_net&limit=120','GET',undefined,true);assert.equal(exportPage.data.mcqs.length,101);
+  const ext=all.find(q=>q.id.startsWith('ext-neon-q-'));
+  const edit=await call('/api/mcqs/'+ext.id,'PATCH',{question:'Edited'},true);assert.equal(edit.status,200,JSON.stringify(edit.data));assert.equal(edit.data.mcq.id,ext.id);
 });

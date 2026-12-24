@@ -1,0 +1,145 @@
+import { active, createPgConnection, McqError, parseMcq, type McqBinding, type PgConnection, type PgSession, type Provider, type QuestionInput } from './externalMcqStore';
+import type { D1McqRow, D1UniversityRow } from '../../src/constants/d1Universities';
+export type Source='d1'|Provider;
+export interface UnifiedEnv { MCQ_UNIFIED?:string; MCQ_NEON_HYPERDRIVE?:McqBinding; MCQ_SUPABASE_HYPERDRIVE?:McqBinding; MCQ_D1_IMPORT_DAILY_CAP?:string; MCQ_D1_IMPORT_PAUSE_UNTIL?:string }
+export type Identity=Pick<D1UniversityRow,'id'|'slug'|'name'>;
+export type Group={university_id:string;subject:string;topic:string;difficulty:string;question_count:number;missing_count:number;last_at:string};
+export type IndexedRow={index:number;input:QuestionInput};
+export type Filter={universityId?:string;subject?:string;topic?:string;difficulty?:string;search?:string;exact?:boolean};
+const PG=['neon','supabase'] as const;
+export const unifiedEnabled=(env:UnifiedEnv)=>env.MCQ_UNIFIED==='1';
+export const providerOf=(id:string)=>/^ext-(neon|supabase)-q-[0-9a-f]{32}$/.exec(id)?.[1] as Provider|undefined;
+async function hash(value:unknown){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))).map(x=>x.toString(16).padStart(2,'0')).join('')}
+export async function canonicalBankId(p:Provider,id:string){return 'ext-'+p+'-u-'+(await hash(['boardly-university-v1',id])).slice(0,32)}
+const extId=async(p:Provider,uni:string,batch:string,index:number)=>'ext-'+p+'-q-'+(await hash(['boardly-unified-v1',uni,batch,index])).slice(0,32);
+export function distribute(indices:number[],d1Budget:number):Source[]{
+ let remaining=Math.max(0,d1Budget);
+ return indices.map(i=>{
+   // Every 5 items: D1, Neon, Supabase, Neon, Supabase. D1's
+   // declined slots alternate between the two PG providers.
+   const slot=i%5;if(slot===0){if(remaining>0){remaining--;return 'd1'}return Math.floor(i/5)%2?'supabase':'neon'}
+   return slot%2?'neon':'supabase';
+ });
+}
+export function weightedDraw(totals:number[],limit:number,random=Math.random):number[]{
+ const remain=totals.map(n=>Math.max(0,n)), out=remain.map(()=>0);
+ for(let i=0;i<limit;i++){
+   const sum=remain.reduce((a,b)=>a+b,0);if(sum<=0)break;
+   let pick=Math.floor(random()*sum);
+   for(let j=0;j<remain.length;j++){if(pick<remain[j]){remain[j]--;out[j]++;break}pick-=remain[j]}
+ }
+ return out;
+}
+/** Source-block pagination is stable and bounded, even on deep pages. */
+export function pageSlices(totals:number[],limit:number,offset:number){
+ return totals.map(total=>{const start=Math.min(total,Math.max(0,offset));const take=Math.min(limit,total-start);offset=Math.max(0,offset-total);limit-=take;return {limit:take,offset:start}});
+}
+function positive(v:unknown):number {const n=Number(v);if(!Number.isSafeInteger(n)||n<0)throw new McqError(503,'Question counts unavailable.');return n}
+function stringDate(v:unknown){return v instanceof Date?v.toISOString():String(v??'')}
+function toRow(r:any):D1McqRow{
+ return {id:String(r.id),university_id:String(r.canonical_university_id),university_slug:String(r.university_slug||''),import_batch_id:String(r.import_batch_id||''),
+ subject:String(r.subject),topic:String(r.topic),question:String(r.question),option_a:String(r.option_a),option_b:String(r.option_b),option_c:String(r.option_c),option_d:String(r.option_d),
+ correct_answer:r.correct_answer,explanation:String(r.explanation||''),difficulty:r.difficulty,created_at:stringDate(r.created_at)}
+}
+const cols='m.id,b.canonical_university_id,m.university_slug,m.import_batch_id,m.subject,m.topic,m.question,m.option_a,m.option_b,m.option_c,m.option_d,m.correct_answer,m.explanation,m.difficulty,m.created_at';
+function conditions(f:Filter){
+ const values:unknown[]=[], where=['b.canonical_university_id IS NOT NULL'];
+ const add=(col:string,value:string,exact:boolean)=>{values.push(value);where.push(exact?col+'=$'+values.length:'LOWER('+col+')=LOWER($'+values.length+')')};
+ if(f.universityId)add('b.canonical_university_id',f.universityId,true);
+ if(f.subject)add('m.subject',f.subject,!!f.exact);
+ if(f.topic)add('m.topic',f.topic,!!f.exact);
+ if(f.difficulty)add('m.difficulty',f.difficulty,false);
+ if(f.search){values.push('%'+f.search+'%');const p='$'+values.length;where.push('('+['question','option_a','option_b','option_c','option_d','topic'].map(c=>'m.'+c+' ILIKE '+p).join(' OR ')+')')}
+ return {values,where:where.join(' AND ')};
+}
+function matches(g:Group,f:Filter){return (!f.universityId||g.university_id===f.universityId)&&(!f.subject||(f.exact?g.subject===f.subject:g.subject.toLowerCase()===f.subject.toLowerCase()))&&(!f.topic||(f.exact?g.topic===f.topic:g.topic.toLowerCase()===f.topic.toLowerCase()))&&(!f.difficulty||g.difficulty.toLowerCase()===f.difficulty.toLowerCase())}
+type Snapshot={groups:Group[];until:number};
+const summaries=new Map<Provider,Snapshot>();
+export function clearUnifiedSummary(){summaries.clear()}
+export class UnifiedPg {
+ constructor(readonly env:UnifiedEnv,readonly override?:Partial<Record<Provider,PgConnection>>){}
+ private connection(p:Provider){const override=this.override?.[p];if(override)return override;const b=p==='neon'?this.env.MCQ_NEON_HYPERDRIVE:this.env.MCQ_SUPABASE_HYPERDRIVE;if(!b?.connectionString)throw new McqError(503,p+' is not connected.');return createPgConnection(b)}
+ private async run<T>(p:Provider,f:(db:PgSession)=>Promise<T>){try{return await this.connection(p).transaction(async db=>{await active(db,p);return f(db)})}catch(e){if(e instanceof McqError)throw e;throw new McqError(503,p+' question storage temporarily unavailable. Retry the same import or request.');}}
+ async groups(p:Provider,fresh=false):Promise<Group[]>{
+   const cache=!this.override&&!fresh?summaries.get(p):undefined;if(cache&&cache.until>Date.now())return cache.groups;
+   const groups=await this.run(p,async db=>{
+     const {rows}=await db.query(`SELECT b.canonical_university_id,t.subject,t.topic,t.difficulty,t.question_count,t.missing_count,b.updated_at FROM boardly_mcq.topic_rollup t JOIN boardly_mcq.banks b ON b.id=t.bank_id WHERE b.canonical_university_id IS NOT NULL LIMIT 20001`);
+     if(rows.length>20000)throw new McqError(503,'Summary limit exceeded.');
+     return rows.map(r=>({university_id:String(r.canonical_university_id),subject:String(r.subject),topic:String(r.topic),difficulty:String(r.difficulty),question_count:positive(r.question_count),missing_count:positive(r.missing_count),last_at:stringDate(r.updated_at)}))
+   });if(!this.override)summaries.set(p,{groups,until:Date.now()+45_000});return groups;
+ }
+ async summary(fresh=false){const out=await Promise.allSettled(PG.map(p=>this.groups(p,fresh)));return {complete:out.every(r=>r.status==='fulfilled'),groups:out.flatMap(r=>r.status==='fulfilled'?r.value:[]),available:PG.filter((_,i)=>out[i].status==='fulfilled')}}
+ async counts(f:Filter,fresh=false){
+   return Promise.all(PG.map(async p=>{
+     try{
+       if(!f.search){const groups=await this.groups(p,fresh);return {provider:p,total:groups.filter(g=>matches(g,f)).reduce((a,g)=>a+g.question_count,0),available:true}}
+       const c=conditions(f);const n=await this.run(p,async db=>positive((await db.query('SELECT COUNT(*) AS n FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE '+c.where,c.values)).rows[0]?.n));
+       return {provider:p,total:n,available:true}
+     }catch{return {provider:p,total:0,available:false}}
+   }));
+ }
+ async rows(p:Provider,f:Filter,limit:number,offset:number,random=false):Promise<D1McqRow[]>{
+   if(limit<=0)return [];if(limit>2000||offset<0||!Number.isSafeInteger(offset))throw new McqError(400,'Invalid pagination.');
+   const c=conditions(f), n=c.values.length;
+   return this.run(p,async db=>{
+     const order=random?'ORDER BY random()':'ORDER BY m.created_at DESC,m.id ASC';
+     const {rows}=await db.query('SELECT '+cols+' FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE '+c.where+' '+order+' LIMIT $'+(n+1)+' OFFSET $'+(n+2),[...c.values,limit,random?0:offset]);
+     return rows.map(toRow)
+   })
+ }
+ async byIds(ids:string[]):Promise<D1McqRow[]>{
+   const lists=await Promise.all(PG.map(p=>{const selected=ids.filter(id=>providerOf(id)===p);if(!selected.length)return Promise.resolve([]);return this.run(p,async db=>(await db.query('SELECT '+cols+' FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE b.canonical_university_id IS NOT NULL AND m.id=ANY($1::text[])',[selected])).rows.map(toRow))}));return lists.flat()
+ }
+ async reserve(uni:Identity,batch:string,offset:number,raw:IndexedRow[]):Promise<Source[]>{
+   if(!/^[a-z0-9-]{8,80}$/.test(batch)||!Number.isSafeInteger(offset)||offset<0||offset>10_000_000||raw.length>100)throw new McqError(400,'Invalid unified import batch.');
+   const digest=await hash([uni.id,raw]), day=new Date().toISOString().slice(0,10);
+   const cap=this.env.MCQ_D1_IMPORT_PAUSE_UNTIL&&day<this.env.MCQ_D1_IMPORT_PAUSE_UNTIL?0:Math.min(2000,Math.max(0,Number(this.env.MCQ_D1_IMPORT_DAILY_CAP)||0));
+   return this.run('neon',async db=>{
+     // Serializes reservations, not inserts. Never change a committed plan.
+     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['boardly-unified-import-v1']);
+     const prior=(await db.query('SELECT university_id,payload_hash,destinations FROM boardly_mcq.unified_import_chunks WHERE batch_id=$1 AND row_offset=$2',[batch,offset])).rows[0];
+     if(prior){if(prior.university_id!==uni.id||prior.payload_hash!==digest||!Array.isArray(prior.destinations)||prior.destinations.length!==raw.length||prior.destinations.some(v=>!['d1','neon','supabase'].includes(String(v))))throw new McqError(409,'Import changed after its plan was saved. Resume with the original rows.');return prior.destinations as Source[]}
+     await db.query('INSERT INTO boardly_mcq.unified_import_daily(utc_day,d1_reserved) VALUES($1,0) ON CONFLICT DO NOTHING',[day]);
+     const reserved=positive((await db.query('SELECT d1_reserved FROM boardly_mcq.unified_import_daily WHERE utc_day=$1 FOR UPDATE',[day])).rows[0]?.d1_reserved);
+     const destinations=distribute(raw.map(r=>r.index),cap-reserved);
+     await db.query('UPDATE boardly_mcq.unified_import_daily SET d1_reserved=d1_reserved+$2 WHERE utc_day=$1',[day,destinations.filter(d=>d==='d1').length]);
+     await db.query('INSERT INTO boardly_mcq.unified_import_chunks(batch_id,row_offset,university_id,payload_hash,destinations) VALUES($1,$2,$3,$4,$5::jsonb)',[batch,offset,uni.id,digest,JSON.stringify(destinations)]);
+     return destinations;
+   })
+ }
+ private async ensureBank(db:PgSession,p:Provider,uni:Identity){
+   const found=(await db.query('SELECT id FROM boardly_mcq.banks WHERE canonical_university_id=$1',[uni.id])).rows[0];if(found)return String(found.id);
+   const id=await canonicalBankId(p,uni.id);
+   await db.query('INSERT INTO boardly_mcq.banks(id,name,university_slug,canonical_university_id) VALUES($1,$2,$3,$4) ON CONFLICT(canonical_university_id) DO NOTHING',[id,uni.name,uni.slug,uni.id]);
+   const stored=(await db.query('SELECT id FROM boardly_mcq.banks WHERE canonical_university_id=$1',[uni.id])).rows[0];if(!stored)throw new McqError(503,'Bank creation could not be confirmed.');return String(stored.id)
+ }
+ async importRows(p:Provider,uni:Identity,batch:string,raw:IndexedRow[]){
+   if(raw.length===0)return;
+   const entries=await Promise.all(raw.map(async r=>({id:await extId(p,uni.id,batch,r.index),...parseMcq(r.input)})));
+   await this.run(p,async db=>{
+     const id=await this.ensureBank(db,p,uni);
+     await db.query(`INSERT INTO boardly_mcq.mcqs(id,university_id,university_slug,import_batch_id,subject,topic,question,option_a,option_b,option_c,option_d,correct_answer,explanation,difficulty)
+     SELECT q.id,$1,$2,$3,q.subject,q.topic,q.question,q.option_a,q.option_b,q.option_c,q.option_d,q.correct_answer,q.explanation,q.difficulty FROM jsonb_to_recordset($4::jsonb) q(id text,subject text,topic text,question text,option_a text,option_b text,option_c text,option_d text,correct_answer text,explanation text,difficulty text) ON CONFLICT(id) DO NOTHING`,[id,uni.slug,batch,JSON.stringify(entries)]);
+     const found=(await db.query('SELECT '+cols+' FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE b.canonical_university_id=$1 AND m.id=ANY($2::text[])',[uni.id,entries.map(e=>e.id)])).rows.map(toRow);
+     for(const e of entries){const row=found.find(f=>f.id===e.id);if(!row||Object.entries(e).some(([k,v])=>(row as any)[k]!==v))throw new McqError(409,'Existing question conflicts with this import retry.')}
+   });clearUnifiedSummary();
+ }
+ async edit(id:string,uni:Identity,input:QuestionInput){
+   const p=providerOf(id);if(!p)throw new McqError(400,'Invalid external question.');
+   const q=parseMcq(input);await this.run(p,async db=>{
+     const target=await this.ensureBank(db,p,uni);
+     const r=await db.query(`UPDATE boardly_mcq.mcqs m SET university_id=$2,university_slug=$3,subject=$4,topic=$5,question=$6,option_a=$7,option_b=$8,option_c=$9,option_d=$10,correct_answer=$11,explanation=$12,difficulty=$13,updated_at=now()
+       WHERE m.id=$1 AND EXISTS(SELECT 1 FROM boardly_mcq.banks b WHERE b.id=m.university_id AND b.canonical_university_id IS NOT NULL)`,[id,target,uni.slug,q.subject,q.topic,q.question,q.option_a,q.option_b,q.option_c,q.option_d,q.correct_answer,q.explanation,q.difficulty]);if(r.rowCount!==1)throw new McqError(404,'Question not found.');
+   });clearUnifiedSummary();return (await this.byIds([id]))[0]
+ }
+ async moveIds(ids:string[],uni:Identity){
+   await Promise.all(PG.map(p=>{const list=ids.filter(id=>providerOf(id)===p);if(!list.length)return Promise.resolve();return this.run(p,async db=>{
+     const target=await this.ensureBank(db,p,uni);
+     const r=await db.query('UPDATE boardly_mcq.mcqs m SET university_id=$2,university_slug=$3,updated_at=now() WHERE m.id=ANY($1::text[]) AND EXISTS(SELECT 1 FROM boardly_mcq.banks b WHERE b.id=m.university_id AND b.canonical_university_id IS NOT NULL)',[list,target,uni.slug]);
+     if(r.rowCount!==new Set(list).size)throw new McqError(409,'Some selected questions were not found.');
+   })}));clearUnifiedSummary()
+ }
+ async deleteIds(ids:string[]){
+   await Promise.all(PG.map(p=>{const list=ids.filter(id=>providerOf(id)===p);if(!list.length)return Promise.resolve();return this.run(p,async db=>{await db.query('DELETE FROM boardly_mcq.mcqs m USING boardly_mcq.banks b WHERE b.id=m.university_id AND b.canonical_university_id IS NOT NULL AND m.id=ANY($1::text[])',[list])})}));clearUnifiedSummary()
+ }
+}

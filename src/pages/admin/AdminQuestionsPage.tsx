@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Plus,
@@ -1347,6 +1346,7 @@ export const AdminQuestionsPage: React.FC = () => {
         ? resumableState
         : {
             universityId: lockedUniversityId,
+            storageMode: 'unified-v1',
             defaultSubject: bulkDefaultSubject.trim() || 'General',
             defaultTopic: bulkDefaultTopic.trim() || 'General',
             rows: parsedRows,
@@ -1373,7 +1373,7 @@ export const AdminQuestionsPage: React.FC = () => {
           state.failedCount ? 'info' : 'success',
           `Imported ${state.importedCount.toLocaleString()} MCQs into ${
             bulkModalUniversity?.name || lockedUniversityId
-          }${state.failedCount ? ` • ${state.failedCount.toLocaleString()} skipped` : ''}`
+          }${state.failedCount ? ` • ${state.failedCount.toLocaleString()} skipped` : ''}${state.storage ? ' · D1 '+state.storage.d1+', Neon '+state.storage.neon+', Supabase '+state.storage.supabase : ''}`
         );
         await Promise.all([loadInitialData(true), loadUniversityMcqs(true, true)]);
       } else {
@@ -1600,9 +1600,7 @@ export const AdminQuestionsPage: React.FC = () => {
           subtitle={`${universities.length} universities · ${liveCount} live · ${totalBankMcqs.toLocaleString()} MCQs`}
         />
 
-        <Link to="/admin/questions/external" className="aqb-glass-card px-4 py-3 block font-semibold">
-          Import MCQs into Neon / Supabase <span className="block text-xs font-normal text-[var(--text-muted)]">Recommended for large new imports. Keeps existing D1 banks and student login separate.</span>
-        </Link>
+        <div className="aqb-glass-card px-4 py-3 text-sm">Bulk imports now distribute new questions automatically across the connected databases. Students see one university bank; existing questions stay in place.</div>
 
         {/* 2. Segmented Glass Tabs + Right-End Refresh Icon Button */}
         <div className="aqb-tabs-row">
@@ -1675,8 +1673,8 @@ export const AdminQuestionsPage: React.FC = () => {
                 },
                 {
                   id: 'bulk-import-mcq',
-                  label: 'Bulk import to existing D1 bank',
-                  description: 'Uses the shared D1 quota; use additional storage for large imports',
+                  label: 'Bulk import',
+                  description: 'CSV, Google Sheet or Paste · automatic storage distribution',
                   icon: <Upload className="w-4 h-4 text-[var(--accent)]" />,
                   onSelect: () => openBulkImportModal(),
                 },
