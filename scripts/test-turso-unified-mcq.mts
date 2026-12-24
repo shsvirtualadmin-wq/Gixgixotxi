@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {PGlite} from '@electric-sql/pglite';
-import {UnifiedPg,distribute,type IndexedRow} from '../functions/_utils/unifiedMcqStore';
+import {UnifiedPg,distribute,allocateExtra,monthlyAllocationCap,EXTRA_LIFETIME_CAP,type IndexedRow} from '../functions/_utils/unifiedMcqStore';
 import {TursoMcqStore,type TursoConnection,type TursoSession} from '../functions/_utils/tursoMcqStore';
 import type {PgConnection,PgSession,Provider} from '../functions/_utils/externalMcqStore';
 const sqlite=new DatabaseSync(':memory:');
@@ -54,6 +54,24 @@ assert.equal((await five.byIds([aq.id]))[0].correct_answer,'B');
 await five.moveIds([aq.id],target);assert.equal((await five.byIds([aq.id]))[0].university_id,target.id);
 await five.deleteIds([aq.id]);assert.equal((await five.byIds([aq.id])).length,0);
 await assert.rejects(store.byIds([aq.id]),/Aiven storage unavailable/);
+const caps=distribute(raw.map(r=>r.index),0,true,true),split=allocateExtra(caps,raw,{convex:5,appwrite:5});
+assert.equal(split.filter(p=>p==='convex').length,5);assert.equal(split.filter(p=>p==='appwrite').length,5);assert.equal(split.filter(p=>p==='d1').length,0);
+assert.equal(monthlyAllocationCap('99999'),500);assert.equal(monthlyAllocationCap('0'),0);assert.equal(monthlyAllocationCap('-3'),0);assert.equal(monthlyAllocationCap('oops'),0);
+const sized=raw.map(r=>r.index===1?{...r,input:{...r.input,question:'🦉'.repeat(4000)}}:r);
+assert.notEqual(allocateExtra(plan5,sized,{convex:5,appwrite:5})[1],'convex');
+assert.deepEqual(allocateExtra(plan5,raw,{}),plan5);
+const seven=new UnifiedPg({...base,MCQ_TURSO_ENABLED:'1',MCQ_AIVEN_ENABLED:'1',MCQ_CONVEX_ENABLED:'1',MCQ_APPWRITE_ENABLED:'1'},{neon:n,supabase:s,aiven:a},tx);
+await n.transaction(async db=>{
+  // Synthetic aged immutable reserve manifests: lifetime caps still count even if all rows were edited/deleted later.
+  for(let i=0;i<EXTRA_LIFETIME_CAP/100;i++)await db.query("INSERT INTO boardly_mcq.unified_import_chunks(batch_id,row_offset,university_id,payload_hash,destinations,created_at) VALUES($1,0,'old-test',$2,$3::jsonb,'2025-01-01T00:00:00Z')",['aged-convex-'+i,'0'.repeat(64),JSON.stringify(Array(100).fill('convex'))]);
+});
+const lifePlan=await seven.reserve(uni,'pilot-life-cap-01',0,raw);
+assert.equal(lifePlan.filter(p=>p==='convex').length,0);
+assert.equal(lifePlan.filter(p=>p==='appwrite').length,5);
+assert.deepEqual(await seven.reserve(uni,'fifth-batch-01',0,raw),plan5,'five-store saved plans still immutable');
+assert.deepEqual(await seven.reserve(uni,'pilot-life-cap-01',0,raw),lifePlan);
+assert.throws(()=>five.validateImportPlan(lifePlan),/saved import provider is disabled/);
+console.log('PASS capped extra provider allocation, oversize row fallback, aged lifetime reserves, and disabled saved-plan prevalidation.');
 console.log('PASS 5-store equal split, zero D1 25% each, manifests stable, Aiven IDs and editing operations.');
 console.log('PASS staging gate blocks writes, old plans unchanged, 20/20/20/40, zero D1 30/30/40, true SQLite topic rollups, all three external providers combined, stable IDs, grade/edit/move/delete.');
 }finally{sqlite.close();for(const db of dbs)await db.close()}

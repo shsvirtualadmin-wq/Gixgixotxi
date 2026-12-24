@@ -1,3 +1,5 @@
+import {convexPreflight} from '../functions/_utils/convexMcqStore';
+import {appwritePreflight} from '../functions/_utils/appwriteMcqStore';
 import {tursoPreflight} from '../functions/_utils/tursoMcqStore';
 import { UnifiedPg, aivenPreflight, unifiedEnabled, providerOf, weightedDraw, pageSlices, type UnifiedEnv, type IndexedRow, type Filter } from '../functions/_utils/unifiedMcqStore';
 import { McqError, parseMcq } from '../functions/_utils/externalMcqStore';
@@ -6099,7 +6101,9 @@ ${[...urls]
           const complete=stores.every(c=>c.available);
           const preflight=env.MCQ_TURSO_PREFLIGHT==='1'?await tursoPreflight(env):undefined;
           const aivenProbe=env.MCQ_AIVEN_PREFLIGHT==='1'?await aivenPreflight(env):undefined;
-          return jsonResponse({success:true,unified:!!unified,complete,stores,total:complete?stores.reduce((n,c)=>n+(c.total??0),0):null,...(preflight===undefined?{}:{tursoPreflight:preflight?'passed':'not-verified'}),...(aivenProbe===undefined?{}:{aivenPreflight:aivenProbe?'passed':'not-verified'})},200,{...cors,'Cache-Control':'no-store'});
+          const convexProbe=env.MCQ_CONVEX_PREFLIGHT==='1'?await convexPreflight(env):undefined;
+          const appwriteProbe=env.MCQ_APPWRITE_PREFLIGHT==='1'?await appwritePreflight({...env,MCQ_APPWRITE_WRITE_KEY:undefined}):undefined;
+          return jsonResponse({success:true,unified:!!unified,complete,stores,total:complete?stores.reduce((n,c)=>n+(c.total??0),0):null,...(preflight===undefined?{}:{tursoPreflight:preflight?'passed':'not-verified'}),...(aivenProbe===undefined?{}:{aivenPreflight:aivenProbe?'passed':'not-verified'}),...(convexProbe===undefined?{}:{convexPreflight:convexProbe?'passed':'not-verified'}),...(appwriteProbe===undefined?{}:{appwritePreflight:appwriteProbe?'passed':'not-verified'})},200,{...cors,'Cache-Control':'no-store'});
         }
 
         // GET /api/mcqs/topics — current topic inventory used to plan student draws
@@ -6544,16 +6548,21 @@ ${[...urls]
             // Persist the plan before any provider writes. A lost response retries the
             // same IDs in the same stores; existing questions never get overwritten.
             const destinations=await unified.reserve(uni,batchId,chunkOffset,indexedRows);
+            unified.validateImportPlan(destinations);
             const d1Rows=indexedRows.filter((_,i)=>destinations[i]==='d1');
             const neonRows=indexedRows.filter((_,i)=>destinations[i]==='neon');
             const supabaseRows=indexedRows.filter((_,i)=>destinations[i]==='supabase');
             const tursoRows=indexedRows.filter((_,i)=>destinations[i]==='turso');
             const aivenRows=indexedRows.filter((_,i)=>destinations[i]==='aiven');
+            const convexRows=indexedRows.filter((_,i)=>destinations[i]==='convex');
+            const appwriteRows=indexedRows.filter((_,i)=>destinations[i]==='appwrite');
             await Promise.all([
               unified.importRows('neon',uni,batchId,neonRows),
               unified.importRows('supabase',uni,batchId,supabaseRows),
               unified.importRows('turso',uni,batchId,tursoRows),
               unified.importRows('aiven',uni,batchId,aivenRows),
+              unified.importRows('convex',uni,batchId,convexRows),
+              unified.importRows('appwrite',uni,batchId,appwriteRows),
               (async()=>{
                 if(!d1Rows.length)return;
                 const entries=d1Rows.map(r=>({id:`mcq_unified_${batchId}_${r.index}`,...r.input}));
@@ -6567,7 +6576,7 @@ ${[...urls]
             const ext=await unified.counts({universityId:uni.id},true);
             if(ext.some(r=>!r.available))throw new McqError(503,'Could not confirm combined totals. Resume this same batch safely.');
             const count=d1Count+ext.reduce((sum,r)=>sum+r.total,0);
-            return jsonResponse({success:true,ok:true,universityId:uni.id,imported:indexedRows.length,importedCount:indexedRows.length,failed:rowErrors.length,skippedCount:rowErrors.length,rowErrors,errors:rowErrors.map(e=>({row:e.row,message:e.message})),universityMcqCount:count,universityIsLive:count>0,storage:{d1:d1Rows.length,neon:neonRows.length,supabase:supabaseRows.length,...(env.MCQ_TURSO_ENABLED==='1'||tursoRows.length?{turso:tursoRows.length}:{}),...(env.MCQ_AIVEN_ENABLED==='1'||aivenRows.length?{aiven:aivenRows.length}:{})}},200,cors);
+            return jsonResponse({success:true,ok:true,universityId:uni.id,imported:indexedRows.length,importedCount:indexedRows.length,failed:rowErrors.length,skippedCount:rowErrors.length,rowErrors,errors:rowErrors.map(e=>({row:e.row,message:e.message})),universityMcqCount:count,universityIsLive:count>0,storage:{d1:d1Rows.length,neon:neonRows.length,supabase:supabaseRows.length,...(env.MCQ_TURSO_ENABLED==='1'||tursoRows.length?{turso:tursoRows.length}:{}),...(env.MCQ_AIVEN_ENABLED==='1'||aivenRows.length?{aiven:aivenRows.length}:{}),...(env.MCQ_CONVEX_ENABLED==='1'||convexRows.length?{convex:convexRows.length}:{}),...(env.MCQ_APPWRITE_ENABLED==='1'||appwriteRows.length?{appwrite:appwriteRows.length}:{})}},200,cors);
           }
 
           // Execute in sub-batches of 50 to respect D1 batch limits per call

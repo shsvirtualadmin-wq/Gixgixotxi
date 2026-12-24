@@ -1,0 +1,266 @@
+{
+  "database": {
+    "databaseId": "boardly_mcqs",
+    "name": "Boardly MCQs",
+    "enabled": false,
+    "specification": "serverless"
+  },
+  "table": {
+    "tableId": "questions",
+    "name": "Questions",
+    "permissions": [],
+    "rowSecurity": false,
+    "enabled": false,
+    "columns": [
+      {
+        "key": "university_id",
+        "type": "varchar",
+        "size": 255,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "university_slug",
+        "type": "varchar",
+        "size": 255,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "import_batch_id",
+        "type": "varchar",
+        "size": 80,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "subject",
+        "type": "varchar",
+        "size": 120,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "topic",
+        "type": "varchar",
+        "size": 160,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "correct_answer",
+        "type": "varchar",
+        "size": 1,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "difficulty",
+        "type": "varchar",
+        "size": 8,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "subject_exact",
+        "type": "varchar",
+        "size": 64,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "subject_fold",
+        "type": "varchar",
+        "size": 64,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "topic_exact",
+        "type": "varchar",
+        "size": 64,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "topic_fold",
+        "type": "varchar",
+        "size": 64,
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "question",
+        "type": "text",
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "option_a",
+        "type": "text",
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "option_b",
+        "type": "text",
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "option_c",
+        "type": "text",
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "option_d",
+        "type": "text",
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "explanation",
+        "type": "text",
+        "required": false,
+        "array": false
+      },
+      {
+        "key": "search_text",
+        "type": "text",
+        "required": true,
+        "array": false
+      },
+      {
+        "key": "missing",
+        "type": "integer",
+        "required": true,
+        "array": false,
+        "min": 0,
+        "max": 1
+      }
+    ],
+    "indexes": [
+      {
+        "key": "mcq_idx_0",
+        "type": "key",
+        "orders": [
+          "ASC"
+        ],
+        "attributes": [
+          "university_id"
+        ]
+      },
+      {
+        "key": "mcq_idx_1",
+        "type": "key",
+        "orders": [
+          "ASC"
+        ],
+        "attributes": [
+          "subject_exact"
+        ]
+      },
+      {
+        "key": "mcq_idx_2",
+        "type": "key",
+        "orders": [
+          "ASC"
+        ],
+        "attributes": [
+          "subject_fold"
+        ]
+      },
+      {
+        "key": "mcq_idx_3",
+        "type": "key",
+        "orders": [
+          "ASC"
+        ],
+        "attributes": [
+          "topic_exact"
+        ]
+      },
+      {
+        "key": "mcq_idx_4",
+        "type": "key",
+        "orders": [
+          "ASC"
+        ],
+        "attributes": [
+          "topic_fold"
+        ]
+      },
+      {
+        "key": "mcq_idx_5",
+        "type": "key",
+        "orders": [
+          "ASC"
+        ],
+        "attributes": [
+          "difficulty"
+        ]
+      },
+      {
+        "key": "mcq_idx_6",
+        "type": "key",
+        "orders": [
+          "ASC",
+          "ASC",
+          "ASC",
+          "ASC"
+        ],
+        "attributes": [
+          "university_id",
+          "subject_exact",
+          "topic_exact",
+          "difficulty"
+        ]
+      },
+      {
+        "key": "mcq_idx_7",
+        "type": "key",
+        "orders": [
+          "ASC",
+          "ASC",
+          "ASC",
+          "ASC"
+        ],
+        "attributes": [
+          "university_id",
+          "subject_fold",
+          "topic_fold",
+          "difficulty"
+        ]
+      },
+      {
+        "key": "mcq_idx_8",
+        "type": "key",
+        "orders": [
+          "ASC",
+          "ASC",
+          "ASC"
+        ],
+        "attributes": [
+          "university_id",
+          "topic_exact",
+          "difficulty"
+        ]
+      },
+      {
+        "key": "mcq_idx_9",
+        "type": "key",
+        "orders": [
+          "ASC",
+          "ASC",
+          "ASC"
+        ],
+        "attributes": [
+          "university_id",
+          "topic_fold",
+          "difficulty"
+        ]
+      }
+    ]
+  }
+}

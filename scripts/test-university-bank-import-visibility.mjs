@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { build } from 'esbuild';
+import {createAppwriteFixture} from './fixtures/appwrite-mcq-http.mjs';
+import {createConvexFixture} from './fixtures/convex-mcq-http.mjs';
 
 const { outputFiles } = await build({
   entryPoints: ['cloudflare/worker.ts'],
@@ -113,7 +115,7 @@ test('imports are visible in university counts, topics, and student draws immedi
   }
 });
 
-test('same ordinary university routes distribute imports across five configured databases and verify answer IDs', async t => {
+test('same ordinary university routes distribute imports across seven configured databases and verify answer IDs', async t => {
   const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
   const {readFileSync}=await import('node:fs');
   const pg={neon:new PGlite(),supabase:new PGlite()};
@@ -204,6 +206,46 @@ test('same ordinary university routes distribute imports across five configured 
   const aivenVerification=await call('/api/mcqs/verify','POST',{questionIds:[aivenQ.id]});assert.equal(aivenVerification.data.results[aivenQ.id].correctAnswer,'B');
   const aivenEdit=await call('/api/mcqs/'+aivenQ.id,'PATCH',{question:'Aiven edit'},true);assert.equal(aivenEdit.status,200);assert.equal(aivenEdit.data.mcq.id,aivenQ.id);
   assert.equal((await call('/api/mcqs/health')).data.totalMcqs,301);
+  assert.equal(db.prepare("SELECT question FROM mcqs WHERE id='existing-id'").get().question,'Original question');
+
+  // Actual Boardly HTTP adapter code through the normal Worker entrypoints; only
+  // remote provider HTTP is simulated (provider-specific SDK/contract tests are separate).
+  const conv=createConvexFixture(),app=createAppwriteFixture(),originalFetch=globalThis.fetch;
+  globalThis.fetch=async(input,init)=>{const host=new URL(String(input)).hostname;if(host.endsWith('.convex.site'))return conv.fetcher(input,init);if(host.endsWith('.cloud.appwrite.io'))return app.fetcher(input,init);throw Error('Unexpected external network request in fixture.');};
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  Object.assign(env,conv.env,{MCQ_CONVEX_ENABLED:'0'},app.env,{MCQ_APPWRITE_ENABLED:'0',MCQ_APPWRITE_PREFLIGHT:'1'});
+  delete env.MCQ_APPWRITE_WRITE_KEY;
+  const stageSeven=await call('/api/mcqs/storage-status');assert.equal(stageSeven.data.convexPreflight,'passed');assert.equal(stageSeven.data.appwritePreflight,'passed');assert.equal(stageSeven.data.total,301);assert.equal(stageSeven.data.stores.length,5);
+  assert.equal(conv.records.size,0);assert.equal(app.records.size,0);
+  conv.activate();env.MCQ_CONVEX_ENABLED='1';env.MCQ_CONVEX_PREFLIGHT='0';env.MCQ_APPWRITE_ENABLED='1';env.MCQ_APPWRITE_PREFLIGHT='0';env.MCQ_APPWRITE_WRITE_KEY=app.env.MCQ_APPWRITE_WRITE_KEY;
+  env.MCQ_CONVEX_IMPORT_MONTHLY_CAP='5';env.MCQ_APPWRITE_IMPORT_MONTHLY_CAP='5';
+  const beforeSeven=await call('/api/mcqs/storage-status');assert.equal(beforeSeven.data.total,301);assert.deepEqual(beforeSeven.data.stores.slice(-2).map(x=>[x.provider,x.total]),[['convex',0],['appwrite',0]]);
+  const sevenBody={...body,batch_id:'seven-worker-fixture',rows:rows.map(r=>({...r,question:r.question+' seven-store'}))};
+  const seven=await call('/api/mcqs/import-chunk','POST',sevenBody,true);assert.equal(seven.status,200,JSON.stringify(seven.data));assert.deepEqual(seven.data.storage,{d1:20,neon:15,supabase:15,turso:20,aiven:20,convex:5,appwrite:5});assert.equal(seven.data.universityMcqCount,401);
+  assert.equal(conv.records.size,5);assert.equal(app.records.size,5);
+  env.MCQ_CONVEX_IMPORT_MONTHLY_CAP='0';env.MCQ_APPWRITE_IMPORT_MONTHLY_CAP='0';
+  const retry=await call('/api/mcqs/import-chunk','POST',sevenBody,true);assert.deepEqual(retry.data.storage,seven.data.storage);assert.equal(retry.data.universityMcqCount,401);
+  assert.equal((await call('/api/mcqs/import-chunk','POST',{...sevenBody,rows:sevenBody.rows.map((r,i)=>i===1?{...r,question:'conflicting payload'}:r)},true)).status,409);
+  env.MCQ_CONVEX_IMPORT_MONTHLY_CAP='5';env.MCQ_APPWRITE_IMPORT_MONTHLY_CAP='5';
+  const capped=await call('/api/mcqs/import-chunk','POST',{...body,batch_id:'capped-worker-fixture',rows:rows.map(r=>({...r,question:r.question+' cap'}))},true);
+  assert.equal(capped.status,200,JSON.stringify(capped.data));assert.deepEqual(capped.data.storage,{d1:20,neon:20,supabase:20,turso:20,aiven:20,convex:0,appwrite:0});assert.equal(capped.data.universityMcqCount,501);
+  const statusSeven=await call('/api/mcqs/storage-status');assert.equal(statusSeven.data.total,501);assert.equal(statusSeven.data.stores.length,7);assert.ok(statusSeven.data.stores.every(r=>r.available));
+  const student=await call('/api/mcqs?university=nust&sampling=fresh&limit=2000');assert.equal(student.status,200,JSON.stringify(student.data));assert.equal(student.data.total,501);assert.ok(student.data.mcqs.every(q=>q.correct_answer===undefined&&q.explanation===undefined));
+  const exportedSeven=await call('/api/mcqs/export?university_id=uni_nust_net&limit=1000','GET',undefined,true);assert.equal(exportedSeven.status,200,JSON.stringify(exportedSeven.data));assert.equal(exportedSeven.data.mcqs.length,501);assert.equal(new Set(exportedSeven.data.mcqs.map(r=>r.id)).size,501);
+  const cvq=exportedSeven.data.mcqs.find(q=>q.id.startsWith('ext-convex-q-')),apq=exportedSeven.data.mcqs.find(q=>q.id.startsWith('ext-appwrite-q-'));
+  assert.ok(cvq&&apq);const verified=await call('/api/mcqs/verify','POST',{questionIds:[cvq.id,apq.id]});assert.equal(verified.data.results[cvq.id].correctAnswer,'B');assert.equal(verified.data.results[apq.id].correctAnswer,'B');
+  assert.equal((await call('/api/mcqs/'+cvq.id,'PATCH',{question:'Updated Convex'},true)).data.mcq.id,cvq.id);
+  assert.equal((await call('/api/mcqs/'+apq.id,'PATCH',{question:'Updated Appwrite'},true)).data.mcq.id,apq.id);
+  const over=Array.from({length:101},(_,i)=>'ext-convex-q-'+i.toString(16).padStart(32,'0'));
+  const mixed=[aivenQ.id,...over];const failBulk=await call('/api/mcqs/bulk-delete','POST',{ids:mixed},true);assert.equal(failBulk.status,400,JSON.stringify(failBulk.data));
+  const still=await call('/api/mcqs/verify','POST',{questionIds:[aivenQ.id]});assert.ok(still.data.results[aivenQ.id],'oversized mixed delete must not touch existing Aiven ID');
+  db.prepare("INSERT INTO universities VALUES ('uni_fast','fast','FAST','',0,0,0,'')").run();
+  const failMove=await call('/api/mcqs/move','POST',{ids:mixed,to_university_id:'uni_fast'},true);assert.equal(failMove.status,400,JSON.stringify(failMove.data));
+  const moved=await call('/api/mcqs/move','POST',{ids:[cvq.id,apq.id],to_university_id:'uni_fast'},true);assert.equal(moved.status,200,JSON.stringify(moved.data));
+  const fast=await call('/api/mcqs?university_id=uni_fast&limit=20');assert.equal(fast.data.total,2);assert.deepEqual(new Set(fast.data.mcqs.map(q=>q.id)),new Set([cvq.id,apq.id]));
+  assert.equal((await call('/api/mcqs/bulk-delete','POST',{ids:[cvq.id,apq.id]},true)).status,200);
+  assert.equal(conv.records.size,4);assert.equal(app.records.size,4);
+  assert.equal((await call('/api/mcqs/health')).data.totalMcqs,499);
   assert.equal(db.prepare("SELECT question FROM mcqs WHERE id='existing-id'").get().question,'Original question');
 
 });

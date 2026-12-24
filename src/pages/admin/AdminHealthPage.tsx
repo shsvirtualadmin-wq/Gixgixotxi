@@ -231,6 +231,16 @@ export function AdminHealthPage() {
   const { showToast } = useAdminTheme();
   const { isSuperAdmin } = useAuth();
   const authOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('authOnly') === '1';
+  const mcqOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mcqOnly') === '1';
+  const [appwriteState,setAppwriteState]=useState<'idle'|'checking'|'passed'|'failed'>('idle');
+  const runAppwriteProbe=async()=>{
+    if(!isSuperAdmin||appwriteState==='checking')return;
+    setAppwriteState('checking');
+    try {
+      const result=await api.post<{ok:boolean;gate:string;rollbackVerified:boolean;empty:boolean}>('/api/admin/appwrite-storage-probe',{}, {requireAuth:true,silentErrorToast:true});
+      setAppwriteState(result.ok&&result.gate==='staging'&&result.rollbackVerified&&result.empty?'passed':'failed');
+    }catch{setAppwriteState('failed');}
+  };
   const [probeState, setProbeState] = useState<'idle'|'checking'|'passed'|'failed'>('idle');
   const runAuthProbe = async () => {
     if (!isSuperAdmin || probeState === 'checking') return;
@@ -497,12 +507,12 @@ export function AdminHealthPage() {
   }, [stopElapsedTimer]);
 
   useEffect(() => {
-    if (!authOnly) void runAllChecks();
+    if (!authOnly && !mcqOnly) void runAllChecks();
     return () => {
       activeRunIdRef.current += 1;
       stopElapsedTimer();
     };
-  }, [authOnly, runAllChecks, stopElapsedTimer]);
+  }, [authOnly, mcqOnly, runAllChecks, stopElapsedTimer]);
 
   const totalChecks = results.length || TOTAL_PLANNED_CHECKS;
   const passCount = results.filter((r) => r.status === 'PASS').length;
@@ -558,6 +568,7 @@ export function AdminHealthPage() {
       <p role="status" className="text-sm">{probeState==='passed'?'Passed: restricted runtime, 26 protected tables, staging read and write denied. D1 still serves students.':probeState==='failed'?'Check failed or unavailable. Student login routing is unchanged.':''}</p>
     </GlassCard>
   ) : null;
+  if (mcqOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="MCQ storage check" subtitle="Staging only. Existing questions and student login remain unchanged." />{isSuperAdmin && <GlassCard><DotHeading>Appwrite restricted credentials</DotHeading><AdminButton variant="secondary" disabled={appwriteState==='checking'} onClick={()=>void runAppwriteProbe()}><Shield size={14} /><span>{appwriteState==='checking'?'Checking…':'Check Appwrite storage'}</span></AdminButton><p role="status" className="text-sm">{appwriteState==='passed'?'Passed: read-only key denied write, scoped writer rolled back, zero stored questions.':appwriteState==='failed'?'Check failed or unavailable. MCQ routing is unchanged.':''}</p></GlassCard>}</section>;
   if (authOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="Login storage check" subtitle="Staging only. Student login remains on D1." />{authProbeCard}</section>;
 
   return (
