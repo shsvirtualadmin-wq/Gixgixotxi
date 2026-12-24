@@ -17,8 +17,8 @@ export interface AiVoiceCallModalProps {
   voicePrefs: VoicePrefs;
   onSendVoiceTurn: (questionText: string) => Promise<{ spokenText: string } | null>;
   onOpenVoiceSettings: () => void;
-  onOpenMentorPicker: () => void;
-  onOpenAddSheet: () => void;
+  onOpenMentorPicker: (anchor?: HTMLElement) => void;
+  onOpenAddSheet: (anchor?: HTMLElement) => void;
   onClose: () => void;
 }
 
@@ -379,7 +379,7 @@ export const AiVoiceCallModal: React.FC<AiVoiceCallModalProps> = ({
         <button
           type="button"
           className="bai-cr1"
-          onClick={onOpenAddSheet}
+          onClick={(e) => onOpenAddSheet(e.currentTarget)}
           aria-label="Add attachment"
         >
           <BaiIcon name="plus" size={24} />
@@ -388,7 +388,7 @@ export const AiVoiceCallModal: React.FC<AiVoiceCallModalProps> = ({
         <button
           type="button"
           className="bai-cpil"
-          onClick={onOpenMentorPicker}
+          onClick={(e) => onOpenMentorPicker(e.currentTarget)}
           aria-label="Switch mentor"
         >
           <span>{mentor.name}</span>

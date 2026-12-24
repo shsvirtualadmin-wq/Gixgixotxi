@@ -1,4 +1,4 @@
-import { SheetDismissGrip } from '@/components/ui/SheetDismissGrip';
+import { AiResponsivePanel } from './AiResponsivePanel';
 import React, { useCallback, useEffect, useRef } from 'react';
 import {
   AI_DEPTHS,
@@ -6,7 +6,6 @@ import {
   type AiDepthId,
   type AiMentorId,
 } from '@/utils/aiMentorsLogic';
-import { BaiIcon } from './AiIcons';
 
 const GA = [165, 115, 65, 15];
 const MINA = 15;
@@ -19,6 +18,8 @@ function pt(angleDeg: number, radius: number): [number, number] {
 
 export interface AiSpeedometerSheetProps {
   open: boolean;
+  anchor?: HTMLElement | null;
+  fallbackAnchor: React.RefObject<HTMLElement | null>;
   selectedDepth: AiDepthId;
   mentorId: AiMentorId;
   deepMaxUnlocked: boolean;
@@ -29,6 +30,8 @@ export interface AiSpeedometerSheetProps {
 
 export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
   open,
+  anchor,
+  fallbackAnchor,
   selectedDepth,
   mentorId,
   deepMaxUnlocked,
@@ -266,15 +269,16 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
   const arcPath = 'M43.7 121.5A110 110 0 0 1 256.3 121.5';
 
   return (
-    <div
-      className={`bai-ov${open ? ' on' : ''}`}
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Think harder answer depth"
+    <AiResponsivePanel
+      id="bai-depth-panel"
+      kind="depth"
+      label="Think harder answer depth"
+      closeLabel="Close depth selector"
+      open={open}
+      onClose={onClose}
+      anchor={anchor}
+      fallbackAnchor={fallbackAnchor}
     >
-      <div className="bai-sh" data-boardly-swipe-panel="controlled" onClick={(e) => e.stopPropagation()}>
-        <SheetDismissGrip label="Close depth selector" onDismiss={onClose} />
         <div className="bai-sht">
           <div style={{ flex: 1 }}>
             <h3 className="bai-d" style={{ textAlign: 'left', fontSize: 26 }}>
@@ -423,7 +427,6 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
         <button type="button" className="bai-cta" onClick={onClose}>
           Done
         </button>
-      </div>
-    </div>
+    </AiResponsivePanel>
   );
 };

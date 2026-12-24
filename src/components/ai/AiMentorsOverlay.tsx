@@ -1,4 +1,3 @@
-import { SheetDismissGrip } from '@/components/ui/SheetDismissGrip';
 import {computeD1CockpitStats} from '@/services/universityMcqService';
 import {DEFAULT_D1_UNIVERSITIES} from '@/constants/d1Universities';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -64,6 +63,7 @@ import './boardlyAi.css';
 import { BaiIcon } from './AiIcons';
 import { AiStructuredCard } from './AiStructuredCards';
 import { AiDrawerSidebar } from './AiDrawerSidebar';
+import { AiResponsivePanel } from './AiResponsivePanel';
 import { AiSpeedometerSheet } from './AiSpeedometerSheet';
 import { AiVoiceSettingsSheet } from './AiVoiceSettingsSheet';
 import { AiVoiceCallModal } from './AiVoiceCallModal';
@@ -234,6 +234,21 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [mentorSheetOpen, setMentorSheetOpen] = useState(false);
   const [speedoOpen, setSpeedoOpen] = useState(false);
+  const addAnchorRef = useRef<HTMLButtonElement>(null);
+  const mentorAnchorRef = useRef<HTMLButtonElement>(null);
+  const [panelAnchor, setPanelAnchor] = useState<HTMLElement | null>(null);
+  const openAddPanel = (anchor?: HTMLElement) => {
+    setPanelAnchor(anchor ?? null);
+    setMentorSheetOpen(false);
+    setSpeedoOpen(false);
+    setAddSheetOpen(true);
+  };
+  const openMentorPanel = (anchor?: HTMLElement) => {
+    setPanelAnchor(anchor ?? null);
+    setAddSheetOpen(false);
+    setSpeedoOpen(false);
+    setMentorSheetOpen(true);
+  };
   const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
   const [voiceCallOpen, setVoiceCallOpen] = useState(false);
   const [upgradeSheetState, setUpgradeSheetState] = useState<{ open: boolean; reason: string }>({
@@ -1485,9 +1500,13 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           <div className="bai-mline">
             <button
               type="button"
+              ref={mentorAnchorRef}
               className="bai-chip"
-              onClick={() => setMentorSheetOpen(true)}
+              onClick={(e) => mentorSheetOpen ? setMentorSheetOpen(false) : openMentorPanel(e.currentTarget)}
               aria-label="Select mentor and style"
+              aria-haspopup="dialog"
+              aria-expanded={mentorSheetOpen || speedoOpen}
+              aria-controls={speedoOpen ? 'bai-depth-panel' : 'bai-mentor-panel'}
             >
               <span>{activeMentor.name}</span>
               <small>{activeStyleLabel}</small>
@@ -1583,9 +1602,13 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               <div className="bai-row">
                 <button
                   type="button"
+                  ref={addAnchorRef}
                   className="bai-rb"
-                  onClick={() => setAddSheetOpen(true)}
+                  onClick={(e) => addSheetOpen ? setAddSheetOpen(false) : openAddPanel(e.currentTarget)}
                   aria-label="Add to chat"
+                  aria-haspopup="dialog"
+                  aria-expanded={addSheetOpen}
+                  aria-controls="bai-add-panel"
                 >
                   <BaiIcon name="plus" />
                 </button>
@@ -1677,7 +1700,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         userName={studentDisplayName}
         onClose={() => setDrawerOpen(false)}
         onNewChat={handleNewChat}
-        onOpenMentors={() => setMentorSheetOpen(true)}
+        onOpenMentors={() => openMentorPanel()}
         onOpenFormulaVault={() => {
           onClose();
           navigate('/dashboard/formulas');
@@ -1700,16 +1723,17 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         }}
       />
 
-      {/* Add to Chat Sheet */}
-      <div
-        className={`bai-ov${addSheetOpen ? ' on' : ''}`}
-        onClick={() => setAddSheetOpen(false)}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add to chat"
+      {/* Add to Chat: anchored on wide screens, swipe sheet on phones */}
+      <AiResponsivePanel
+        id="bai-add-panel"
+        kind="add"
+        label="Add to chat"
+        closeLabel="Close add to chat"
+        open={addSheetOpen}
+        onClose={() => setAddSheetOpen(false)}
+        anchor={panelAnchor}
+        fallbackAnchor={addAnchorRef}
       >
-        <div className="bai-sh" data-boardly-swipe-panel="controlled" onClick={(e) => e.stopPropagation()}>
-          <SheetDismissGrip label="Close add to chat" onDismiss={() => setAddSheetOpen(false)} />
           <div className="bai-sht">
             <h3 className="bai-d">Add to chat</h3>
           </div>
@@ -1739,8 +1763,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
             type="button"
             className="bai-li"
             onClick={() => {
-              setAddSheetOpen(false);
-              setMentorSheetOpen(true);
+              openMentorPanel(voiceCallOpen ? panelAnchor ?? undefined : undefined);
             }}
           >
             <span className="bai-rb">
@@ -1816,19 +1839,19 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               <span className={`bai-tg${saveHistoryEnabled && !temporaryToggle ? ' on' : ''}`} />
             </button>
           </div>
-        </div>
-      </div>
+      </AiResponsivePanel>
 
-      {/* Select Mentor Sheet */}
-      <div
-        className={`bai-ov${mentorSheetOpen ? ' on' : ''}`}
-        onClick={() => setMentorSheetOpen(false)}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Select mentor"
+      {/* Select mentor */}
+      <AiResponsivePanel
+        id="bai-mentor-panel"
+        kind="mentor"
+        label="Select mentor"
+        closeLabel="Close mentor picker"
+        open={mentorSheetOpen}
+        onClose={() => setMentorSheetOpen(false)}
+        anchor={panelAnchor}
+        fallbackAnchor={mentorAnchorRef}
       >
-        <div className="bai-sh" data-boardly-swipe-panel="controlled" onClick={(e) => e.stopPropagation()}>
-          <SheetDismissGrip label="Close mentor picker" onDismiss={() => setMentorSheetOpen(false)} />
           <div className="bai-sht">
             <h3 className="bai-d">Select mentor</h3>
           </div>
@@ -1844,11 +1867,12 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                 key={m.id}
                 role="button"
                 tabIndex={0}
+                aria-pressed={isSelected}
                 className={`bai-mi${isSelected ? ' on' : ''}`}
                 style={{ '--ac': m.accent } as React.CSSProperties}
                 onClick={() => handlePickMentor(m.id)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault();
                     handlePickMentor(m.id);
                   }
@@ -1904,12 +1928,13 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
             <b>{activeDepth.label}</b>
             <BaiIcon name="arrow" />
           </button>
-        </div>
-      </div>
+      </AiResponsivePanel>
 
       {/* Think Harder Speedometer Sheet */}
       <AiSpeedometerSheet
         open={speedoOpen}
+        anchor={panelAnchor}
+        fallbackAnchor={mentorAnchorRef}
         selectedDepth={depthId}
         mentorId={mentorId}
         deepMaxUnlocked={credits.deepMaxUnlocked}
@@ -1937,8 +1962,8 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           })
         }
         onOpenVoiceSettings={() => setVoiceSettingsOpen(true)}
-        onOpenMentorPicker={() => setMentorSheetOpen(true)}
-        onOpenAddSheet={() => setAddSheetOpen(true)}
+        onOpenMentorPicker={openMentorPanel}
+        onOpenAddSheet={openAddPanel}
         onClose={() => setVoiceCallOpen(false)}
       />
 
