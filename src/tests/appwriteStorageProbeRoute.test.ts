@@ -9,7 +9,7 @@ function fixture(role:'student'|'superadmin'='superadmin',session='verified',act
  const deps:any={
   verify:async()=>({uid:'synthetic',email:'other@example.invalid',emailVerified:true,superAdmin:role==='superadmin',authTime:1000}),
   strict:async()=>({status:session}), parse:()=>({}), account:async()=>active,
-  probe:async()=>{probes++;return true;}
+  probe:async()=>{probes++;return {ok:true,phase:"complete",status:"passed"};}
  };
  return {deps,probes:()=>probes};
 }
@@ -36,3 +36,5 @@ test('missing binding or probe failure fails closed and leaks no driver detail',
  const result=await handleAppwriteStorageProbe(req(),env,f.deps);
  assert.equal(result.status,503);assert.ok(!(await result.text()).includes('private-connection-string'));
 });
+
+test('fixed diagnostic fields report provider phase without raw details',async()=>{const f=fixture();f.deps.probe=async()=>({ok:false,phase:'initial_count',status:'permission_denied',httpStatus:403,secret:'do-not-return'});const response=await handleAppwriteStorageProbe(req(),env,f.deps);assert.equal(response.status,503);assert.deepEqual(await response.json(),{ok:false,error:'Appwrite rollback check failed.',phase:'initial_count',status:'permission_denied',providerHttpStatus:403});});

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {AppwriteMcqStore,createAppwriteConnection,appwritePreflight,appwriteOwnerPreflight} from '../functions/_utils/appwriteMcqStore';
+import {AppwriteMcqStore,createAppwriteConnection,appwritePreflight,appwriteOwnerPreflight,appwriteOwnerDiagnostic} from '../functions/_utils/appwriteMcqStore';
 import {McqError} from '../functions/_utils/externalMcqStore';
 import type {QuestionInput} from '../functions/_utils/externalMcqStore';
 type Row=Record<string,any>;
@@ -63,8 +63,12 @@ const fetcher:typeof fetch=async(input,init)=>{
  commits++;tx.status='committed';return ok({$id:match[1],status:tx.status});
 };
 const stage={...env,MCQ_APPWRITE_ENABLED:'0',MCQ_APPWRITE_PREFLIGHT:'1',MCQ_APPWRITE_WRITE_KEY:undefined};
-assert(await appwritePreflight(stage,fetcher));assert(await appwriteOwnerPreflight({...env,MCQ_APPWRITE_ENABLED:'0'},fetcher));assert.equal(records.size,0);assert.equal(commits,0);
+assert(await appwritePreflight(stage,fetcher));assert(await appwriteOwnerPreflight({...env,MCQ_APPWRITE_ENABLED:'0',MCQ_APPWRITE_PREFLIGHT:'1'},fetcher));assert.equal(records.size,0);assert.equal(commits,0);
 assert.equal(await appwritePreflight({...stage,MCQ_APPWRITE_WRITE_KEY:env.MCQ_APPWRITE_WRITE_KEY},fetcher),false);
+const ownerStage={...env,MCQ_APPWRITE_ENABLED:'0',MCQ_APPWRITE_PREFLIGHT:'1'};
+assert.deepEqual(await appwriteOwnerDiagnostic(ownerStage,async()=>Response.json({secret:'private'}, {status:403})),{ok:false,phase:'initial_count',status:'permission_denied',httpStatus:403});
+assert.deepEqual(await appwriteOwnerDiagnostic(ownerStage,async()=>Response.json({rows:[{count:0}]})),{ok:false,phase:'initial_count',status:'malformed_response'});
+assert.deepEqual(await appwriteOwnerDiagnostic({...ownerStage,MCQ_APPWRITE_READ_KEY:undefined},fetcher),{ok:false,phase:'configuration',status:'missing_config'});
 const inactive=new AppwriteMcqStore(createAppwriteConnection(stage,fetcher));await assert.rejects(inactive.groups(),(e:any)=>e instanceof McqError&&e.status===503);
 assert.throws(()=>createAppwriteConnection({...env,MCQ_APPWRITE_ENDPOINT:'https://cloud.appwrite.io.example.com/v1'},fetcher));
 const s=new AppwriteMcqStore(createAppwriteConnection(env,fetcher)),uni={id:'nust',slug:'nust',name:'NUST'};

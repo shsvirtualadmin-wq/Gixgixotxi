@@ -233,13 +233,21 @@ export function AdminHealthPage() {
   const authOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('authOnly') === '1';
   const mcqOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mcqOnly') === '1';
   const [appwriteState,setAppwriteState]=useState<'idle'|'checking'|'passed'|'failed'>('idle');
+  const [appwriteDiagnostic,setAppwriteDiagnostic]=useState('');
   const runAppwriteProbe=async()=>{
     if(!isSuperAdmin||appwriteState==='checking')return;
     setAppwriteState('checking');
+    setAppwriteDiagnostic('');
     try {
       const result=await api.post<{ok:boolean;gate:string;rollbackVerified:boolean;empty:boolean}>('/api/admin/appwrite-storage-probe',{}, {requireAuth:true,silentErrorToast:true});
       setAppwriteState(result.ok&&result.gate==='staging'&&result.rollbackVerified&&result.empty?'passed':'failed');
-    }catch{setAppwriteState('failed');}
+    }catch(error){
+      const d=(error as {data?:{phase?:unknown;status?:unknown;providerHttpStatus?:unknown}})?.data;
+      const phases=['configuration','initial_count','initial_group','reader_create','reader_stage','reader_rollback','writer_create','writer_stage','writer_rollback','final_count','final_group','synthetic_fixture','admin_session','firebase_account','admin_verification'];
+      const statuses=['missing_config','gate_closed','same_credentials','permission_denied','provider_http','malformed_response','not_empty','unexpected_permission','network_or_runtime','unavailable'];
+      if(typeof d?.phase==='string'&&phases.includes(d.phase)&&typeof d?.status==='string'&&statuses.includes(d.status))setAppwriteDiagnostic(d.phase+' / '+d.status+(typeof d.providerHttpStatus==='number'&&Number.isInteger(d.providerHttpStatus)&&d.providerHttpStatus>=400&&d.providerHttpStatus<=599?' / HTTP '+d.providerHttpStatus:''));
+      setAppwriteState('failed');
+    }
   };
   const [probeState, setProbeState] = useState<'idle'|'checking'|'passed'|'failed'>('idle');
   const runAuthProbe = async () => {
@@ -568,7 +576,7 @@ export function AdminHealthPage() {
       <p role="status" className="text-sm">{probeState==='passed'?'Passed: restricted runtime, 26 protected tables, staging read and write denied. D1 still serves students.':probeState==='failed'?'Check failed or unavailable. Student login routing is unchanged.':''}</p>
     </GlassCard>
   ) : null;
-  if (mcqOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="MCQ storage check" subtitle="Staging only. Existing questions and student login remain unchanged." />{isSuperAdmin && <GlassCard><DotHeading>Appwrite restricted credentials</DotHeading><AdminButton variant="secondary" disabled={appwriteState==='checking'} onClick={()=>void runAppwriteProbe()}><Shield size={14} /><span>{appwriteState==='checking'?'Checking…':'Check Appwrite storage'}</span></AdminButton><p role="status" className="text-sm">{appwriteState==='passed'?'Passed: read-only key denied write, scoped writer rolled back, zero stored questions.':appwriteState==='failed'?'Check failed or unavailable. MCQ routing is unchanged.':''}</p></GlassCard>}</section>;
+  if (mcqOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="MCQ storage check" subtitle="Staging only. Existing questions and student login remain unchanged." />{isSuperAdmin && <GlassCard><DotHeading>Appwrite restricted credentials</DotHeading><AdminButton variant="secondary" disabled={appwriteState==='checking'} onClick={()=>void runAppwriteProbe()}><Shield size={14} /><span>{appwriteState==='checking'?'Checking…':'Check Appwrite storage'}</span></AdminButton><p role="status" className="text-sm">{appwriteState==='passed'?'Passed: read-only key denied write, scoped writer rolled back, zero stored questions.':appwriteState==='failed'?'Check failed or unavailable. MCQ routing is unchanged. '+appwriteDiagnostic:''}</p></GlassCard>}</section>;
   if (authOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="Login storage check" subtitle="Staging only. Student login remains on D1." />{authProbeCard}</section>;
 
   return (

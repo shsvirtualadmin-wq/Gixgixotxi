@@ -82,16 +82,19 @@ export class AppwriteRest {
   if(!Array.isArray(p.rows)||p.rows.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw serviceUnavailable();
   return p.rows as Row[];
  }
- async transaction(ops:Operation[],rollback=false,overrideKey?:string){
+ async transaction(ops:Operation[],rollback=false,overrideKey?:string,onPhase?:(phase:'create'|'stage'|'rollback')=>void){
   if(!ops.length)return;
   if(ops.length>maxMutation)throw new McqError(400,'Appwrite free tier permits at most 100 question writes per atomic request.');
+  onPhase?.('create');
   const p=await this.request('POST','/tablesdb/transactions',true,{ttl:120},overrideKey);
   const tx=nonempty(p.$id);
   if(!validResource.test(tx)||p.status!=='pending')throw serviceUnavailable();
   const path='/tablesdb/transactions/'+encodeURIComponent(tx);
   try{
+   onPhase?.('stage');
    const staged=await this.request('POST',path+'/operations',true,{operations:ops},overrideKey);
    if(staged.status!=='pending'||Number(staged.operations)!==ops.length)throw serviceUnavailable();
+   onPhase?.('rollback');
    const result=await this.request('PATCH',path,true,rollback?{rollback:true}:{commit:true},overrideKey);
    if(result.status!==(rollback?'rolled_back':'committed'))throw serviceUnavailable();
   }catch(e){await this.request('PATCH',path,true,{rollback:true},overrideKey).catch(()=>{});throw e;}
@@ -175,34 +178,53 @@ export class AppwriteMcqStore{
  }
 }
 export function createAppwriteConnection(env:AppwriteMcqEnv,fetcher?:Fetch){return new AppwriteRest(env,fetcher);}
-export async function appwritePreflight(env:AppwriteMcqEnv,fetcher?:Fetch):Promise<boolean>{
- // No write key should be installed in the production runtime until activation.
- // This preflight proves aggregate/read transport, not a server-side role gate.
- if(env.MCQ_APPWRITE_PREFLIGHT!=='1'||appwriteEnabled(env)||env.MCQ_APPWRITE_WRITE_KEY)return false;
+type ProbePhase='configuration'|'initial_count'|'initial_group'|'reader_create'|'reader_stage'|'reader_rollback'|'writer_create'|'writer_stage'|'writer_rollback'|'final_count'|'final_group'|'synthetic_fixture'|'complete';
+type ProbeStatus='passed'|'missing_config'|'gate_closed'|'same_credentials'|'permission_denied'|'provider_http'|'malformed_response'|'not_empty'|'unexpected_permission'|'network_or_runtime';
+export type AppwriteProbeResult={ok:boolean;phase:ProbePhase;status:ProbeStatus;httpStatus?:number};
+const failure=(phase:ProbePhase,status:ProbeStatus,httpStatus?:number):AppwriteProbeResult=>({ok:false,phase,status,...(httpStatus===undefined?{}:{httpStatus})});
+const pass:AppwriteProbeResult={ok:true,phase:'complete',status:'passed'};
+const classify=(phase:ProbePhase,e:unknown):AppwriteProbeResult=>e instanceof RestFailure?
+ failure(phase,[401,403].includes(e.status)?'permission_denied':'provider_http',e.status>=400&&e.status<=599?e.status:undefined):
+ failure(phase,e instanceof McqError?'malformed_response':'network_or_runtime');
+async function emptyProof(c:AppwriteRest,when:'initial'|'final'):Promise<AppwriteProbeResult>{
+ const countPhase:ProbePhase=when==='initial'?'initial_count':'final_count';
+ const groupPhase:ProbePhase=when==='initial'?'initial_group':'final_group';
  try{
-  const c=createAppwriteConnection(env,fetcher);
   const r=await c.list([q('count','*',['question_count']),limit(1)]);
-  const grouped=await c.list([q('groupBy',undefined,['university_id','subject','topic','difficulty','subject_exact','topic_exact']),q('count','*',['question_count']),q('sum','missing',['missing_count']),q('max','$updatedAt',['last_at']),limit(1)]);
-  return r.length===1&&r[0].question_count===0&&grouped.length===0;
- }catch{return false}
-}
-
-/** Owner's synthetic rollback-only proof with a separate dedicated staging writer.
- * Does not activate routing or install secrets; never call on nonempty storage.
- */
-export async function appwriteOwnerPreflight(env:AppwriteMcqEnv,fetcher?:Fetch):Promise<boolean>{
- if(!env.MCQ_APPWRITE_WRITE_KEY||!env.MCQ_APPWRITE_READ_KEY||env.MCQ_APPWRITE_WRITE_KEY===env.MCQ_APPWRITE_READ_KEY||appwriteEnabled(env))return false;
- const readOnly={...env,MCQ_APPWRITE_WRITE_KEY:undefined,MCQ_APPWRITE_PREFLIGHT:'1'};
- if(!await appwritePreflight(readOnly,fetcher))return false;
+  if(r.length!==1||typeof r[0].question_count!=='number'||!Number.isSafeInteger(r[0].question_count)||r[0].question_count<0)return failure(countPhase,'malformed_response');
+  if(r[0].question_count!==0)return failure(countPhase,'not_empty');
+ }catch(e){return classify(countPhase,e);}
  try{
-  const c=createAppwriteConnection(env,fetcher);
+  const grouped=await c.list([q('groupBy',undefined,['university_id','subject','topic','difficulty','subject_exact','topic_exact']),q('count','*',['question_count']),q('sum','missing',['missing_count']),q('max','$updatedAt',['last_at']),limit(1)]);
+  if(grouped.length!==0)return failure(groupPhase,'not_empty');
+ }catch(e){return classify(groupPhase,e);}
+ return pass;
+}
+export async function appwritePreflight(env:AppwriteMcqEnv,fetcher?:Fetch):Promise<boolean>{
+ // Public preflight is read-only; caller must strip the writer key.
+ if(env.MCQ_APPWRITE_PREFLIGHT!=='1'||appwriteEnabled(env)||env.MCQ_APPWRITE_WRITE_KEY)return false;
+ try{return (await emptyProof(createAppwriteConnection(env,fetcher),'initial')).ok;}catch{return false;}
+}
+/** Owner-only diagnostics reveal only fixed phases/codes and HTTP status, not credentials or provider messages. */
+export async function appwriteOwnerDiagnostic(env:AppwriteMcqEnv,fetcher?:Fetch):Promise<AppwriteProbeResult>{
+ if(appwriteEnabled(env)||env.MCQ_APPWRITE_PREFLIGHT!=='1')return failure('configuration','gate_closed');
+ if(!env.MCQ_APPWRITE_WRITE_KEY||env.MCQ_APPWRITE_WRITE_KEY.length<8||!env.MCQ_APPWRITE_READ_KEY||env.MCQ_APPWRITE_READ_KEY.length<8)return failure('configuration','missing_config');
+ if(env.MCQ_APPWRITE_WRITE_KEY===env.MCQ_APPWRITE_READ_KEY)return failure('configuration','same_credentials');
+ let c:AppwriteRest;
+ try{c=createAppwriteConnection(env,fetcher);}catch{return failure('configuration','missing_config');}
+ const first=await emptyProof(c,'initial');if(!first.ok)return first;
+ let phase:ProbePhase='synthetic_fixture';
+ try{
   const synthetic=await stored({id:'__boardly_stage__',slug:'stage',name:'Staging'},{subject:'Probe',topic:'Probe',question:'Rollback-only probe',option_a:'A1',option_b:'B2',option_c:'C3',option_d:'D4',correct_answer:'A',explanation:'',difficulty:'medium'});
   const data={...synthetic,import_batch_id:'stage-probe'},id=crypto.randomUUID().replace(/-/g,'');
   let deny=false;
-  try {await c.transaction([op('create',id,data)],true,env.MCQ_APPWRITE_READ_KEY);}
-  catch(e){deny=e instanceof RestFailure&&[401,403].includes(e.status);}
-  if(!deny)return false;
-  await c.transaction([op('create',id,data)],true);
-  return await appwritePreflight(readOnly,fetcher);
- }catch{return false}
+  try{await c.transaction([op('create',id,data)],true,env.MCQ_APPWRITE_READ_KEY,p=>{phase='reader_'+p as ProbePhase;});}
+  catch(e){deny=e instanceof RestFailure&&[401,403].includes(e.status)&&String(phase)!=='reader_rollback';if(!deny)return classify(phase,e);}
+  if(!deny)return failure(phase,'unexpected_permission');
+  await c.transaction([op('create',id,data)],true,undefined,p=>{phase='writer_'+p as ProbePhase;});
+  return await emptyProof(c,'final');
+ }catch(e){return classify(phase,e);}
+}
+export async function appwriteOwnerPreflight(env:AppwriteMcqEnv,fetcher?:Fetch):Promise<boolean>{
+ return (await appwriteOwnerDiagnostic(env,fetcher)).ok;
 }
