@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {handleAuthStorageProbe} from '../../functions/api/admin/auth-storage-probe';
+const env:any={DB:{},AUTH_HYPERDRIVE:{connectionString:'fixture'},OWNER_EMAIL:'fixture@example.invalid'};
+const url='https://boardly.cfd/api/admin/auth-storage-probe';
+const req=(token='fixture',origin='https://boardly.cfd',method='POST')=>new Request(url,{method,headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})}});
+function fixture(role:'student'|'superadmin'='superadmin',session='verified',active='active'){
+ let probes=0;
+ const deps:any={
+  verify:async()=>({uid:'synthetic',email:'other@example.invalid',emailVerified:true,superAdmin:role==='superadmin',authTime:1000}),
+  strict:async()=>({status:session}), parse:()=>({}), account:async()=>active,
+  probe:async()=>{probes++;return {connected:true,gate:'staging'};}
+ };
+ return {deps,probes:()=>probes};
+}
+test('only verified superadmin current session can run fixed probe',async()=>{
+ const positive=fixture(); const result=await handleAuthStorageProbe(req(),env,positive.deps);
+ assert.equal(result.status,200);assert.equal(positive.probes(),1);
+ assert.equal((await result.json() as any).gate,'staging');
+ for(const [role,session,account,status] of [['student','verified','active',403],['superadmin','factor_required','active',403],['superadmin','verified','revoked',403],['superadmin','verified','unavailable',503]] as const){
+  const f=fixture(role,session,account);assert.equal((await handleAuthStorageProbe(req(),env,f.deps)).status,status);assert.equal(f.probes(),0);
+ }
+});
+test('unauthenticated, cross-origin and wrong method never use new database',async()=>{
+ const f=fixture();
+ for(const [r,status] of [[req(''),401],[req('fixture','https://evil.invalid'),403],[req('fixture','https://boardly.cfd','GET'),404]] as const){
+   assert.equal((await handleAuthStorageProbe(r,env,f.deps)).status,status);
+ }
+ assert.equal(f.probes(),0);
+});
+test('missing binding or probe failure fails closed and leaks no driver detail',async()=>{
+ const f=fixture();
+ assert.equal((await handleAuthStorageProbe(req(),{...env,AUTH_HYPERDRIVE:undefined},f.deps)).status,503);
+ f.deps.probe=async()=>{throw Error('private-connection-string');};
+ const result=await handleAuthStorageProbe(req(),env,f.deps);
+ assert.equal(result.status,503);assert.ok(!(await result.text()).includes('private-connection-string'));
+});

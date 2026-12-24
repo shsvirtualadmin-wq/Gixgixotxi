@@ -38,6 +38,10 @@ database_id = "e37a41ff-c73c-4ab7-9784-6e635205cdf7"
 binding = "R2_BUCKET"
 bucket_name = "boardly-commons-r2"
 
+[[env.production.hyperdrive]]
+binding = "AUTH_HYPERDRIVE"
+id = "4d2b4ed694f1464898c7494d25347127"
+
 [env.production.vars]
 # Accept explicit opt-ins only; this does not turn on sending.
 PRACTICE_EMAIL_ENROLLMENT = "1"

@@ -1,3 +1,5 @@
+import { api } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Play, Copy, Check, Shield, Layers, Loader2 } from 'lucide-react';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
@@ -227,6 +229,17 @@ function renderStatusPill(status: HealthStatus) {
 
 export function AdminHealthPage() {
   const { showToast } = useAdminTheme();
+  const { isSuperAdmin } = useAuth();
+  const authOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('authOnly') === '1';
+  const [probeState, setProbeState] = useState<'idle'|'checking'|'passed'|'failed'>('idle');
+  const runAuthProbe = async () => {
+    if (!isSuperAdmin || probeState === 'checking') return;
+    setProbeState('checking');
+    try {
+      const result = await api.post<{ok:boolean;gate:string;protectedTables:number;fixtureHidden:boolean;insertDenied:boolean;routing:string}>('/api/admin/auth-storage-probe', {}, {requireAuth:true,silentErrorToast:true});
+      setProbeState(result.ok && result.gate==='staging' && result.protectedTables===26 && result.fixtureHidden && result.insertDenied && result.routing==='D1' ? 'passed':'failed');
+    } catch { setProbeState('failed'); }
+  };
   const [results, setResults] = useState<HealthCheckItem[]>([]);
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -484,12 +497,12 @@ export function AdminHealthPage() {
   }, [stopElapsedTimer]);
 
   useEffect(() => {
-    void runAllChecks();
+    if (!authOnly) void runAllChecks();
     return () => {
       activeRunIdRef.current += 1;
       stopElapsedTimer();
     };
-  }, [runAllChecks, stopElapsedTimer]);
+  }, [authOnly, runAllChecks, stopElapsedTimer]);
 
   const totalChecks = results.length || TOTAL_PLANNED_CHECKS;
   const passCount = results.filter((r) => r.status === 'PASS').length;
@@ -535,6 +548,18 @@ export function AdminHealthPage() {
   const planResults = results.filter((r) => r.category === 'plan_resolver');
   const limitResults = results.filter((r) => r.category === 'test_limits');
 
+  const authProbeCard = isSuperAdmin ? (
+    <GlassCard className="space-y-3 p-4">
+      <DotHeading>Independent login storage</DotHeading>
+      <p className="text-sm">Checks the separate database connection and staging access controls. Does not move accounts or change login routing.</p>
+      <AdminButton variant="secondary" disabled={probeState==='checking'} onClick={() => void runAuthProbe()}>
+        <Shield size={14} /><span>{probeState==='checking'?'Checking…':'Check login storage'}</span>
+      </AdminButton>
+      <p role="status" className="text-sm">{probeState==='passed'?'Passed: restricted runtime, 26 protected tables, staging read and write denied. D1 still serves students.':probeState==='failed'?'Check failed or unavailable. Student login routing is unchanged.':''}</p>
+    </GlassCard>
+  ) : null;
+  if (authOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="Login storage check" subtitle="Staging only. Student login remains on D1." />{authProbeCard}</section>;
+
   return (
     <section data-admin-page="health" className="space-y-6 w-full max-w-full pb-16">
       <AdminPageHeader
@@ -564,6 +589,7 @@ export function AdminHealthPage() {
         }
       />
 
+      {authProbeCard}
       <AdminStatGrid
         columns={4}
         items={[
