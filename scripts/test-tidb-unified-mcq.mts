@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {TidbMcqStore,createTidbConnection,tidbStatement,tidbPreflight,type TidbConnection} from '../functions/_utils/tidbMcqStore';
+import {TidbMcqStore,createTidbConnection,tidbStatement,tidbPreflight,tidbPreflightDiagnostic,type TidbConnection} from '../functions/_utils/tidbMcqStore';
 import {allocateExtra,distribute,providerOf} from '../functions/_utils/unifiedMcqStore';
 import type {QuestionInput} from '../functions/_utils/externalMcqStore';
 const host='gateway01.ap-southeast-1.prod.aws.tidbcloud.com';
@@ -28,6 +28,11 @@ const fetcher:typeof fetch=async (raw,init)=>{requests++;assert.equal(String(raw
 };
 assert.equal(await tidbPreflight(env,createTidbConnection(env,fetcher)),true);
 assert.equal(sessions.size,0);assert(requests>10);
+assert.deepEqual(await tidbPreflightDiagnostic({...env,MCQ_TIDB_PREFLIGHT:'0'}),{ok:false,phase:'configuration',status:'gate_closed'});
+assert.deepEqual(await tidbPreflightDiagnostic({MCQ_TIDB_PREFLIGHT:'1'}),{ok:false,phase:'configuration',status:'missing_config'});
+const bad:TidbConnection={async transaction(){throw new TypeError('private URL must not be disclosed')}};
+assert.deepEqual(await tidbPreflightDiagnostic(env,bad),{ok:false,phase:'reader_gate',status:'transport_error'});
+
 await assert.rejects(createTidbConnection({...env,MCQ_TIDB_READ_URL:env.MCQ_TIDB_WRITE_URL},fetcher).transaction(false,async()=>0));
 let redirected=0;
 await assert.rejects(createTidbConnection(env,async()=>{redirected++;return new Response(null,{status:302,headers:{Location:'https://other.invalid'}})}).transaction(false,async()=>0));

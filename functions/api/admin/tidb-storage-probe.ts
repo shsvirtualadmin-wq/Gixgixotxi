@@ -2,7 +2,7 @@ import { requireSuperAdmin } from '../../_utils/adminRoleGate';
 import { readStrictAdminSession, checkFirebaseAdminAccount } from '../../_utils/adminSessionStrict';
 import { resolveConfiguredAuthHmacSecret } from '../../_utils/authHmacSecret';
 import { verifyFirebaseIdToken, parseServiceAccountFromEnv, DEFAULT_FIREBASE_PROJECT_ID, type RewardsEnv, type VerifiedFirebaseToken } from '../../_utils/firestoreRestAdmin';
-import { tidbPreflight, tidbEnabled, type TidbMcqEnv } from '../../_utils/tidbMcqStore';
+import { tidbPreflightDiagnostic, tidbEnabled, type TidbMcqEnv, type TidbProbeResult } from '../../_utils/tidbMcqStore';
 
 type Env=RewardsEnv & TidbMcqEnv;
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex'}});
@@ -11,11 +11,11 @@ type Dependencies={
  strict:typeof readStrictAdminSession;
  account:typeof checkFirebaseAdminAccount;
  parse:typeof parseServiceAccountFromEnv;
- probe:(env:TidbMcqEnv)=>Promise<boolean>;
+ probe:(env:TidbMcqEnv)=>Promise<TidbProbeResult|boolean>;
 };
 const defaults:Dependencies={
  verify:verifyFirebaseIdToken, strict:readStrictAdminSession, account:checkFirebaseAdminAccount,parse:parseServiceAccountFromEnv,
- probe:env=>tidbPreflight(env)
+ probe:env=>tidbPreflightDiagnostic(env)
 };
 export async function handleTidbStorageProbe(request:Request,env:Env,deps:Dependencies=defaults){
  const url=new URL(request.url);
@@ -36,7 +36,8 @@ export async function handleTidbStorageProbe(request:Request,env:Env,deps:Depend
    const active=await deps.account(account,token);
    if(active!=='active')return json({ok:false,error:'Account verification unavailable.',phase:'firebase_account',status:'unavailable'},active==='revoked'?403:503);
    const result=await deps.probe(env);
-   if(!result)return json({ok:false,error:'TiDB rollback check failed. MCQ routing is unchanged.',phase:'provider_preflight',status:'not_verified'},503);
+   if(result===false)return json({ok:false,error:'TiDB rollback check failed. MCQ routing is unchanged.',phase:'provider_preflight',status:'not_verified'},503);
+   if(typeof result==='object'&&!result.ok)return json({...result,error:'TiDB rollback check failed. MCQ routing is unchanged.'},503);
    return json({ok:true,gate:'staging',rollbackVerified:true,empty:true});
  }catch{return json({ok:false,error:'TiDB staging check failed. MCQ routing is unchanged.',phase:'admin_verification',status:'unavailable'},503);}
 }

@@ -38,3 +38,10 @@ test('missing binding or probe failure fails closed and leaks no driver detail',
 });
 
 test('provider failure remains fail closed',async()=>{const f=fixture();f.deps.probe=async()=>false;const r=await handleTidbStorageProbe(req(),env,f.deps);assert.equal(r.status,503);assert.equal((await r.json()).phase,'provider_preflight');});
+
+test('fixed diagnostic reports only safe phase/status to verified admin',async()=>{
+ const f=fixture(); f.deps.probe=async()=>({ok:false,phase:'reader_gate',status:'provider_http',providerHttpStatus:403});
+ const r=await handleTidbStorageProbe(req(),env,f.deps);
+ assert.equal(r.status,503);
+ assert.deepEqual(await r.json(),{ok:false,phase:'reader_gate',status:'provider_http',providerHttpStatus:403,error:'TiDB rollback check failed. MCQ routing is unchanged.'});
+});

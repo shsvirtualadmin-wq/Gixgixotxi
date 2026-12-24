@@ -67,23 +67,53 @@ export class TidbMcqStore{
  async deleteIds(ids:string[]){const list=idsBound(ids,100);if(!list.length)return;await this.run(true,async db=>{const old=await getRows(db,list);if(!old.length)return;await db.query('DELETE FROM '+table+' WHERE id IN ('+placeholders(list.length)+')',list);await refresh(db,old)})}
 }
 
-let cachedProbe:{until:number;promise:Promise<boolean>}|undefined;
-export async function tidbPreflight(env:TidbMcqEnv,override?:TidbConnection):Promise<boolean>{
- if(env.MCQ_TIDB_PREFLIGHT!=='1'||tidbEnabled(env))return false;
+export type TidbProbePhase='configuration'|'reader_gate'|'reader_insert'|'writer_gate'|'store_gate'|'writer_rollback'|'final_count';
+export type TidbProbeFailure={ok:false;phase:TidbProbePhase;status:'gate_closed'|'missing_config'|'invalid_binding'|'provider_http'|'sql_error'|'unexpected_permission'|'not_staging'|'rollback_unverified'|'not_empty'|'transport_error'|'transport_timeout'|'unavailable';providerHttpStatus?:number};
+export type TidbProbeResult={ok:true}|TidbProbeFailure;
+let cachedProbe:{until:number;promise:Promise<TidbProbeResult>}|undefined;
+export async function tidbPreflightDiagnostic(env:TidbMcqEnv,override?:TidbConnection):Promise<TidbProbeResult>{
+ if(env.MCQ_TIDB_PREFLIGHT!=='1'||tidbEnabled(env))return {ok:false,phase:'configuration',status:'gate_closed'};
  if(!override&&cachedProbe&&cachedProbe.until>Date.now())return cachedProbe.promise;
- const promise=(async()=>{try{
-   const c=override??createTidbConnection(env);
-   const gate=await c.transaction(false,async db=>(await db.query('SELECT state,revision FROM boardly_mcq.control WHERE id=1')).rows[0]);
-   if(gate?.state!=='staging'||count(gate.revision)!==0)return false;
-   const denied=(e:unknown)=>e instanceof DatabaseError&&(['1142','1143','1044','ER_TABLEACCESS_DENIED_ERROR','ER_DBACCESS_DENIED_ERROR','ER_COLUMNACCESS_DENIED_ERROR'].includes(String(e.details?.code))||/command denied to user.+for table|access denied for user.+to database/i.test(e.message));
-   let readDenied=false,gateDenied=false,stageDenied=false,rollback=false;
-   const abort=new Error('rollback probe');
-   try{await c.transaction(false,async db=>{await db.query("INSERT INTO boardly_mcq.stage_probe(id) VALUES('boardly-tidb-read-probe')");throw abort;})}catch(e){readDenied=denied(e)}
-   try{await c.transaction(true,async db=>{await db.query("UPDATE boardly_mcq.control SET state=state WHERE id=1");throw abort;})}catch(e){gateDenied=denied(e)}
-   try{await new TidbMcqStore(c).groups()}catch(e){stageDenied=e instanceof McqError&&e.message==='TiDB storage is staging.'}
-   try{await c.transaction(true,async db=>{await db.query("INSERT INTO boardly_mcq.stage_probe(id) VALUES('boardly-tidb-stage-probe')");throw abort;})}catch(e){rollback=e===abort}
-   const empty=await c.transaction(true,async db=>count((await db.query('SELECT COUNT(*) AS n FROM boardly_mcq.stage_probe')).rows[0]?.n)===0);
-   return readDenied&&gateDenied&&stageDenied&&rollback&&empty;
- }catch{return false}})();
+ const promise=(async():Promise<TidbProbeResult>=>{
+   let phase:TidbProbePhase='configuration';
+   let providerHttpStatus:number|undefined;
+   const failure=(status:TidbProbeFailure['status']):TidbProbeFailure=>({ok:false,phase,status,...(providerHttpStatus!==undefined?{providerHttpStatus}:{})});
+   const classify=(e:unknown):TidbProbeFailure=>{
+     if(providerHttpStatus!==undefined)return failure('provider_http');
+     if(e instanceof DatabaseError)return failure('sql_error');
+     if(e instanceof McqError&&phase==='configuration')return failure('invalid_binding');
+     if(e instanceof Error&&(e.name==='TimeoutError'||e.name==='AbortError'))return failure('transport_timeout');
+     if(e instanceof TypeError)return failure('transport_error');
+     return failure('unavailable');
+   };
+   // Only expose an allowlisted stage and HTTP status, never remote messages,
+   // connection URLs, SQL or credentials. Probe is superadmin-only.
+   const fetcher:typeof fetch=async(input,init)=>{
+     const r=await fetch(input,init);
+     if(r.status>=400&&r.status<=599)providerHttpStatus=r.status;
+     return r;
+   };
+   try{
+     if(!override&&(!env.MCQ_TIDB_READ_URL||!env.MCQ_TIDB_WRITE_URL))return failure('missing_config');
+     const c=override??createTidbConnection(env,fetcher);
+     phase='reader_gate';
+     const gate=await c.transaction(false,async db=>(await db.query('SELECT state,revision FROM boardly_mcq.control WHERE id=1')).rows[0]);
+     if(gate?.state!=='staging'||count(gate.revision)!==0)return failure('not_staging');
+     const denied=(e:unknown)=>e instanceof DatabaseError&&(['1142','1143','1044','ER_TABLEACCESS_DENIED_ERROR','ER_DBACCESS_DENIED_ERROR','ER_COLUMNACCESS_DENIED_ERROR'].includes(String(e.details?.code))||/command denied to user.+for table|access denied for user.+to database/i.test(e.message));
+     const abort=new Error('rollback probe');
+     phase='reader_insert';providerHttpStatus=undefined;
+     try{await c.transaction(false,async db=>{await db.query("INSERT INTO boardly_mcq.stage_probe(id) VALUES('boardly-tidb-read-probe')");throw abort;});return failure('unexpected_permission')}catch(e){if(e===abort)return failure('unexpected_permission');if(!denied(e))return classify(e)}
+     phase='writer_gate';providerHttpStatus=undefined;
+     try{await c.transaction(true,async db=>{await db.query("UPDATE boardly_mcq.control SET state=state WHERE id=1");throw abort;});return failure('unexpected_permission')}catch(e){if(e===abort)return failure('unexpected_permission');if(!denied(e))return classify(e)}
+     phase='store_gate';providerHttpStatus=undefined;
+     try{await new TidbMcqStore(c).groups();return failure('unexpected_permission')}catch(e){if(!(e instanceof McqError&&e.message==='TiDB storage is staging.'))return classify(e)}
+     phase='writer_rollback';providerHttpStatus=undefined;
+     try{await c.transaction(true,async db=>{await db.query("INSERT INTO boardly_mcq.stage_probe(id) VALUES('boardly-tidb-stage-probe')");throw abort;});return failure('rollback_unverified')}catch(e){if(e!==abort)return classify(e)}
+     phase='final_count';providerHttpStatus=undefined;
+     const empty=await c.transaction(true,async db=>count((await db.query('SELECT COUNT(*) AS n FROM boardly_mcq.stage_probe')).rows[0]?.n)===0);
+     return empty?{ok:true}:failure('not_empty');
+   }catch(e){return classify(e)}
+ })();
  if(!override)cachedProbe={until:Date.now()+60_000,promise};return promise
 }
+export async function tidbPreflight(env:TidbMcqEnv,override?:TidbConnection):Promise<boolean>{return (await tidbPreflightDiagnostic(env,override)).ok}

@@ -233,10 +233,17 @@ export function AdminHealthPage() {
   const authOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('authOnly') === '1';
   const mcqOnly = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mcqOnly') === '1';
   const [tidbState,setTidbState]=useState<'idle'|'checking'|'passed'|'failed'>('idle');
+  const [tidbDiagnostic,setTidbDiagnostic]=useState('');
   const runTidbProbe=async()=>{
     if(!isSuperAdmin||tidbState==='checking')return;
-    setTidbState('checking');
-    try{const r=await api.post<{ok:boolean;gate:string;rollbackVerified:boolean;empty:boolean}>('/api/admin/tidb-storage-probe',{}, {requireAuth:true,silentErrorToast:true});setTidbState(r.ok&&r.gate==='staging'&&r.rollbackVerified&&r.empty?'passed':'failed')}catch{setTidbState('failed')}
+    setTidbState('checking');setTidbDiagnostic('');
+    try{const r=await api.post<{ok:boolean;gate:string;rollbackVerified:boolean;empty:boolean}>('/api/admin/tidb-storage-probe',{}, {requireAuth:true,silentErrorToast:true});setTidbState(r.ok&&r.gate==='staging'&&r.rollbackVerified&&r.empty?'passed':'failed')}catch(error){
+      const d=(error as {data?:{phase?:unknown;status?:unknown;providerHttpStatus?:unknown}})?.data;
+      const phases=['configuration','reader_gate','reader_insert','writer_gate','store_gate','writer_rollback','final_count','provider_preflight','admin_session','firebase_account','admin_verification'];
+      const statuses=['gate_closed','missing_config','invalid_binding','provider_http','sql_error','unexpected_permission','not_staging','rollback_unverified','not_empty','transport_error','transport_timeout','unavailable','permission_denied','not_verified'];
+      if(typeof d?.phase==='string'&&phases.includes(d.phase)&&typeof d?.status==='string'&&statuses.includes(d.status))setTidbDiagnostic(d.phase+' / '+d.status+(typeof d.providerHttpStatus==='number'&&Number.isInteger(d.providerHttpStatus)&&d.providerHttpStatus>=400&&d.providerHttpStatus<=599?' / HTTP '+d.providerHttpStatus:''));
+      setTidbState('failed');
+    }
   };
   const [appwriteState,setAppwriteState]=useState<'idle'|'checking'|'passed'|'failed'>('idle');
   const [appwriteDiagnostic,setAppwriteDiagnostic]=useState('');
@@ -582,7 +589,7 @@ export function AdminHealthPage() {
       <p role="status" className="text-sm">{probeState==='passed'?'Passed: restricted runtime, 26 protected tables, staging read and write denied. D1 still serves students.':probeState==='failed'?'Check failed or unavailable. Student login routing is unchanged.':''}</p>
     </GlassCard>
   ) : null;
-  if (mcqOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="MCQ storage check" subtitle="Staging only. Existing questions and student login remain unchanged." />{isSuperAdmin && <GlassCard><DotHeading>Appwrite restricted credentials</DotHeading><AdminButton variant="secondary" disabled={appwriteState==='checking'} onClick={()=>void runAppwriteProbe()}><Shield size={14} /><span>{appwriteState==='checking'?'Checking…':'Check Appwrite storage'}</span></AdminButton><p role="status" className="text-sm">{appwriteState==='passed'?'Passed: read-only key denied write, scoped writer rolled back, zero stored questions.':appwriteState==='failed'?'Check failed or unavailable. MCQ routing is unchanged. '+appwriteDiagnostic:''}</p></GlassCard>}{isSuperAdmin && <GlassCard><DotHeading>TiDB restricted credentials</DotHeading><AdminButton variant="secondary" disabled={tidbState==='checking'} onClick={()=>void runTidbProbe()}><Shield size={14} /><span>{tidbState==='checking'?'Checking…':'Check TiDB storage'}</span></AdminButton><p role="status" className="text-sm">{tidbState==='passed'?'Passed: TiDB reader denied write, writer denied gate update and rolled back the staging probe.':tidbState==='failed'?'TiDB check failed or unavailable. MCQ routing is unchanged.':''}</p></GlassCard>}</section>;
+  if (mcqOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="MCQ storage check" subtitle="Staging only. Existing questions and student login remain unchanged." />{isSuperAdmin && <GlassCard><DotHeading>Appwrite restricted credentials</DotHeading><AdminButton variant="secondary" disabled={appwriteState==='checking'} onClick={()=>void runAppwriteProbe()}><Shield size={14} /><span>{appwriteState==='checking'?'Checking…':'Check Appwrite storage'}</span></AdminButton><p role="status" className="text-sm">{appwriteState==='passed'?'Passed: read-only key denied write, scoped writer rolled back, zero stored questions.':appwriteState==='failed'?'Check failed or unavailable. MCQ routing is unchanged. '+appwriteDiagnostic:''}</p></GlassCard>}{isSuperAdmin && <GlassCard><DotHeading>TiDB restricted credentials</DotHeading><AdminButton variant="secondary" disabled={tidbState==='checking'} onClick={()=>void runTidbProbe()}><Shield size={14} /><span>{tidbState==='checking'?'Checking…':'Check TiDB storage'}</span></AdminButton><p role="status" className="text-sm">{tidbState==='passed'?'Passed: TiDB reader denied write, writer denied gate update and rolled back the staging probe.':tidbState==='failed'?'TiDB check failed or unavailable. MCQ routing is unchanged. '+tidbDiagnostic:''}</p></GlassCard>}</section>;
   if (authOnly) return <section data-admin-page="health" className="space-y-6 w-full pb-16"><AdminPageHeader title="Login storage check" subtitle="Staging only. Student login remains on D1." />{authProbeCard}</section>;
 
   return (
