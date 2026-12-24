@@ -113,7 +113,7 @@ test('imports are visible in university counts, topics, and student draws immedi
   }
 });
 
-test('same ordinary university routes distribute new imports across three databases and verify answer IDs', async t => {
+test('same ordinary university routes distribute imports across five configured databases and verify answer IDs', async t => {
   const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
   const {readFileSync}=await import('node:fs');
   const pg={neon:new PGlite(),supabase:new PGlite()};
@@ -180,5 +180,30 @@ test('same ordinary university routes distribute new imports across three databa
   // Retry an unchanged pre-fourth chunk after a lost response, not edited data.
   const exportedFour=await call('/api/mcqs/export?university_id=uni_nust_net&limit=220','GET',undefined,true);
   assert.equal(exportedFour.data.mcqs.length,201);assert.ok(exportedFour.data.mcqs.some(q=>q.id===question.id));
+  pg.aiven=new PGlite();
+  for(const f of ['0001_mcq_schema.sql','0002_aiven_runtime.sql','0003_unified_bank.sql'])await pg.aiven.exec(readFileSync('cloudflare/mcq-postgres/'+f,'utf8'));
+  await pg.aiven.exec("UPDATE boardly_mcq.storage_gate SET provider='aiven'; SET ROLE boardly_mcq_runtime;");
+  env.MCQ_AIVEN_HYPERDRIVE={connectionString:'aiven'};
+  env.MCQ_AIVEN_PREFLIGHT='1';
+  const fifthStage=await call('/api/mcqs/storage-status');
+  assert.equal(fifthStage.data.aivenPreflight,'passed');assert.equal(fifthStage.data.total,201);assert.equal(fifthStage.data.stores.length,4);
+  await pg.aiven.exec("RESET ROLE; UPDATE boardly_mcq.storage_gate SET state='active'; SET ROLE boardly_mcq_runtime;");
+  env.MCQ_AIVEN_PREFLIGHT='0';env.MCQ_AIVEN_ENABLED='1';
+  const fifthRows=rows.map(r=>({...r,question:r.question+' Fifth store'}));
+  const fifthBody={...body,batch_id:'fifth-worker-fixture',rows:fifthRows};
+  const fifth=await call('/api/mcqs/import-chunk','POST',fifthBody,true);
+  assert.equal(fifth.status,200,JSON.stringify(fifth.data));
+  assert.deepEqual(fifth.data.storage,{d1:20,neon:20,supabase:20,turso:20,aiven:20});
+  assert.equal(fifth.data.universityMcqCount,301);
+  assert.equal((await call('/api/mcqs/import-chunk','POST',fifthBody,true)).data.universityMcqCount,301);
+  const fiveStatus=await call('/api/mcqs/storage-status');
+  assert.deepEqual(fiveStatus.data.stores.map(s=>[s.provider,s.total]),[['d1',61],['neon',80],['supabase',80],['turso',60],['aiven',20]]);
+  const exportedFive=await call('/api/mcqs/export?university_id=uni_nust_net&limit=350','GET',undefined,true);
+  assert.equal(exportedFive.data.mcqs.length,301);assert.equal(new Set(exportedFive.data.mcqs.map(q=>q.id)).size,301);
+  const aivenQ=exportedFive.data.mcqs.find(q=>q.id.startsWith('ext-aiven-q-'));assert.ok(aivenQ);
+  const aivenVerification=await call('/api/mcqs/verify','POST',{questionIds:[aivenQ.id]});assert.equal(aivenVerification.data.results[aivenQ.id].correctAnswer,'B');
+  const aivenEdit=await call('/api/mcqs/'+aivenQ.id,'PATCH',{question:'Aiven edit'},true);assert.equal(aivenEdit.status,200);assert.equal(aivenEdit.data.mcq.id,aivenQ.id);
+  assert.equal((await call('/api/mcqs/health')).data.totalMcqs,301);
+  assert.equal(db.prepare("SELECT question FROM mcqs WHERE id='existing-id'").get().question,'Original question');
 
 });

@@ -52,6 +52,10 @@ id = "93cafe4f836d4aef94a48c2d5305d8a8"
 binding = "MCQ_SUPABASE_HYPERDRIVE"
 id = "cecfd4628bfa4baca289086fa465c79b"
 
+[[env.production.hyperdrive]]
+binding = "MCQ_AIVEN_HYPERDRIVE"
+id = "58f8573ea1b6491c8949c58b9fbd801d"
+
 [[env.production.kv_namespaces]]
 binding = "MCQ_CACHE"
 id = "9945559d2fdc4241a2967c87d4622da4"
@@ -60,6 +64,7 @@ id = "9945559d2fdc4241a2967c87d4622da4"
 MCQ_EXTERNAL_PROVIDERS = "neon,supabase"
 MCQ_UNIFIED = "1"
 MCQ_TURSO_ENABLED = "1"
+MCQ_AIVEN_PREFLIGHT = "1"
 MCQ_TURSO_DATABASE_URL = "https://boardly-mcq-bank-shsvirtualadmin-wq.aws-ap-southeast-1.turso.io"
 MCQ_D1_IMPORT_DAILY_CAP = "1000"
 MCQ_D1_IMPORT_PAUSE_UNTIL = "2026-12-25"

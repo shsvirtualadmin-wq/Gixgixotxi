@@ -1373,7 +1373,7 @@ export const AdminQuestionsPage: React.FC = () => {
           state.failedCount ? 'info' : 'success',
           `Imported ${state.importedCount.toLocaleString()} MCQs into ${
             bulkModalUniversity?.name || lockedUniversityId
-          }${state.failedCount ? ` • ${state.failedCount.toLocaleString()} skipped` : ''}${state.storage ? ' · D1 '+state.storage.d1+', Neon '+state.storage.neon+', Supabase '+state.storage.supabase+(state.storage.turso!==undefined?', Turso '+state.storage.turso:'') : ''}`
+          }${state.failedCount ? ` • ${state.failedCount.toLocaleString()} skipped` : ''}${state.storage ? ' · D1 '+state.storage.d1+', Neon '+state.storage.neon+', Supabase '+state.storage.supabase+(state.storage.turso!==undefined?', Turso '+state.storage.turso:'')+(state.storage.aiven!==undefined?', Aiven '+state.storage.aiven:'') : ''}`
         );
         await Promise.all([loadInitialData(true), loadUniversityMcqs(true, true)]);
       } else {

@@ -16,7 +16,7 @@ await assert.rejects(turso.groups(),/awaiting activation/);
 assert.throws(()=>sqlite.exec("INSERT INTO mcq_banks(canonical_university_id,university_slug,name) VALUES('dummy','dummy','dummy')"),/storage is staging/);
 sqlite.exec("UPDATE storage_gate SET state='active' WHERE singleton=1");
 const dbs:PGlite[]=[];
-async function pg(p:Provider){const db=new PGlite();dbs.push(db);for(const f of ['0001_mcq_schema.sql','0002_external_bank_runtime.sql','0003_unified_bank.sql'])await db.exec(readFileSync('cloudflare/mcq-postgres/'+f,'utf8'));await db.exec("UPDATE boardly_mcq.storage_gate SET state='active',provider='"+p+"'; SET ROLE boardly_mcq_runtime;");
+async function pg(p:Provider|'aiven'){const db=new PGlite();dbs.push(db);for(const f of ['0001_mcq_schema.sql',p==='aiven'?'0002_aiven_runtime.sql':'0002_external_bank_runtime.sql','0003_unified_bank.sql'])await db.exec(readFileSync('cloudflare/mcq-postgres/'+f,'utf8'));await db.exec("UPDATE boardly_mcq.storage_gate SET state='active',provider='"+p+"'; SET ROLE boardly_mcq_runtime;");
 return {transaction:fn=>db.transaction(tx=>fn({query:async(sql,vals=[])=>{const r=await tx.query(sql,[...vals]);return {rows:r.rows as any,rowCount:r.affectedRows??r.rows.length}}} as PgSession))} as PgConnection}
 try{
 const n=await pg('neon'),s=await pg('supabase');
@@ -41,5 +41,19 @@ assert.equal((await store.edit(q.id,uni,{...q,question:'Changed'})).id,q.id);
 const target={id:'uni_fast',name:'FAST',slug:'fast'};await store.moveIds([q.id],target);assert.equal((await store.byIds([q.id]))[0].university_id,target.id);
 await store.deleteIds([q.id]);assert.equal((await store.byIds([q.id])).length,0);assert.equal(sqlite.prepare('SELECT SUM(question_count) AS n FROM mcq_topics').get()?.n,39);
 await assert.rejects(old.byIds([q.id]),/Turso storage unavailable/);
+const a=await pg('aiven');
+const five=new UnifiedPg({...base,MCQ_TURSO_ENABLED:'1',MCQ_AIVEN_ENABLED:'1'},{neon:n,supabase:s,aiven:a},tx);
+assert.deepEqual(await five.reserve(uni,'fourth-batch-01',0,raw),plan);
+const plan5=await five.reserve(uni,'fifth-batch-01',0,raw);
+const totals=(xs:string[])=>Object.fromEntries(['d1','neon','supabase','turso','aiven'].map(p=>[p,xs.filter(d=>d===p).length]));
+assert.deepEqual(totals(plan5),{d1:20,neon:20,supabase:20,turso:20,aiven:20});
+assert.deepEqual(totals(distribute(raw.map(r=>r.index),0,true,true)),{d1:0,neon:25,supabase:25,turso:25,aiven:25});
+await five.importRows('aiven',uni,'fifth-batch-01',raw.filter((_,i)=>plan5[i]==='aiven'));
+const aq=(await five.rows('aiven',{universityId:uni.id},1,0))[0];assert.match(aq.id,/^ext-aiven-q-/);
+assert.equal((await five.byIds([aq.id]))[0].correct_answer,'B');
+await five.moveIds([aq.id],target);assert.equal((await five.byIds([aq.id]))[0].university_id,target.id);
+await five.deleteIds([aq.id]);assert.equal((await five.byIds([aq.id])).length,0);
+await assert.rejects(store.byIds([aq.id]),/Aiven storage unavailable/);
+console.log('PASS 5-store equal split, zero D1 25% each, manifests stable, Aiven IDs and editing operations.');
 console.log('PASS staging gate blocks writes, old plans unchanged, 20/20/20/40, zero D1 30/30/40, true SQLite topic rollups, all three external providers combined, stable IDs, grade/edit/move/delete.');
 }finally{sqlite.close();for(const db of dbs)await db.close()}
