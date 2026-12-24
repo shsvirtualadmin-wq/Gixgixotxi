@@ -1,0 +1,22 @@
+.external-mcq{display:grid;gap:1rem;max-width:960px;padding:1rem;margin:auto;width:100%;color:var(--text);font-family:inherit}
+.external-mcq h1{font-size:clamp(1.6rem,4vw,2.25rem);font-weight:750;line-height:1.2;margin:.3rem 0}
+.external-mcq h2{font-size:1.25rem;font-weight:650;margin:0 0 .5rem}
+.external-mcq h3{font-size:1rem;font-weight:630;margin:0 0 .55rem}
+.external-mcq p{color:var(--muted);font-size:.94rem;line-height:1.5;margin:.35rem 0}
+.external-mcq a{font-weight:650;color:var(--primary,var(--accent))}
+.external-card{border:1px solid var(--border, #dedde2);background:var(--surface,transparent);border-radius:1rem;padding:1rem;min-width:0}
+.external-mcq label{display:grid;gap:.4rem;margin:.5rem 0;font-size:.88rem;font-weight:600}
+.external-mcq select,.external-mcq input,.external-mcq textarea{font:inherit;color:var(--text);background:var(--surface,transparent);border:1px solid var(--border,#bbb);border-radius:.65rem;padding:.6rem .75rem;width:100%;min-width:0}
+.external-mcq textarea{min-height:6rem;resize:vertical}
+.external-mcq button{font:inherit;font-weight:650;background:var(--primary,#6547ec);color:white;border:none;border-radius:.65rem;padding:.65rem .9rem;min-height:42px;cursor:pointer;margin:.3rem .3rem .2rem 0}
+.external-mcq button:disabled{opacity:.6;cursor:default}
+.external-mcq .external-secondary{color:var(--text);background:transparent;border:1px solid var(--border,#bbb)}
+.external-mcq .external-option{display:block;width:100%;text-align:left;color:var(--text);background:transparent;border:1px solid var(--border,#bbb);margin:.35rem 0;font-weight:500}
+.external-mcq .external-option.correct{border-color:#15803d;background:#15803d16;opacity:1}
+.external-mcq .external-option.incorrect{border-color:#da4444;background:#da444416;opacity:1}
+.external-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.6rem;align-items:end}
+.external-mcq .external-muted{font-size:.82rem}
+.external-mcq .external-stack{display:grid;gap:.5rem}
+.external-mcq .external-progress{font-size:.9rem;font-weight:600;margin:.4rem 0}
+
+.external-mcq.external-public{padding-top:7rem;padding-bottom:5rem}

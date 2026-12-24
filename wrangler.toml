@@ -42,6 +42,20 @@ bucket_name = "boardly-commons-r2"
 binding = "AUTH_HYPERDRIVE"
 id = "4d2b4ed694f1464898c7494d25347127"
 
+# Independent new question storage. Runtime roles cannot access live questions
+# before their owner-controlled staging gates and provider allowlist are enabled.
+[[env.production.hyperdrive]]
+binding = "MCQ_NEON_HYPERDRIVE"
+id = "93cafe4f836d4aef94a48c2d5305d8a8"
+
+[[env.production.hyperdrive]]
+binding = "MCQ_SUPABASE_HYPERDRIVE"
+id = "cecfd4628bfa4baca289086fa465c79b"
+
+[[env.production.kv_namespaces]]
+binding = "MCQ_CACHE"
+id = "9945559d2fdc4241a2967c87d4622da4"
+
 [env.production.vars]
 # Accept explicit opt-ins only; this does not turn on sending.
 PRACTICE_EMAIL_ENROLLMENT = "1"

@@ -137,6 +137,12 @@ const OverviewPage = lazyWithRetry(() =>
 const PracticePage = lazyWithRetry(() =>
   import('./pages/dashboard/PracticePage').then((m) => ({ default: m.PracticePage }))
 );
+const ExternalMcqPracticePage = lazyWithRetry(() =>
+  import('./pages/dashboard/ExternalMcqPracticePage').then(m => ({default:m.ExternalMcqPracticePage}))
+);
+const ExternalMcqAdminPage = lazyWithRetry(() =>
+  import('./pages/admin/ExternalMcqAdminPage').then(m => ({default:m.ExternalMcqAdminPage}))
+);
 const ChapterStudyPage = lazyWithRetry(() =>
   import('./pages/dashboard/ChapterStudyPage').then((m) => ({ default: m.ChapterStudyPage }))
 );
@@ -385,6 +391,7 @@ function AppInner() {
           >
             <Route index element={<AdminOverviewPage />} />
             <Route path="questions" element={<AdminQuestionsPage />} />
+            <Route path="questions/external" element={<ExternalMcqAdminPage />} />
             <Route path="formulas" element={<AdminFormulasPage />} />
             <Route path="formula-bank" element={<AdminFormulasPage />} />
             <Route path="commons" element={<AdminCommonsPage />} />
@@ -453,6 +460,7 @@ function AppInner() {
               <Route path="formula-vault/:formulaId" element={<FormulaVaultPage />} />
               <Route path="practice" element={<PracticePage />} />
               <Route path="practice/study" element={<ChapterStudyPage />} />
+              <Route path="practice/external" element={<ExternalMcqPracticePage />} />
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="weak-chapters" element={<DirectLink to="/dashboard/notifications" />} />
               <Route path="streak" element={<StreaksPage />} />
@@ -600,6 +608,7 @@ function AppInner() {
 
             {/* Public MCQ Subject, University & Chapter Pages */}
             <Route path="/mcqs" element={<McqsHubPage />} />
+            <Route path="/mcqs/additional-banks" element={<ExternalMcqPracticePage />} />
             <Route path="/mcqs/:subject" element={<McqSubjectPage />} />
             <Route path="/mcqs/:subject/:chapter" element={<McqChapterPage />} />
             <Route path="/mcqs/:university/:subject/:chapter" element={<McqChapterPage />} />

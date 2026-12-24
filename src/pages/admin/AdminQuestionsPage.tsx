@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Plus,
@@ -1549,6 +1550,7 @@ export const AdminQuestionsPage: React.FC = () => {
     return (
       <div className="aqb-page-shell">
         <div className="aqb-container">
+        <Link to="/admin/questions/external" className="aqb-glass-card px-4 py-3 block font-semibold">Additional MCQ storage (Neon / Supabase)</Link>
           <AdminQuestionsPageSkeleton />
         </div>
       </div>

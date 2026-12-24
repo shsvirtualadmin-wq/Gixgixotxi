@@ -1,3 +1,4 @@
+import { handleExternalMcqRequest } from '../_utils/externalMcqRoutes';
 import { handleAdminAccountDeletion } from '../_utils/adminAccountDeletion';
 import { handleTrialContactReview } from './admin/trial-contact-review';
 import { handleMockExamEmailAdmin } from './admin/mock-exam-email';
@@ -69,6 +70,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
   // Health check must run even if D1 is unbound so it can report D1 status cleanly
   if (path === '/api/health' || path === '/api/posts/health') {
     return tsWorker.fetch(request as any, env, context as any);
+  }
+
+  if (path === '/api/external-mcqs' || path.startsWith('/api/external-mcqs/')) {
+    return handleExternalMcqRequest(request, {env, tokenVerifierOverride:context.tokenVerifierOverride});
   }
 
   if (!hasD1Binding(env) && request.method !== 'OPTIONS') {
