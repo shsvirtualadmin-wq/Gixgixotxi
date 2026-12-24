@@ -1,3 +1,4 @@
+import {tursoPreflight} from '../functions/_utils/tursoMcqStore';
 import { UnifiedPg, unifiedEnabled, providerOf, weightedDraw, pageSlices, type UnifiedEnv, type IndexedRow, type Filter } from '../functions/_utils/unifiedMcqStore';
 import { McqError, parseMcq } from '../functions/_utils/externalMcqStore';
 import { readStrictAdminSession } from '../functions/_utils/adminSessionStrict';
@@ -6096,7 +6097,8 @@ ${[...urls]
           const counts=unified?await unified.counts({},false):[];
           const stores=[{provider:'d1',total:d1,available:true},...counts.map(c=>({...c,total:c.available?c.total:null}))];
           const complete=stores.every(c=>c.available);
-          return jsonResponse({success:true,unified:!!unified,complete,stores,total:complete?stores.reduce((n,c)=>n+(c.total??0),0):null},200,{...cors,'Cache-Control':'no-store'});
+          const preflight=env.MCQ_TURSO_PREFLIGHT==='1'?await tursoPreflight(env):undefined;
+          return jsonResponse({success:true,unified:!!unified,complete,stores,total:complete?stores.reduce((n,c)=>n+(c.total??0),0):null,...(preflight===undefined?{}:{tursoPreflight:preflight?'passed':'not-verified'})},200,{...cors,'Cache-Control':'no-store'});
         }
 
         // GET /api/mcqs/topics — current topic inventory used to plan student draws
@@ -6544,9 +6546,11 @@ ${[...urls]
             const d1Rows=indexedRows.filter((_,i)=>destinations[i]==='d1');
             const neonRows=indexedRows.filter((_,i)=>destinations[i]==='neon');
             const supabaseRows=indexedRows.filter((_,i)=>destinations[i]==='supabase');
+            const tursoRows=indexedRows.filter((_,i)=>destinations[i]==='turso');
             await Promise.all([
               unified.importRows('neon',uni,batchId,neonRows),
               unified.importRows('supabase',uni,batchId,supabaseRows),
+              unified.importRows('turso',uni,batchId,tursoRows),
               (async()=>{
                 if(!d1Rows.length)return;
                 const entries=d1Rows.map(r=>({id:`mcq_unified_${batchId}_${r.index}`,...r.input}));
@@ -6560,7 +6564,7 @@ ${[...urls]
             const ext=await unified.counts({universityId:uni.id},true);
             if(ext.some(r=>!r.available))throw new McqError(503,'Could not confirm combined totals. Resume this same batch safely.');
             const count=d1Count+ext.reduce((sum,r)=>sum+r.total,0);
-            return jsonResponse({success:true,ok:true,universityId:uni.id,imported:indexedRows.length,importedCount:indexedRows.length,failed:rowErrors.length,skippedCount:rowErrors.length,rowErrors,errors:rowErrors.map(e=>({row:e.row,message:e.message})),universityMcqCount:count,universityIsLive:count>0,storage:{d1:d1Rows.length,neon:neonRows.length,supabase:supabaseRows.length}},200,cors);
+            return jsonResponse({success:true,ok:true,universityId:uni.id,imported:indexedRows.length,importedCount:indexedRows.length,failed:rowErrors.length,skippedCount:rowErrors.length,rowErrors,errors:rowErrors.map(e=>({row:e.row,message:e.message})),universityMcqCount:count,universityIsLive:count>0,storage:{d1:d1Rows.length,neon:neonRows.length,supabase:supabaseRows.length,...(env.MCQ_TURSO_ENABLED==='1'||tursoRows.length?{turso:tursoRows.length}:{})}},200,cors);
           }
 
           // Execute in sub-batches of 50 to respect D1 batch limits per call

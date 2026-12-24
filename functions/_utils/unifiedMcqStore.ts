@@ -1,23 +1,25 @@
+import {TursoMcqStore,createTursoConnection,tursoEnabled,type TursoMcqEnv,type TursoConnection} from './tursoMcqStore';
 import { active, createPgConnection, McqError, parseMcq, type McqBinding, type PgConnection, type PgSession, type Provider, type QuestionInput } from './externalMcqStore';
 import type { D1McqRow, D1UniversityRow } from '../../src/constants/d1Universities';
-export type Source='d1'|Provider;
-export interface UnifiedEnv { MCQ_UNIFIED?:string; MCQ_NEON_HYPERDRIVE?:McqBinding; MCQ_SUPABASE_HYPERDRIVE?:McqBinding; MCQ_D1_IMPORT_DAILY_CAP?:string; MCQ_D1_IMPORT_PAUSE_UNTIL?:string }
+export type UnifiedProvider=Provider|'turso';
+export type Source='d1'|UnifiedProvider;
+export interface UnifiedEnv extends TursoMcqEnv { MCQ_UNIFIED?:string; MCQ_NEON_HYPERDRIVE?:McqBinding; MCQ_SUPABASE_HYPERDRIVE?:McqBinding; MCQ_D1_IMPORT_DAILY_CAP?:string; MCQ_D1_IMPORT_PAUSE_UNTIL?:string }
 export type Identity=Pick<D1UniversityRow,'id'|'slug'|'name'>;
 export type Group={university_id:string;subject:string;topic:string;difficulty:string;question_count:number;missing_count:number;last_at:string};
 export type IndexedRow={index:number;input:QuestionInput};
 export type Filter={universityId?:string;subject?:string;topic?:string;difficulty?:string;search?:string;exact?:boolean};
-const PG=['neon','supabase'] as const;
 export const unifiedEnabled=(env:UnifiedEnv)=>env.MCQ_UNIFIED==='1';
-export const providerOf=(id:string)=>/^ext-(neon|supabase)-q-[0-9a-f]{32}$/.exec(id)?.[1] as Provider|undefined;
+export const providerOf=(id:string)=>/^ext-(neon|supabase|turso)-q-[0-9a-f]{32}$/.exec(id)?.[1] as UnifiedProvider|undefined;
 async function hash(value:unknown){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))).map(x=>x.toString(16).padStart(2,'0')).join('')}
 export async function canonicalBankId(p:Provider,id:string){return 'ext-'+p+'-u-'+(await hash(['boardly-university-v1',id])).slice(0,32)}
 const extId=async(p:Provider,uni:string,batch:string,index:number)=>'ext-'+p+'-q-'+(await hash(['boardly-unified-v1',uni,batch,index])).slice(0,32);
-export function distribute(indices:number[],d1Budget:number):Source[]{
+export function distribute(indices:number[],d1Budget:number,fourth=false):Source[]{
  let remaining=Math.max(0,d1Budget);
  return indices.map(i=>{
    // Every 5 items: D1, Neon, Supabase, Neon, Supabase. D1's
    // declined slots alternate between the two PG providers.
    const slot=i%5;if(slot===0){if(remaining>0){remaining--;return 'd1'}return Math.floor(i/5)%2?'supabase':'neon'}
+   if(fourth)return slot===1?'neon':slot===2?'supabase':'turso';
    return slot%2?'neon':'supabase';
  });
 }
@@ -54,32 +56,36 @@ function conditions(f:Filter){
 }
 function matches(g:Group,f:Filter){return (!f.universityId||g.university_id===f.universityId)&&(!f.subject||(f.exact?g.subject===f.subject:g.subject.toLowerCase()===f.subject.toLowerCase()))&&(!f.topic||(f.exact?g.topic===f.topic:g.topic.toLowerCase()===f.topic.toLowerCase()))&&(!f.difficulty||g.difficulty.toLowerCase()===f.difficulty.toLowerCase())}
 type Snapshot={groups:Group[];until:number};
-const summaries=new Map<Provider,Snapshot>();
+const summaries=new Map<UnifiedProvider,Snapshot>();
 export function clearUnifiedSummary(){summaries.clear()}
 export class UnifiedPg {
- constructor(readonly env:UnifiedEnv,readonly override?:Partial<Record<Provider,PgConnection>>){}
+ constructor(readonly env:UnifiedEnv,readonly override?:Partial<Record<Provider,PgConnection>>,readonly tursoOverride?:TursoConnection){}
+ private providers():UnifiedProvider[]{return tursoEnabled(this.env)?['neon','supabase','turso']:['neon','supabase']}
+ private turso(){if(!tursoEnabled(this.env))throw new McqError(503,'Turso storage is not enabled. Retry the same request after it returns.');return new TursoMcqStore(this.tursoOverride||createTursoConnection(this.env))}
+ private requested(ids:string[]){if(ids.some(id=>providerOf(id)==='turso')&&!tursoEnabled(this.env))throw new McqError(503,'Turso storage unavailable.');return this.providers()}
  private connection(p:Provider){const override=this.override?.[p];if(override)return override;const b=p==='neon'?this.env.MCQ_NEON_HYPERDRIVE:this.env.MCQ_SUPABASE_HYPERDRIVE;if(!b?.connectionString)throw new McqError(503,p+' is not connected.');return createPgConnection(b)}
  private async run<T>(p:Provider,f:(db:PgSession)=>Promise<T>){try{return await this.connection(p).transaction(async db=>{await active(db,p);return f(db)})}catch(e){if(e instanceof McqError)throw e;throw new McqError(503,p+' question storage temporarily unavailable. Retry the same import or request.');}}
- async groups(p:Provider,fresh=false):Promise<Group[]>{
-   const cache=!this.override&&!fresh?summaries.get(p):undefined;if(cache&&cache.until>Date.now())return cache.groups;
-   const groups=await this.run(p,async db=>{
+ async groups(p:UnifiedProvider,fresh=false):Promise<Group[]>{
+   const cache=!this.override&&!this.tursoOverride&&!fresh?summaries.get(p):undefined;if(cache&&cache.until>Date.now())return cache.groups;
+   const groups=p==='turso'?await this.turso().groups():await this.run(p,async db=>{
      const {rows}=await db.query(`SELECT b.canonical_university_id,t.subject,t.topic,t.difficulty,t.question_count,t.missing_count,b.updated_at FROM boardly_mcq.topic_rollup t JOIN boardly_mcq.banks b ON b.id=t.bank_id WHERE b.canonical_university_id IS NOT NULL LIMIT 20001`);
      if(rows.length>20000)throw new McqError(503,'Summary limit exceeded.');
      return rows.map(r=>({university_id:String(r.canonical_university_id),subject:String(r.subject),topic:String(r.topic),difficulty:String(r.difficulty),question_count:positive(r.question_count),missing_count:positive(r.missing_count),last_at:stringDate(r.updated_at)}))
-   });if(!this.override)summaries.set(p,{groups,until:Date.now()+45_000});return groups;
+   });if(!this.override&&!this.tursoOverride)summaries.set(p,{groups,until:Date.now()+45_000});return groups;
  }
- async summary(fresh=false){const out=await Promise.allSettled(PG.map(p=>this.groups(p,fresh)));return {complete:out.every(r=>r.status==='fulfilled'),groups:out.flatMap(r=>r.status==='fulfilled'?r.value:[]),available:PG.filter((_,i)=>out[i].status==='fulfilled')}}
+ async summary(fresh=false){const providers=this.providers();const out=await Promise.allSettled(providers.map(p=>this.groups(p,fresh)));return {complete:out.every(r=>r.status==='fulfilled'),groups:out.flatMap(r=>r.status==='fulfilled'?r.value:[]),available:providers.filter((_,i)=>out[i].status==='fulfilled')}}
  async counts(f:Filter,fresh=false){
-   return Promise.all(PG.map(async p=>{
+   return Promise.all(this.providers().map(async p=>{
      try{
        if(!f.search){const groups=await this.groups(p,fresh);return {provider:p,total:groups.filter(g=>matches(g,f)).reduce((a,g)=>a+g.question_count,0),available:true}}
-       const c=conditions(f);const n=await this.run(p,async db=>positive((await db.query('SELECT COUNT(*) AS n FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE '+c.where,c.values)).rows[0]?.n));
+       const c=conditions(f);const n=p==='turso'?await this.turso().searchCount(f):await this.run(p,async db=>positive((await db.query('SELECT COUNT(*) AS n FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE '+c.where,c.values)).rows[0]?.n));
        return {provider:p,total:n,available:true}
      }catch{return {provider:p,total:0,available:false}}
    }));
  }
- async rows(p:Provider,f:Filter,limit:number,offset:number,random=false):Promise<D1McqRow[]>{
+ async rows(p:UnifiedProvider,f:Filter,limit:number,offset:number,random=false):Promise<D1McqRow[]>{
    if(limit<=0)return [];if(limit>2000||offset<0||!Number.isSafeInteger(offset))throw new McqError(400,'Invalid pagination.');
+   if(p==='turso')return this.turso().rows(f,limit,offset,random);
    const c=conditions(f), n=c.values.length;
    return this.run(p,async db=>{
      const order=random?'ORDER BY random()':'ORDER BY m.created_at DESC,m.id ASC';
@@ -88,7 +94,7 @@ export class UnifiedPg {
    })
  }
  async byIds(ids:string[]):Promise<D1McqRow[]>{
-   const lists=await Promise.all(PG.map(p=>{const selected=ids.filter(id=>providerOf(id)===p);if(!selected.length)return Promise.resolve([]);return this.run(p,async db=>(await db.query('SELECT '+cols+' FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE b.canonical_university_id IS NOT NULL AND m.id=ANY($1::text[])',[selected])).rows.map(toRow))}));return lists.flat()
+   const lists=await Promise.all(this.requested(ids).map(p=>{const selected=ids.filter(id=>providerOf(id)===p);if(!selected.length)return Promise.resolve([]);if(p==='turso')return this.turso().byIds(selected);return this.run(p,async db=>(await db.query('SELECT '+cols+' FROM boardly_mcq.mcqs m JOIN boardly_mcq.banks b ON b.id=m.university_id WHERE b.canonical_university_id IS NOT NULL AND m.id=ANY($1::text[])',[selected])).rows.map(toRow))}));return lists.flat()
  }
  async reserve(uni:Identity,batch:string,offset:number,raw:IndexedRow[]):Promise<Source[]>{
    if(!/^[a-z0-9-]{8,80}$/.test(batch)||!Number.isSafeInteger(offset)||offset<0||offset>10_000_000||raw.length>100)throw new McqError(400,'Invalid unified import batch.');
@@ -98,10 +104,10 @@ export class UnifiedPg {
      // Serializes reservations, not inserts. Never change a committed plan.
      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['boardly-unified-import-v1']);
      const prior=(await db.query('SELECT university_id,payload_hash,destinations FROM boardly_mcq.unified_import_chunks WHERE batch_id=$1 AND row_offset=$2',[batch,offset])).rows[0];
-     if(prior){if(prior.university_id!==uni.id||prior.payload_hash!==digest||!Array.isArray(prior.destinations)||prior.destinations.length!==raw.length||prior.destinations.some(v=>!['d1','neon','supabase'].includes(String(v))))throw new McqError(409,'Import changed after its plan was saved. Resume with the original rows.');return prior.destinations as Source[]}
+     if(prior){if(prior.university_id!==uni.id||prior.payload_hash!==digest||!Array.isArray(prior.destinations)||prior.destinations.length!==raw.length||prior.destinations.some(v=>!['d1','neon','supabase','turso'].includes(String(v))))throw new McqError(409,'Import changed after its plan was saved. Resume with the original rows.');return prior.destinations as Source[]}
      await db.query('INSERT INTO boardly_mcq.unified_import_daily(utc_day,d1_reserved) VALUES($1,0) ON CONFLICT DO NOTHING',[day]);
      const reserved=positive((await db.query('SELECT d1_reserved FROM boardly_mcq.unified_import_daily WHERE utc_day=$1 FOR UPDATE',[day])).rows[0]?.d1_reserved);
-     const destinations=distribute(raw.map(r=>r.index),cap-reserved);
+     const destinations=distribute(raw.map(r=>r.index),cap-reserved,tursoEnabled(this.env));
      await db.query('UPDATE boardly_mcq.unified_import_daily SET d1_reserved=d1_reserved+$2 WHERE utc_day=$1',[day,destinations.filter(d=>d==='d1').length]);
      await db.query('INSERT INTO boardly_mcq.unified_import_chunks(batch_id,row_offset,university_id,payload_hash,destinations) VALUES($1,$2,$3,$4,$5::jsonb)',[batch,offset,uni.id,digest,JSON.stringify(destinations)]);
      return destinations;
@@ -113,8 +119,9 @@ export class UnifiedPg {
    await db.query('INSERT INTO boardly_mcq.banks(id,name,university_slug,canonical_university_id) VALUES($1,$2,$3,$4) ON CONFLICT(canonical_university_id) DO NOTHING',[id,uni.name,uni.slug,uni.id]);
    const stored=(await db.query('SELECT id FROM boardly_mcq.banks WHERE canonical_university_id=$1',[uni.id])).rows[0];if(!stored)throw new McqError(503,'Bank creation could not be confirmed.');return String(stored.id)
  }
- async importRows(p:Provider,uni:Identity,batch:string,raw:IndexedRow[]){
+ async importRows(p:UnifiedProvider,uni:Identity,batch:string,raw:IndexedRow[]){
    if(raw.length===0)return;
+   if(p==='turso'){await this.turso().importRows(uni,batch,raw);clearUnifiedSummary();return;}
    const entries=await Promise.all(raw.map(async r=>({id:await extId(p,uni.id,batch,r.index),...parseMcq(r.input)})));
    await this.run(p,async db=>{
      const id=await this.ensureBank(db,p,uni);
@@ -126,6 +133,7 @@ export class UnifiedPg {
  }
  async edit(id:string,uni:Identity,input:QuestionInput){
    const p=providerOf(id);if(!p)throw new McqError(400,'Invalid external question.');
+   if(p==='turso'){const result=await this.turso().edit(id,uni,input);clearUnifiedSummary();return result;}
    const q=parseMcq(input);await this.run(p,async db=>{
      const target=await this.ensureBank(db,p,uni);
      const r=await db.query(`UPDATE boardly_mcq.mcqs m SET university_id=$2,university_slug=$3,subject=$4,topic=$5,question=$6,option_a=$7,option_b=$8,option_c=$9,option_d=$10,correct_answer=$11,explanation=$12,difficulty=$13,updated_at=now()
@@ -133,13 +141,13 @@ export class UnifiedPg {
    });clearUnifiedSummary();return (await this.byIds([id]))[0]
  }
  async moveIds(ids:string[],uni:Identity){
-   await Promise.all(PG.map(p=>{const list=ids.filter(id=>providerOf(id)===p);if(!list.length)return Promise.resolve();return this.run(p,async db=>{
+   await Promise.all(this.requested(ids).map(p=>{const list=ids.filter(id=>providerOf(id)===p);if(!list.length)return Promise.resolve();if(p==='turso')return this.turso().moveIds(list,uni);return this.run(p,async db=>{
      const target=await this.ensureBank(db,p,uni);
      const r=await db.query('UPDATE boardly_mcq.mcqs m SET university_id=$2,university_slug=$3,updated_at=now() WHERE m.id=ANY($1::text[]) AND EXISTS(SELECT 1 FROM boardly_mcq.banks b WHERE b.id=m.university_id AND b.canonical_university_id IS NOT NULL)',[list,target,uni.slug]);
      if(r.rowCount!==new Set(list).size)throw new McqError(409,'Some selected questions were not found.');
    })}));clearUnifiedSummary()
  }
  async deleteIds(ids:string[]){
-   await Promise.all(PG.map(p=>{const list=ids.filter(id=>providerOf(id)===p);if(!list.length)return Promise.resolve();return this.run(p,async db=>{await db.query('DELETE FROM boardly_mcq.mcqs m USING boardly_mcq.banks b WHERE b.id=m.university_id AND b.canonical_university_id IS NOT NULL AND m.id=ANY($1::text[])',[list])})}));clearUnifiedSummary()
+   await Promise.all(this.requested(ids).map(p=>{const list=ids.filter(id=>providerOf(id)===p);if(!list.length)return Promise.resolve();if(p==='turso')return this.turso().deleteIds(list);return this.run(p,async db=>{await db.query('DELETE FROM boardly_mcq.mcqs m USING boardly_mcq.banks b WHERE b.id=m.university_id AND b.canonical_university_id IS NOT NULL AND m.id=ANY($1::text[])',[list])})}));clearUnifiedSummary()
  }
 }

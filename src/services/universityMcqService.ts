@@ -61,7 +61,7 @@ export interface ResumableImportState {
   universityId: string;
   batchId?: string;
   storageMode?: 'unified-v1';
-  storage?: {d1:number;neon:number;supabase:number};
+  storage?: {d1:number;neon:number;supabase:number;turso?:number};
   defaultSubject: string;
   defaultTopic: string;
   rows: ParsedImportMcqRow[];
@@ -2217,7 +2217,7 @@ export async function runChunkedMcqImport(options: {
         skippedCount?: number;
         errors?: Array<{ row?: number; rowNumber?: number; message?: string; reason?: string }>;
         rowErrors?: Array<{ row?: number; rowNumber?: number; message?: string; reason?: string }>;
-        storage?: {d1:number;neon:number;supabase:number};
+        storage?: {d1:number;neon:number;supabase:number;turso?:number};
       }>('/api/mcqs/import-chunk', {
         method: 'POST',
         body: JSON.stringify({
@@ -2252,9 +2252,9 @@ export async function runChunkedMcqImport(options: {
       }
       if(state.storageMode==='unified-v1'){
         const split=response.storage;
-        if(!split||[split.d1,split.neon,split.supabase].some(n=>!Number.isSafeInteger(n)||n<0)||split.d1+split.neon+split.supabase!==importedInChunk)return {completed:false,state,error:'Combined import was not confirmed. Resume to retry safely.'};
+        if(!split||[split.d1,split.neon,split.supabase,split.turso??0].some(n=>!Number.isSafeInteger(n)||n<0)||split.d1+split.neon+split.supabase+(split.turso??0)!==importedInChunk)return {completed:false,state,error:'Combined import was not confirmed. Resume to retry safely.'};
         const old=state.storage||{d1:0,neon:0,supabase:0};
-        state.storage={d1:old.d1+split.d1,neon:old.neon+split.neon,supabase:old.supabase+split.supabase};
+        state.storage={d1:old.d1+split.d1,neon:old.neon+split.neon,supabase:old.supabase+split.supabase,...(split.turso!==undefined||old.turso!==undefined?{turso:(old.turso??0)+(split.turso??0)}:{})};
       }
       state.importedCount += importedInChunk;
       state.failedCount += failedInChunk;

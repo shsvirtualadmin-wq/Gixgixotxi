@@ -13,6 +13,18 @@ const { outputFiles } = await build({
   plugins: [{
     name: 'local-admin-test-fixture',
     setup(plugin) {
+      plugin.onResolve({filter:/^@libsql\/client\/web$/},()=>({path:'turso',namespace:'test-turso'}));
+      plugin.onLoad({filter:/.*/,namespace:'test-turso'},()=>({contents:`
+        export const createClient=(config)=>({
+          close(){},
+          async transaction(mode){
+            if(mode==='write'&&config.authToken==='fixture-read')throw Error('read-only authorization denied');
+            const db=globalThis.__boardlyTursoFixture;if(!db)throw Error('Missing Turso fixture');db.exec(mode==='write'?'BEGIN IMMEDIATE':'BEGIN');
+            let closed=false;
+            return {async execute({sql,args}){const stmt=db.prepare(sql);if(/^SELECT/i.test(sql))return {rows:stmt.all(...args),rowsAffected:0};return {rows:[],rowsAffected:Number(stmt.run(...args).changes)}},async commit(){db.exec('COMMIT');closed=true},async rollback(){if(!closed){db.exec('ROLLBACK');closed=true}},close(){}};
+          }
+        });
+      `}));
       plugin.onResolve({ filter: /^pg$/ }, () => ({path:'pg',namespace:'test-pg'}));
       plugin.onLoad({filter:/.*/,namespace:'test-pg'},()=>({contents: `
         export class Client {
@@ -146,4 +158,27 @@ test('same ordinary university routes distribute new imports across three databa
   const exportPage=await call('/api/mcqs/export?university_id=uni_nust_net&limit=120','GET',undefined,true);assert.equal(exportPage.data.mcqs.length,101);
   const ext=all.find(q=>q.id.startsWith('ext-neon-q-'));
   const edit=await call('/api/mcqs/'+ext.id,'PATCH',{question:'Edited'},true);assert.equal(edit.status,200,JSON.stringify(edit.data));assert.equal(edit.data.mcq.id,ext.id);
+  const turso=new DatabaseSync(':memory:');
+  turso.exec(readFileSync('cloudflare/mcq-turso/0001_unified_mcqs.sql','utf8'));
+  globalThis.__boardlyTursoFixture=turso;t.after(()=>{turso.close();delete globalThis.__boardlyTursoFixture});
+  env.MCQ_TURSO_DATABASE_URL='https://boardly-mcq-bank-shsvirtualadmin-wq.aws-ap-southeast-1.turso.io';env.MCQ_TURSO_READ_TOKEN='fixture-read';env.MCQ_TURSO_WRITE_TOKEN='fixture-write';
+  env.MCQ_TURSO_PREFLIGHT='1';
+  const stageStatus=await call('/api/mcqs/storage-status');assert.equal(stageStatus.data.tursoPreflight,'passed');assert.equal(stageStatus.data.total,101);
+  assert.equal(turso.prepare('SELECT COUNT(*) n FROM mcq_banks').get().n,0);
+  turso.exec("UPDATE storage_gate SET state='active'");env.MCQ_TURSO_PREFLIGHT='0';env.MCQ_TURSO_ENABLED='1';
+  const newRows=rows.map(r=>({...r,question:r.question+' 4th store'}));
+  const fourth=await call('/api/mcqs/import-chunk','POST',{...body,batch_id:'fourth-worker-fixture',rows:newRows},true);
+  assert.equal(fourth.status,200,JSON.stringify(fourth.data));assert.deepEqual(fourth.data.storage,{d1:20,neon:20,supabase:20,turso:40});
+  assert.equal(fourth.data.universityMcqCount,201);
+  const fourStatus=await call('/api/mcqs/storage-status');
+  assert.deepEqual(fourStatus.data.stores.map(s=>s.total),[41,60,60,40]);assert.equal(fourStatus.data.total,201);
+  const tursoDraw=await call('/api/mcqs?university=nust&sampling=fresh&limit=200');assert.equal(tursoDraw.status,200);assert.equal(tursoDraw.data.total,201);
+  const question=tursoDraw.data.mcqs.find(q=>q.id.startsWith('ext-turso-q-'));assert.ok(question);assert.equal(question.correct_answer,undefined);
+  const tursoCheck=await call('/api/mcqs/verify','POST',{questionIds:[question.id]});assert.equal(tursoCheck.data.results[question.id].correctAnswer,'B');
+  const tursoEdit=await call('/api/mcqs/'+question.id,'PATCH',{question:'Turso edit'},true);assert.equal(tursoEdit.status,200);assert.equal(tursoEdit.data.mcq.id,question.id);
+  // Previous manifest remains unchanged after the fourth provider is enabled.
+  // Retry an unchanged pre-fourth chunk after a lost response, not edited data.
+  const exportedFour=await call('/api/mcqs/export?university_id=uni_nust_net&limit=220','GET',undefined,true);
+  assert.equal(exportedFour.data.mcqs.length,201);assert.ok(exportedFour.data.mcqs.some(q=>q.id===question.id));
+
 });
