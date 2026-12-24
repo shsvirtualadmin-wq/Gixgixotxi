@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getMentorConfig,
   type AiMentorId,
@@ -62,6 +62,15 @@ export const AiDrawerSidebar: React.FC<AiDrawerSidebarProps> = ({
   onDeleteChat,
 }) => {
   const [search, setSearch] = useState('');
+  const [docked, setDocked] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+  );
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => setDocked(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const dragX0Ref = useRef<number | null>(null);
   const dragDxRef = useRef<number>(0);
@@ -92,8 +101,8 @@ export const AiDrawerSidebar: React.FC<AiDrawerSidebarProps> = ({
     <div
       className={`bai-ov l${open ? ' on' : ''}`}
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
+      role={docked ? "complementary" : "dialog"}
+      aria-modal={docked ? undefined : true}
       aria-label="Boardly AI menu"
     >
       <div
@@ -101,6 +110,7 @@ export const AiDrawerSidebar: React.FC<AiDrawerSidebarProps> = ({
         className="bai-dr"
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => {
+          if (docked) return;
           const target = e.target as HTMLElement;
           if (target.closest('input, .bai-rl')) return;
           dragX0Ref.current = e.clientX;

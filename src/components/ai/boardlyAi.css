@@ -2488,3 +2488,241 @@
   .bai-root .bai-starters { grid-template-columns: minmax(0, 1fr); }
   .bai-root .bai-starters button { min-height: 44px; }
 }
+
+/* One composer and thread across viewport changes. Phones retain their
+   original bottom input and swipe drawer; wider screens get a workspace. */
+.bai-root .bai-workspace {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bai-root .bai-mobile-actions { display: contents; }
+.bai-root .bai-desktop-actions { display: none; }
+
+@media (min-width: 768px) {
+  .bai-root {
+    --bai-reading-width: 820px;
+    --bai-composer-width: 680px;
+  }
+  .bai-root .bai-app {
+    max-width: none;
+    min-width: 0;
+  }
+  .bai-root .bai-hdr {
+    padding: 12px clamp(18px, 3vw, 32px);
+    border-bottom: 0;
+  }
+  .bai-root .bai-hdr .bai-rb {
+    background: transparent !important;
+    border-color: transparent !important;
+    border-radius: 10px;
+  }
+  .bai-root .bai-hdr .bai-rb.on,
+  .bai-root .bai-hdr .bai-rb:hover {
+    background: var(--in) !important;
+    color: var(--ink) !important;
+  }
+  .bai-root .bai-tmp { font-size: 15px; }
+  .bai-root .bai-workspace { padding-inline: 24px; }
+  .bai-root .bai-msgs {
+    width: 100%;
+    max-width: var(--bai-reading-width);
+    margin-inline: auto;
+    padding: 20px 18px 24px;
+  }
+  .bai-root .bai-bar {
+    position: relative;
+    width: 100%;
+    max-width: var(--bai-composer-width);
+    margin: 0 auto 22px;
+    padding: 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  .bai-root .bai-bar:focus-within { border-color: var(--ac); }
+  .bai-root .bai-cm {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+  .bai-root .bai-row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+    align-items: end;
+    gap: 5px;
+  }
+  .bai-root .bai-row textarea {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+    min-height: 56px;
+    padding: 5px 8px 12px;
+    font-size: 16px;
+  }
+  .bai-root .bai-row > button:first-child { grid-column: 1; grid-row: 2; }
+  .bai-root .bai-row > button:nth-of-type(2) { grid-column: 3; grid-row: 2; }
+  .bai-root .bai-row > .bai-send { grid-column: 4; grid-row: 2; }
+  .bai-root .bai-bar:has(.bai-row):not(:has(.bai-lim)) .bai-mline {
+    position: absolute;
+    bottom: 10px;
+    left: 60px;
+    right: 110px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: flex-start;
+  }
+  .bai-root .bai-mline { flex-wrap: wrap; }
+  .bai-root .bai-bar:has(.bai-row):not(:has(.bai-lim)) .bai-chip {
+    background: transparent !important;
+    border: 1px solid var(--line);
+  }
+  .bai-root .bai-home .bai-workspace {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .bai-root .bai-home .bai-msgs {
+    flex: none;
+    overflow: visible;
+    margin-block: auto 0;
+    padding: 18px 0 22px;
+  }
+  .bai-root .bai-home .bai-empty {
+    width: 100%;
+    max-width: var(--bai-composer-width);
+    margin: 0 auto;
+    padding: 0;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 10px;
+  }
+  .bai-root .bai-home .bai-empty h1 {
+    font-size: clamp(29px, 3.5vw, 40px);
+    font-weight: 750;
+    letter-spacing: -.04em;
+  }
+  .bai-root .bai-home .bai-ring { width: 48px; height: 48px; }
+  .bai-root .bai-home .bai-ring b { inset: 7px; font-size: 18px; }
+  .bai-root .bai-home .bai-tag {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .bai-root .bai-home .bai-bar { flex-shrink: 0; margin-bottom: 0; }
+  .bai-root .bai-mobile-actions { display: none; }
+  .bai-root .bai-desktop-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: none;
+    width: 100%;
+    max-width: var(--bai-composer-width);
+    margin: 14px auto auto;
+    padding-bottom: 24px;
+    gap: 5px;
+  }
+  .bai-root .bai-desktop-actions .bai-starters {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin: 0;
+    gap: 7px;
+  }
+  .bai-root .bai-desktop-actions .bai-starters button {
+    min-height: 36px;
+    padding: 8px 13px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
+    background: transparent;
+    color: var(--mut);
+  }
+  .bai-root .bai-desktop-actions .bai-starters button:hover { color: var(--ink); }
+  .bai-root .bai-desktop-actions .bai-starters button span { display: none; }
+  .bai-root .bai-desktop-actions .bai-history-link { font-size: 13px; font-weight: 500; }
+  @media (max-height: 580px) {
+    .bai-root .bai-home .bai-empty { grid-template-columns: minmax(0, 1fr); }
+    .bai-root .bai-home .bai-msgs { padding-block: 6px 14px; }
+    .bai-root .bai-desktop-actions { margin-top: 10px; padding-bottom: 12px; }
+  }
+}
+
+/* Dock the same saved-chat sidebar on laptop and landscape tablet.
+   Smaller iPads keep the swipe drawer so it never crowds their composer. */
+@media (min-width: 1024px) {
+  .bai-root { --bai-sidebar-width: 290px; }
+  .bai-root .bai-app {
+    transition: margin-left .32s ease, width .32s ease;
+  }
+  .bai-root.bai-so .bai-app {
+    width: calc(100% - var(--bai-sidebar-width));
+    margin-left: var(--bai-sidebar-width);
+    transform: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .bai-root .bai-ov.l {
+    right: auto;
+    width: var(--bai-sidebar-width);
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .bai-root .bai-dr {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    height: 100%;
+    padding-top: calc(14px + env(safe-area-inset-top, 0px));
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg);
+    touch-action: auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bai-root .bai-dr {
+    background: color-mix(in srgb, var(--bg) 97%, var(--ink));
+    overflow-y: auto;
+  }
+  .bai-root .bai-dr > :not(.bai-rl) { flex-shrink: 0; }
+  .bai-root .bai-dr .bai-dh { gap: 10px; padding-bottom: 14px; }
+  .bai-root .bai-dr .bai-dh b { font-size: 18px; }
+  .bai-root .bai-dr .bai-dav { width: 34px; height: 34px; font-size: 16px; }
+  .bai-root .bai-dr .bai-dn { grid-template-columns: 1fr; gap: 3px; }
+  .bai-root .bai-dr .bai-tl {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    height: 42px;
+    padding: 0 12px !important;
+    border-radius: 10px;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .bai-root .bai-dr .bai-tl.on,
+  .bai-root .bai-dr .bai-tl:hover {
+    background: var(--in) !important;
+    color: var(--ink) !important;
+  }
+  .bai-root .bai-dr .bai-ds { border-radius: 12px; }
+  .bai-root .bai-dr .bai-cc-box { padding: 10px 12px; border-radius: 14px; }
+  .bai-root .bai-dr .bai-ccn b { font-size: 24px; }
+  .bai-root .bai-dr .bai-rc { margin-top: 20px; }
+  .bai-root .bai-dr .bai-rl { min-height: 56px; }
+  .bai-root .bai-dr .bai-ft { border-top: 1px solid var(--line); }
+  .bai-root .bai-dr .bai-nc { height: 42px; padding-inline: 12px !important; font-size: 13px; border-radius: 12px; }
+}
+@media (min-width: 768px) and (pointer: coarse) {
+  .bai-root .bai-desktop-actions .bai-starters button { min-height: 44px; }
+}

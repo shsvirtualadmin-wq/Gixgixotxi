@@ -1232,6 +1232,28 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
 
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && !isOutOfCredits;
 
+  const isEmptyChat = visibleMessages.length === 0 && !sending;
+  const emptyChatActions = (
+    <>
+      {!draft.trim() && attachments.length === 0 && !voiceTyping && !voiceCallOpen && !isOutOfCredits && (
+        <div className="bai-starters" role="group" aria-label="Start a study question">
+          {STUDY_STARTERS.map(([label, prompt]) => (
+            <button key={label} type="button" onClick={() => {
+              if (label === 'Quiz me' && mentorId !== 1) handlePickMentor(1);
+              setDraft(prompt);
+              textareaRef.current?.focus();
+            }}>
+              {label}<span aria-hidden="true">↗</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" className="bai-history-link" onClick={() => setDrawerOpen(true)}>
+        <BaiIcon name="search" size={16} /> Search saved chats
+      </button>
+    </>
+  );
+
   const content = (
     <div
       className={`bai-root${drawerOpen ? ' bai-so' : ''}`}
@@ -1271,14 +1293,14 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         }}
       />
 
-      {/* Main phone-first column */}
-      <div className="bai-app">
+      {/* Responsive conversation workspace; composer state is shared at every width. */}
+      <div className={`bai-app${isEmptyChat ? ' bai-home' : ''}`}>
         <header className="bai-hdr">
           <button
             type="button"
             className="bai-rb"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open chat history and settings"
+            onClick={() => setDrawerOpen((open) => !open)}
+            aria-label={drawerOpen ? "Close chat history and settings" : "Open chat history and settings"}
             aria-expanded={drawerOpen}
             title="Chat history and settings"
           >
@@ -1311,9 +1333,10 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         </header>
 
 
+        <div className="bai-workspace">
         {/* Chat area or empty state */}
         <div ref={msgsScrollRef} className="bai-msgs">
-          {visibleMessages.length === 0 && !sending ? (
+          {isEmptyChat ? (
             <div className="bai-empty">
               <div className="bai-ring">
                 <svg viewBox="0 0 104 104" aria-hidden="true">
@@ -1339,22 +1362,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                   ? ` · Memory (${activeMemoryTexts.length})`
                   : ''}
               </span>
-              {!draft.trim() && attachments.length === 0 && !voiceTyping && !voiceCallOpen && !isOutOfCredits && (
-                <div className="bai-starters" role="group" aria-label="Start a study question">
-                  {STUDY_STARTERS.map(([label, prompt]) => (
-                    <button key={label} type="button" onClick={() => {
-                      if (label === 'Quiz me' && mentorId !== 1) handlePickMentor(1);
-                      setDraft(prompt);
-                      textareaRef.current?.focus();
-                    }}>
-                      {label}<span aria-hidden="true">↗</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button type="button" className="bai-history-link" onClick={() => setDrawerOpen(true)}>
-                <BaiIcon name="search" size={16} /> Search saved chats
-              </button>
+              <div className="bai-mobile-actions">{emptyChatActions}</div>
             </div>
           ) : (
             <>
@@ -1472,7 +1480,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           )}
         </div>
 
-        {/* Bottom floating capsule composer */}
+        {/* Phone bottom composer / centered workspace composer on larger screens */}
         <div className="bai-bar">
           <div className="bai-mline">
             <button
@@ -1651,6 +1659,8 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               </div>
             )}
           </div>
+        </div>
+        {isEmptyChat && <div className="bai-desktop-actions">{emptyChatActions}</div>}
         </div>
       </div>
 
