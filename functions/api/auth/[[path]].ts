@@ -1,3 +1,4 @@
+import { AuthRateLimitUnavailable, D1AuthRateLimitStore } from '../../_utils/d1AuthRateLimitStore';
 import { d1AuthQuotaResponse, isD1DailyQuotaError } from '../../_utils/d1QuotaAvailability';
 import { claimActiveSignIn, isSupersededSignIn, readActiveSignIn, signedAuthTime } from '../../_utils/singleDeviceSignIn';
 import { requireSuperAdmin } from '../../_utils/adminRoleGate';
@@ -2033,6 +2034,7 @@ export async function handleAuthApiRequest(
 
   const db: RewardsD1Database = opts.dbOverride || env?.DB || getSharedLocalD1Database();
   await ensureEmailVerificationD1Schema(db);
+  const loginRates = new D1AuthRateLimitStore(db, LOGIN_RATE_LIMIT_WINDOW_MS);
 
   if (subPath === 'health' && request.method === 'GET') {
     const caller = await resolveCurrentUser({
@@ -4552,38 +4554,8 @@ export async function handleAuthApiRequest(
     const ipRateKey = `ip:${await hashIdentifier(secret, 'login_ip', clientIp)}`;
     const idRateKey = `id:${await hashIdentifier(secret, 'login_id', normalizedIdentifier || 'empty')}`;
 
-    const checkRateLimit = async (key: string): Promise<boolean> => {
-      const row = await db
-        .prepare('SELECT attempt_count, window_start, locked_until FROM login_rate_limits WHERE rate_key = ?1 LIMIT 1')
-        .bind(key)
-        .first<{ attempt_count: number; window_start: number; locked_until: number }>()
-        .catch(() => null);
-      if (!row) return false;
-      if (row.locked_until && nowMs < Number(row.locked_until)) return true;
-      if (nowMs - Number(row.window_start) > LOGIN_RATE_LIMIT_WINDOW_MS) return false;
-      return Number(row.attempt_count || 0) >= MAX_LOGIN_ATTEMPTS_PER_WINDOW;
-    };
-
-    const recordFailedAttempt = async (key: string): Promise<void> => {
-      const row = await db
-        .prepare('SELECT attempt_count, window_start, locked_until FROM login_rate_limits WHERE rate_key = ?1 LIMIT 1')
-        .bind(key)
-        .first<{ attempt_count: number; window_start: number; locked_until: number }>()
-        .catch(() => null);
-      const expiredWindow = !row || nowMs - Number(row.window_start) > LOGIN_RATE_LIMIT_WINDOW_MS;
-      const nextCount = expiredWindow ? 1 : Number(row.attempt_count || 0) + 1;
-      const nextWindowStart = expiredWindow ? nowMs : Number(row.window_start);
-      const nextLockedUntil =
-        nextCount >= MAX_LOGIN_ATTEMPTS_PER_WINDOW ? nowMs + LOGIN_RATE_LIMIT_WINDOW_MS : 0;
-      await db
-        .prepare(
-          `INSERT OR REPLACE INTO login_rate_limits (rate_key, attempt_count, window_start, locked_until, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5)`
-        )
-        .bind(key, nextCount, nextWindowStart, nextLockedUntil, nowMs)
-        .run()
-        .catch(() => {});
-    };
+    const checkRateLimit = (key: string) => loginRates.limited(key, nowMs, MAX_LOGIN_ATTEMPTS_PER_WINDOW);
+    const recordFailedAttempt = (key: string) => loginRates.record(key, nowMs, MAX_LOGIN_ATTEMPTS_PER_WINDOW);
 
     const [ipLimited, idLimited] = await Promise.all([
       checkRateLimit(ipRateKey),
@@ -4719,11 +4691,7 @@ export async function handleAuthApiRequest(
             401
           );
         }
-        await db
-          .prepare('DELETE FROM login_rate_limits WHERE rate_key = ?1')
-          .bind(idRateKey)
-          .run()
-          .catch(() => {});
+        await loginRates.clear(idRateKey);
 
         const status2fa = await getUserTwoFactorStatusFromD1(db, usernameRow.uid, nowMs);
         if (!status2fa.twoFactorEnabled) {
@@ -4808,11 +4776,7 @@ export async function handleAuthApiRequest(
       }
 
       // Clear failed login counter for this identifier on success
-      await db
-        .prepare('DELETE FROM login_rate_limits WHERE rate_key = ?1')
-        .bind(idRateKey)
-        .run()
-        .catch(() => {});
+      await loginRates.clear(idRateKey);
 
       const resolvedUid = String(toolkitData.localId || usernameRow.uid);
       const devMeta = parseDeviceMetadataFromRequest(request);
@@ -4862,7 +4826,8 @@ export async function handleAuthApiRequest(
           registered: true,
         },
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof AuthRateLimitUnavailable || isD1DailyQuotaError(error)) throw error;
       return jsonResponse(
         { ok: false, error: GENERIC_LOGIN_ERROR, code: 'INVALID_CREDENTIALS' },
         401
@@ -5927,51 +5892,9 @@ export async function handleAuthApiRequest(
   }
 
   // Helper to check and record 2FA verification rate limits (per user & per IP, 15-min lockout after 5 failures)
-  const check2faRateLimit = async (rateKey: string): Promise<boolean> => {
-    const row = await db
-      .prepare(
-        'SELECT attempts, window_start_ms, blocked_until_ms FROM login_rate_limits WHERE rate_key = ?1 LIMIT 1'
-      )
-      .bind(rateKey)
-      .first<{ attempts: number; window_start_ms: number; blocked_until_ms: number | null }>()
-      .catch(() => null);
-    if (!row) return false;
-    if (row.blocked_until_ms && nowMs < Number(row.blocked_until_ms)) return true;
-    if (nowMs - Number(row.window_start_ms) > LOGIN_RATE_LIMIT_WINDOW_MS) return false;
-    return Number(row.attempts || 0) >= MAX_2FA_FAILURES_PER_WINDOW;
-  };
-
-  const record2faFailedAttempt = async (rateKey: string): Promise<number> => {
-    const row = await db
-      .prepare(
-        'SELECT attempts, window_start_ms, blocked_until_ms FROM login_rate_limits WHERE rate_key = ?1 LIMIT 1'
-      )
-      .bind(rateKey)
-      .first<{ attempts: number; window_start_ms: number; blocked_until_ms: number | null }>()
-      .catch(() => null);
-    const expiredWindow = !row || nowMs - Number(row.window_start_ms) > LOGIN_RATE_LIMIT_WINDOW_MS;
-    const nextCount = expiredWindow ? 1 : Number(row.attempts || 0) + 1;
-    const nextWindowStart = expiredWindow ? nowMs : Number(row.window_start_ms);
-    const nextLockedUntil =
-      nextCount >= MAX_2FA_FAILURES_PER_WINDOW ? nowMs + LOGIN_RATE_LIMIT_WINDOW_MS : null;
-    await db
-      .prepare(
-        `INSERT OR REPLACE INTO login_rate_limits (rate_key, attempts, window_start_ms, blocked_until_ms, updated_at_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5)`
-      )
-      .bind(rateKey, nextCount, nextWindowStart, nextLockedUntil, nowMs)
-      .run()
-      .catch(() => {});
-    return nextCount;
-  };
-
-  const clear2faRateLimit = async (rateKey: string): Promise<void> => {
-    await db
-      .prepare('DELETE FROM login_rate_limits WHERE rate_key = ?1')
-      .bind(rateKey)
-      .run()
-      .catch(() => {});
-  };
+  const check2faRateLimit = (key: string) => loginRates.limited(key, nowMs, MAX_2FA_FAILURES_PER_WINDOW);
+  const record2faFailedAttempt = (key: string) => loginRates.record(key, nowMs, MAX_2FA_FAILURES_PER_WINDOW);
+  const clear2faRateLimit = (key: string) => loginRates.clear(key);
 
   // Helper to verify any active 2FA code (TOTP, Email 2FA code, or Backup code) for sensitive actions or login
   const verifyAny2faFactor = async (params: {
@@ -8494,19 +8417,7 @@ export async function handleAuthApiRequest(
       );
     }
 
-    const actionRateRow = await db
-      .prepare(
-        'SELECT attempts, window_start_ms, blocked_until_ms FROM login_rate_limits WHERE rate_key = ?1 LIMIT 1'
-      )
-      .bind(adminActionRateKey)
-      .first<{ attempts: number; window_start_ms: number; blocked_until_ms: number | null }>()
-      .catch(() => null);
-    if (
-      actionRateRow &&
-      ((actionRateRow.blocked_until_ms && nowMs < Number(actionRateRow.blocked_until_ms)) ||
-        (nowMs - Number(actionRateRow.window_start_ms) <= LOGIN_RATE_LIMIT_WINDOW_MS &&
-          Number(actionRateRow.attempts || 0) >= 10))
-    ) {
+    if (await loginRates.limited(adminActionRateKey, nowMs, 10)) {
       return jsonResponse(
         {
           ok: false,
@@ -8786,27 +8697,8 @@ export async function handleAuthApiRequest(
 
     await clear2faRateLimit(adminStepUpFailRateKey);
 
-    // Record per-admin action rate counter
-    const expiredActionWindow =
-      !actionRateRow || nowMs - Number(actionRateRow.window_start_ms) > LOGIN_RATE_LIMIT_WINDOW_MS;
-    const nextActionCount = expiredActionWindow ? 1 : Number(actionRateRow.attempts || 0) + 1;
-    const nextActionWinStart = expiredActionWindow ? nowMs : Number(actionRateRow.window_start_ms);
-    const nextActionBlockedUntil =
-      nextActionCount >= 10 ? nowMs + LOGIN_RATE_LIMIT_WINDOW_MS : null;
-    await db
-      .prepare(
-        `INSERT OR REPLACE INTO login_rate_limits (rate_key, attempts, window_start_ms, blocked_until_ms, updated_at_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5)`
-      )
-      .bind(
-        adminActionRateKey,
-        nextActionCount,
-        nextActionWinStart,
-        nextActionBlockedUntil,
-        nowMs
-      )
-      .run()
-      .catch(() => {});
+    // Atomically record per-admin action rate counter.
+    await loginRates.record(adminActionRateKey, nowMs, 10);
 
     const nowSec = Math.max(1, Math.floor(nowMs / 1000));
     const formattedTimeUtc = new Date(nowMs).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
@@ -9635,6 +9527,7 @@ export const onRequest = async (context: {
     });
   } catch (error) {
     if (isD1DailyQuotaError(error)) return d1AuthQuotaResponse();
+    if (error instanceof AuthRateLimitUnavailable) return jsonResponse({ok:false, code:"AUTH_TEMPORARILY_UNAVAILABLE", error:"Sign-in security checks are temporarily unavailable. Please try again."}, 503, {"Cache-Control":"no-store"});
     throw error;
   }
 };

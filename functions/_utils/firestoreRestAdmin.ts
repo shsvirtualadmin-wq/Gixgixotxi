@@ -3412,7 +3412,25 @@ export class InMemoryD1Database implements RewardsD1Database {
       return all.map((r) => ({ ...r }));
     }
 
-    // 16. login_rate_limits
+    // 16. login_rate_limits. The local adapter exposes the legacy schema
+    // and mirrors the atomic counter SQL for local-only sessions/tests.
+    if (upper === 'PRAGMA TABLE_INFO(LOGIN_RATE_LIMITS)') {
+      return ['rate_key','attempts','window_start_ms','blocked_until_ms','updated_at_ms']
+        .map((name, i) => ({name, pk: i === 0 ? 1 : 0}));
+    }
+    if (upper.startsWith('INSERT INTO LOGIN_RATE_LIMITS') && upper.includes('RETURNING')) {
+      const [key, now, windowMs, max] = args as [string, number, number, number];
+      const old = this.tables.login_rate_limits.get(key);
+      const expired = !old || now - old.window_start_ms > windowMs;
+      const attempts = expired ? 1 : Number(old.attempts || 0) + 1;
+      this.tables.login_rate_limits.set(key, {
+        rate_key:key, attempts, window_start_ms:expired ? now : old!.window_start_ms,
+        blocked_until_ms:Math.max(Number(old?.blocked_until_ms || 0), attempts >= max ? now + windowMs : 0),
+        updated_at_ms:now,
+      });
+      this.saveToDisk();
+      return [{attempts}];
+    }
     if (upper.includes('FROM LOGIN_RATE_LIMITS')) {
       const key = String(args[0] ?? '');
       const row = this.tables.login_rate_limits.get(key);
