@@ -244,7 +244,7 @@ export function AdminHealthPage() {
     }catch(error){
       const d=(error as {data?:{phase?:unknown;status?:unknown;providerHttpStatus?:unknown}})?.data;
       const phases=['configuration','initial_count','initial_group','reader_create','reader_stage','reader_rollback','writer_create','writer_stage','writer_rollback','final_count','final_group','synthetic_fixture','admin_session','firebase_account','admin_verification'];
-      const statuses=['missing_config','gate_closed','same_credentials','permission_denied','provider_http','malformed_response','not_empty','unexpected_permission','network_or_runtime','unavailable'];
+      const statuses=['missing_config','gate_closed','same_credentials','permission_denied','provider_http','malformed_response','not_empty','unexpected_permission','network_or_runtime','invalid_header','runtime_invocation','transport_timeout','transport_redirect','transport_type_error','transport_error','unavailable'];
       if(typeof d?.phase==='string'&&phases.includes(d.phase)&&typeof d?.status==='string'&&statuses.includes(d.status))setAppwriteDiagnostic(d.phase+' / '+d.status+(typeof d.providerHttpStatus==='number'&&Number.isInteger(d.providerHttpStatus)&&d.providerHttpStatus>=400&&d.providerHttpStatus<=599?' / HTTP '+d.providerHttpStatus:''));
       setAppwriteState('failed');
     }

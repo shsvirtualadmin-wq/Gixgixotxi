@@ -9,10 +9,11 @@ let seq=0,calls=0,commits=0,failCommit=false,truncateGroups=false;
 const env={MCQ_APPWRITE_ENDPOINT:'https://sgp.cloud.appwrite.io/v1',MCQ_APPWRITE_PROJECT_ID:'boardly-test',MCQ_APPWRITE_READ_KEY:'fake_reader_only',MCQ_APPWRITE_WRITE_KEY:'fake_scoped_writer',MCQ_APPWRITE_ENABLED:'1'};
 const ok=(x:unknown)=>Response.json(x);
 const fail=(code:number,type:string)=>Response.json({type},{status:code});
-const fetcher:typeof fetch=async(input,init)=>{
+const fetcher:typeof fetch=async function(this:unknown,input,init){
+ assert.equal(this,undefined,'worker-native fetch must have no AppwriteRest receiver');
  calls++;const url=new URL(String(input));
  assert.equal(url.origin,'https://sgp.cloud.appwrite.io');
- assert.equal(init?.redirect,'error');assert.equal(init?.cache,'no-store');
+ assert.equal(init?.redirect,'manual');assert.equal(new Headers(init?.headers).get('cache-control'),'no-store');
  const h=new Headers(init?.headers),key=h.get('x-appwrite-key');assert.equal(h.get('x-appwrite-project'),env.MCQ_APPWRITE_PROJECT_ID);
  const d=init?.body?JSON.parse(String(init.body)):{};const path=url.pathname;
  if(path.endsWith('/rows/query')){
@@ -69,6 +70,11 @@ const ownerStage={...env,MCQ_APPWRITE_ENABLED:'0',MCQ_APPWRITE_PREFLIGHT:'1'};
 assert.deepEqual(await appwriteOwnerDiagnostic(ownerStage,async()=>Response.json({secret:'private'}, {status:403})),{ok:false,phase:'initial_count',status:'permission_denied',httpStatus:403});
 assert.deepEqual(await appwriteOwnerDiagnostic(ownerStage,async()=>Response.json({rows:[{count:0}]})),{ok:false,phase:'initial_count',status:'malformed_response'});
 assert.deepEqual(await appwriteOwnerDiagnostic({...ownerStage,MCQ_APPWRITE_READ_KEY:undefined},fetcher),{ok:false,phase:'configuration',status:'missing_config'});
+assert.deepEqual(await appwriteOwnerDiagnostic({...ownerStage,MCQ_APPWRITE_READ_KEY:'reader-key\n'},fetcher),{ok:false,phase:'configuration',status:'invalid_header'});
+assert.deepEqual(await appwriteOwnerDiagnostic(ownerStage,async()=>{throw new TypeError('Illegal invocation private detail');}),{ok:false,phase:'initial_count',status:'runtime_invocation'});
+assert.deepEqual(await appwriteOwnerDiagnostic(ownerStage,async()=>{throw new DOMException('private detail','TimeoutError');}),{ok:false,phase:'initial_count',status:'transport_timeout'});
+
+assert.deepEqual(await appwriteOwnerDiagnostic(ownerStage,async()=>new Response(null,{status:302,headers:{Location:'https://external.invalid'}})),{ok:false,phase:'initial_count',status:'transport_redirect'});
 const inactive=new AppwriteMcqStore(createAppwriteConnection(stage,fetcher));await assert.rejects(inactive.groups(),(e:any)=>e instanceof McqError&&e.status===503);
 assert.throws(()=>createAppwriteConnection({...env,MCQ_APPWRITE_ENDPOINT:'https://cloud.appwrite.io.example.com/v1'},fetcher));
 const s=new AppwriteMcqStore(createAppwriteConnection(env,fetcher)),uni={id:'nust',slug:'nust',name:'NUST'};

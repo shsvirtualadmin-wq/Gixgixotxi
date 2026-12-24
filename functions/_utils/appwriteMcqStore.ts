@@ -21,6 +21,18 @@ const maxMutation=100; // Appwrite Free transaction limit
 const serviceUnavailable=()=>new McqError(503,'Appwrite question storage temporarily unavailable. Retry the same request.');
 export const appwriteEnabled=(env:AppwriteMcqEnv)=>env.MCQ_APPWRITE_ENABLED==='1';
 class RestFailure extends Error {constructor(readonly status:number,readonly kind:string){super('Appwrite REST request failed.');}}
+type TransportStatus='invalid_header'|'runtime_invocation'|'transport_timeout'|'transport_redirect'|'transport_type_error'|'transport_error';
+class TransportFailure extends Error {constructor(readonly status:TransportStatus){super('Appwrite transport failed.');}}
+function validKey(key:unknown):key is string{return typeof key==='string'&&key.length>=8&&/^[!-~]+$/.test(key);}
+function transportStatus(e:unknown):TransportStatus {
+ const name=e instanceof Error?e.name:'';
+ const message=e instanceof Error?e.message:'';
+ if(name==='AbortError'||name==='TimeoutError')return 'transport_timeout';
+ if(/illegal invocation|incompatible receiver/i.test(message))return 'runtime_invocation';
+ if(/header|invalid character/i.test(message))return 'invalid_header';
+ if(/redirect/i.test(message))return 'transport_redirect';
+ return name==='TypeError'?'transport_type_error':'transport_error';
+}
 function endpoint(env:AppwriteMcqEnv){
  try {
   const u=new URL(env.MCQ_APPWRITE_ENDPOINT||'');
@@ -67,10 +79,17 @@ export class AppwriteRest {
  constructor(readonly env:AppwriteMcqEnv,readonly fetcher:Fetch=fetch){this.base=endpoint(env);}
  async request(method:string,path:string,write=false,data?:unknown,overrideKey?:string):Promise<Row>{
   const key=overrideKey??(write?this.env.MCQ_APPWRITE_WRITE_KEY:this.env.MCQ_APPWRITE_READ_KEY);
-  if(!key||key.length<8)throw new McqError(503,'Appwrite private credentials are not configured.');
-  const response=await this.fetcher(this.base+path,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10_000),
-   headers:{'Content-Type':'application/json','Accept':'application/json','X-Appwrite-Project':this.env.MCQ_APPWRITE_PROJECT_ID!,'X-Appwrite-Key':key,'X-Appwrite-Response-Format':'2.8.0'},
-   ...(data!==undefined?{body:JSON.stringify(data)}:{})});
+  if(!validKey(key))throw new TransportFailure('invalid_header');
+  // In Workers, native fetch is a WebIDL global and MUST NOT be invoked as
+  // an AppwriteRest method (illegal receiver). Match the working bare Convex
+  // fetch transport, reject redirects and disable provider-side read caching.
+  const fetcher=this.fetcher;
+  let response:Response;
+  try{response=await fetcher(this.base+path,{method,redirect:'manual',signal:AbortSignal.timeout(10_000),
+   headers:{'Content-Type':'application/json','Accept':'application/json','Cache-Control':'no-store','X-Appwrite-Project':this.env.MCQ_APPWRITE_PROJECT_ID!,'X-Appwrite-Key':key,'X-Appwrite-Response-Format':'2.8.0'},
+   ...(data!==undefined?{body:JSON.stringify(data)}:{})});}
+  catch(e){throw new TransportFailure(transportStatus(e));}
+  if(response.status>=300&&response.status<400)throw new TransportFailure('transport_redirect');
   const payload=await response.json().catch(()=>null) as Row|null;
   if(!response.ok)throw new RestFailure(response.status,typeof payload?.type==='string'?payload.type:'');
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw serviceUnavailable();
@@ -179,11 +198,11 @@ export class AppwriteMcqStore{
 }
 export function createAppwriteConnection(env:AppwriteMcqEnv,fetcher?:Fetch){return new AppwriteRest(env,fetcher);}
 type ProbePhase='configuration'|'initial_count'|'initial_group'|'reader_create'|'reader_stage'|'reader_rollback'|'writer_create'|'writer_stage'|'writer_rollback'|'final_count'|'final_group'|'synthetic_fixture'|'complete';
-type ProbeStatus='passed'|'missing_config'|'gate_closed'|'same_credentials'|'permission_denied'|'provider_http'|'malformed_response'|'not_empty'|'unexpected_permission'|'network_or_runtime';
+type ProbeStatus='passed'|'missing_config'|'gate_closed'|'same_credentials'|'permission_denied'|'provider_http'|'malformed_response'|'not_empty'|'unexpected_permission'|'network_or_runtime'|TransportStatus;
 export type AppwriteProbeResult={ok:boolean;phase:ProbePhase;status:ProbeStatus;httpStatus?:number};
 const failure=(phase:ProbePhase,status:ProbeStatus,httpStatus?:number):AppwriteProbeResult=>({ok:false,phase,status,...(httpStatus===undefined?{}:{httpStatus})});
 const pass:AppwriteProbeResult={ok:true,phase:'complete',status:'passed'};
-const classify=(phase:ProbePhase,e:unknown):AppwriteProbeResult=>e instanceof RestFailure?
+const classify=(phase:ProbePhase,e:unknown):AppwriteProbeResult=>e instanceof TransportFailure?failure(phase,e.status):e instanceof RestFailure?
  failure(phase,[401,403].includes(e.status)?'permission_denied':'provider_http',e.status>=400&&e.status<=599?e.status:undefined):
  failure(phase,e instanceof McqError?'malformed_response':'network_or_runtime');
 async function emptyProof(c:AppwriteRest,when:'initial'|'final'):Promise<AppwriteProbeResult>{
@@ -210,6 +229,7 @@ export async function appwriteOwnerDiagnostic(env:AppwriteMcqEnv,fetcher?:Fetch)
  if(appwriteEnabled(env)||env.MCQ_APPWRITE_PREFLIGHT!=='1')return failure('configuration','gate_closed');
  if(!env.MCQ_APPWRITE_WRITE_KEY||env.MCQ_APPWRITE_WRITE_KEY.length<8||!env.MCQ_APPWRITE_READ_KEY||env.MCQ_APPWRITE_READ_KEY.length<8)return failure('configuration','missing_config');
  if(env.MCQ_APPWRITE_WRITE_KEY===env.MCQ_APPWRITE_READ_KEY)return failure('configuration','same_credentials');
+ if(!validKey(env.MCQ_APPWRITE_READ_KEY)||!validKey(env.MCQ_APPWRITE_WRITE_KEY))return failure('configuration','invalid_header');
  let c:AppwriteRest;
  try{c=createAppwriteConnection(env,fetcher);}catch{return failure('configuration','missing_config');}
  const first=await emptyProof(c,'initial');if(!first.ok)return first;
