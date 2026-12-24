@@ -120,7 +120,7 @@ export function AiResponsivePanel({
     // When a sidebar closes, its width transition shifts the anchor.
     app?.addEventListener('transitionend', schedule);
 
-    function onOutside(event: Event) {
+    const onOutside = (event: Event) => {
       const target = event.target;
       if (!(target instanceof Node) || panel.contains(target) || getAnchor()?.contains(target)) return;
       // A higher-priority sheet (e.g. the plan upgrade) is still handled by the
@@ -128,7 +128,7 @@ export function AiResponsivePanel({
       if (target instanceof Element && target.closest('.bai-ov.on') && !outer.contains(target)) return;
       outside = true;
       closeRef.current();
-    }
+    };
     document.addEventListener('pointerdown', onOutside, true);
     document.addEventListener('focusin', onOutside, true);
 
