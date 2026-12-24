@@ -1,5 +1,5 @@
 import { requireAdmin, type TokenVerifierFn } from './adminRoleGate';
-import { ExternalMcqStore, McqError, createPgConnection, providerForBank, providers, type Provider, type McqBinding, type McqKV, type PgConnection, type Difficulty } from './externalMcqStore';
+import { ExternalMcqStore, McqError, StagingStorageError, createPgConnection, providerForBank, providers, type Provider, type McqBinding, type McqKV, type PgConnection, type Difficulty } from './externalMcqStore';
 import { resolveConfiguredAuthHmacSecret } from './authHmacSecret';
 import { readStrictAdminSession } from './adminSessionStrict';
 import { DEFAULT_FIREBASE_PROJECT_ID, verifyFirebaseIdToken, type RewardsEnv } from './firestoreRestAdmin';
@@ -39,6 +39,16 @@ async function admin(req:Request,ctx:Context,mutation:boolean){
   if(proof.status!=='verified')throw new McqError(403,'Complete admin verification first.');
   return null;
 }
+// A staging-only, rollback-only check reports no records or credentials. Limit
+// repeated probes per isolate; the preflight never opens the owner-controlled gate.
+const stagingChecks=new Map<Provider,{until:number;result:Promise<boolean>}>();
+function stagingVerified(ctx:Context,p:Provider){
+  const cached=stagingChecks.get(p);
+  if(cached&&cached.until>Date.now())return cached.result;
+  const result=store(ctx,p,true).probe().then(v=>v.state==='staging'&&v.stagingWriteDenied===true).catch(()=>false);
+  stagingChecks.set(p,{until:Date.now()+60_000,result});
+  return result;
+}
 const buckets=new Map<string,{start:number;n:number}>();
 function rate(req:Request,kind:string,limit:number){
   const key=kind+':'+(req.headers.get('CF-Connecting-IP')||'local');
@@ -76,7 +86,10 @@ export async function handleExternalMcqRequest(req:Request,ctx:Context):Promise<
       // or explicit unavailability independently; missing counts are null, never 0.
       const states=await Promise.all(enabled(ctx.env).map(async provider=>{
         try{const banks=await store(ctx,provider).banks();return {provider,status:'available',banks,total:banks.reduce((n,b)=>n+b.question_count,0)}}
-        catch{return {provider,status:'unavailable',banks:null,total:null}}
+        catch(e){
+          const preflight=e instanceof StagingStorageError ? await stagingVerified(ctx,provider):false;
+          return {provider,status:'unavailable',banks:null,total:null,preflight:preflight?'passed':undefined};
+        }
       }));
       const complete=states.every(s=>s.status==='available');
       return json({success:true,enabled:enabled(ctx.env).length>0,complete,providers:states,total:complete?states.reduce((n,s)=>n+(s.total??0),0):null});
@@ -129,6 +142,7 @@ export async function handleExternalMcqRequest(req:Request,ctx:Context):Promise<
     }
     return json({success:false,error:'Unsupported external bank action.'},404);
   }catch(e){
+    if(e instanceof StagingStorageError)return json({success:false,error:'This storage provider is awaiting activation.'},503);
     if(e instanceof McqError)return json({success:false,error:e.message},e.status);
     // Never return SQL/provider error text, connection strings or undefined counts.
     return json({success:false,error:'External question storage is temporarily unavailable. Please retry.'},503);

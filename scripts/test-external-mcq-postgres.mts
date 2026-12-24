@@ -32,6 +32,12 @@ try{
    const res=await handleExternalMcqRequest(new Request('https://boardly.cfd/api/external-mcqs'+path,{method,headers:{'Content-Type':'application/json',...(admin?{Authorization:'Bearer fixture',Origin:'https://boardly.cfd'}:{}),'CF-Connecting-IP':'192.0.2.7'},...(body===undefined?{}:{body:JSON.stringify(body)})}),context);
    return {status:res.status,data:await res.json()};
  };
+ // Public directory safely verifies a staging binding without opening the gate.
+ await n.db.exec("RESET ROLE; UPDATE boardly_mcq.storage_gate SET state='staging',provider=NULL; SET ROLE boardly_mcq_runtime;");
+ const staged=await request('/directory');assert.equal(staged.data.providers[0].preflight,'passed');assert.equal(staged.data.providers[0].total,null);
+ assert.equal((await request('/admin/banks','POST',{provider:'neon',slug:'nust-extra',name:'NUST Additional',university_slug:'nust'},true)).status,503);
+ assert.equal(await n.db.query('SELECT count(*) n FROM boardly_mcq.banks').then(r=>Number(r.rows[0].n)),0);
+ await n.db.exec("RESET ROLE; UPDATE boardly_mcq.storage_gate SET state='active',provider='neon'; SET ROLE boardly_mcq_runtime;");
  let r=await request('/admin/banks','POST',{provider:'neon',slug:'nust-extra',name:'NUST Additional',university_slug:'nust'});assert.equal(r.status,403);
  r=await request('/admin/banks','POST',{provider:'neon',slug:'nust-extra',name:'NUST Additional',university_slug:'nust'},true);assert.equal(r.status,201,JSON.stringify(r.data));const nid=r.data.bank.id;
  r=await request('/admin/banks','POST',{provider:'supabase',slug:'fast-extra',name:'FAST Additional',university_slug:'fast'},true);assert.equal(r.status,201,JSON.stringify(r.data));const sid=r.data.bank.id;

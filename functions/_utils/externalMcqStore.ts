@@ -8,6 +8,7 @@ export interface PgSession {
 export interface PgConnection { transaction<T>(fn:(db:PgSession)=>Promise<T>):Promise<T> }
 export interface McqBinding { connectionString:string }
 export interface McqKV { get(key:string,type:'json'):Promise<unknown>; put(key:string,value:string,opts:{expirationTtl:number}):Promise<void> }
+export class StagingStorageError extends Error {}
 export class McqError extends Error {
   constructor(readonly status:number,message:string){super(message)}
 }
@@ -92,8 +93,15 @@ async function questionId(provider:Provider,bankId:string,batch:string,index:num
 }
 function assertScope(provider:Provider,id:string){if(providerForBank(id)!==provider)throw new McqError(400,'Bank belongs to another provider.')}
 async function active(db:PgSession,provider:Provider){
-  const {rows}=await db.query<{state:string;provider:string}>('SELECT state,provider FROM boardly_mcq.storage_gate WHERE singleton=true');
-  if(rows.length!==1 || rows[0].state!=='active'||rows[0].provider!==provider)throw new McqError(503,'This storage provider is not active.');
+  const {rows}=await db.query<{state:string;provider:string;restricted:boolean}>(`SELECT state,provider,
+    current_user='boardly_mcq_runtime' AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolbypassrls
+    AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=pg_roles.oid)
+    AND NOT has_table_privilege(current_user,'boardly_mcq.storage_gate','UPDATE')
+    AND row_security_active('boardly_mcq.mcqs') AS restricted
+    FROM boardly_mcq.storage_gate CROSS JOIN pg_roles WHERE singleton=true AND rolname=current_user`);
+  if(rows.length!==1 || rows[0].restricted!==true)throw new McqError(503,'Restricted storage connection not verified.');
+  if(rows[0].state==='staging')throw new StagingStorageError('Storage provider is still staging.');
+  if(rows[0].state!=='active'||rows[0].provider!==provider)throw new McqError(503,'This storage provider is not active.');
 }
 async function readBank(db:PgSession,id:string){
   const {rows}=await db.query('SELECT id,name,university_slug,question_count,version,created_at FROM boardly_mcq.banks WHERE id=$1',[id]);

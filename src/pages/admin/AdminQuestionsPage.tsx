@@ -1550,7 +1550,6 @@ export const AdminQuestionsPage: React.FC = () => {
     return (
       <div className="aqb-page-shell">
         <div className="aqb-container">
-        <Link to="/admin/questions/external" className="aqb-glass-card px-4 py-3 block font-semibold">Additional MCQ storage (Neon / Supabase)</Link>
           <AdminQuestionsPageSkeleton />
         </div>
       </div>
@@ -1600,6 +1599,10 @@ export const AdminQuestionsPage: React.FC = () => {
           title="Question bank"
           subtitle={`${universities.length} universities · ${liveCount} live · ${totalBankMcqs.toLocaleString()} MCQs`}
         />
+
+        <Link to="/admin/questions/external" className="aqb-glass-card px-4 py-3 block font-semibold">
+          Import MCQs into Neon / Supabase <span className="block text-xs font-normal text-[var(--text-muted)]">Recommended for large new imports. Keeps existing D1 banks and student login separate.</span>
+        </Link>
 
         {/* 2. Segmented Glass Tabs + Right-End Refresh Icon Button */}
         <div className="aqb-tabs-row">
@@ -1672,8 +1675,8 @@ export const AdminQuestionsPage: React.FC = () => {
                 },
                 {
                   id: 'bulk-import-mcq',
-                  label: 'Bulk import',
-                  description: 'CSV, Google Sheet, or Paste',
+                  label: 'Bulk import to existing D1 bank',
+                  description: 'Uses the shared D1 quota; use additional storage for large imports',
                   icon: <Upload className="w-4 h-4 text-[var(--accent)]" />,
                   onSelect: () => openBulkImportModal(),
                 },
