@@ -84,12 +84,17 @@ test('old built-in ad wording follows the new names without changing custom prom
 });
 
 
-test('rendered plan seals show Plus on one chevron, Pro on two, and unchanged Max', () => {
+test('rendered plan seals show Plus on one chevron, Pro on two, and Max without an orbiting dot', () => {
   const render = (tier: 'pro' | 'plus' | 'max') =>
     renderToStaticMarkup(createElement(PlanSeal, { tier, showLabel: true }));
   assert.match(render('pro'), /Boardly Plus/);
   assert.match(render('pro'), /boardly-seal-p"/);
   assert.match(render('plus'), /Boardly Pro/);
   assert.match(render('plus'), /boardly-seal-c2"/);
-  assert.match(render('max'), /Boardly Max/);
+  const max = render('max');
+  assert.match(max, /Boardly Max/);
+  for (const glyph of ['ring', 'disc', 'shine', 'star', 'm1', 'm2', 'm3']) {
+    assert.ok(max.includes('boardly-seal-' + glyph), 'Max keeps ' + glyph);
+  }
+  assert.doesNotMatch(max, /boardly-seal-orbit/);
 });

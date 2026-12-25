@@ -177,7 +177,7 @@ function renderSealGlyph(tier: PaidPlanSealTier): React.ReactNode {
  * Animated round plan seal matching boardly_plan_badges.html:
  * - Pro: mint gradient disc, slow spinning ring, bobbing chevron
  * - Plus: pink-magenta disc, medium ring, climbing double chevrons
- * - Max: electric indigo shifting disc, fast ring, orbiting dot, 3 climbing chevrons + star
+ * - Max: electric indigo shifting disc, fast ring, 3 climbing chevrons + star
  */
 export const PlanSeal: React.FC<PlanSealProps> = React.memo(function PlanSeal({
   tier,
@@ -203,7 +203,6 @@ export const PlanSeal: React.FC<PlanSealProps> = React.memo(function PlanSeal({
       <i className="boardly-seal-disc" aria-hidden="true" />
       {renderSealGlyph(sealTier)}
       <i className="boardly-seal-shine" aria-hidden="true" />
-      {sealTier === 'max' && <i className="boardly-seal-orbit" aria-hidden="true" />}
     </span>
   );
 
