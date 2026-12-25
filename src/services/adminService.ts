@@ -13,6 +13,7 @@ import {
   orderBy,
   limit,
   writeBatch,
+  runTransaction,
   serverTimestamp,
   Timestamp,
   getCountFromServer,
@@ -95,7 +96,6 @@ import {
   notifyProActivated,
   notifyProRequestRejected,
 } from './emailNotificationService';
-import { adminAdjustKobans } from './kobanService';
 import {
   ENABLE_MULTI_SOURCE_BANK,
   USE_FIRESTORE_QUESTION_READER,
@@ -5014,26 +5014,27 @@ export async function approvePaymentRequest(
   adminEmail: string,
   req: PaymentRequest
 ): Promise<void> {
-  // 1. Update payment request
-  await updateDoc(doc(db, 'paymentRequests', req.id), {
-    status: 'approved',
-    approvedAt: serverTimestamp(),
-    approvedBy: adminEmail,
-  });
-
-  const methodDisplay = formatPaymentMethodLabel(req.method);
-
-  // Personal Pro, Plus, or Max account upgrade / extension:
-  const userRef = doc(db, 'users', req.userId);
-  const [userSnap, plansConfig] = await Promise.all([
-    getDoc(userRef),
-    fetchPlansConfigOnce().catch(() => null),
-  ]);
-  const userData = userSnap.exists() ? userSnap.data() : null;
+  const plansConfig = await fetchPlansConfigOnce().catch(() => null);
+  const paymentRef = doc(db, 'paymentRequests', req.id);
   const nowMs = Date.now();
+  const approved = await runTransaction(db, async tx => {
+  const fresh = await tx.get(paymentRef);
+  if (!fresh.exists() || fresh.data().status !== 'pending') throw new Error('Payment is no longer pending. Refresh the dashboard.');
+  const req = { ...fresh.data(), id: fresh.id } as PaymentRequest;
+  if (!req.userId) throw new Error('Payment has no student account.');
+  const methodDisplay = formatPaymentMethodLabel(req.method);
+  const userRef = doc(db, 'users', req.userId);
+  const userSnap = await tx.get(userRef);
+  if (!userSnap.exists()) throw new Error('Student account no longer exists.');
+  const userData = userSnap.data();
+  if (['admin','superadmin','super_admin'].includes(String(userData.role || '').toLowerCase()) || userData.isSuperAdmin || userData.superAdmin) throw new Error('Payment approval requires a student account.');
+  const bonusKobans = Math.max(0, Math.floor(Number((req as any).bonusKobans) || 0));
+  const walletRef = doc(db, 'wallets', req.userId);
+  const walletSnap = bonusKobans > 0 ? await tx.get(walletRef) : null;
   const existingTier = getPlan(userData, nowMs);
 
-  const rawPlanId = String((req as any).planId || req.plan || 'pro_monthly');
+  const rawPlanId = String((req as any).planId || req.plan || '').trim().toLowerCase();
+  if (!/^(pro|plus|max)(_(monthly|annual))?$/.test(rawPlanId)) throw new Error('Unsupported subscription payment.');
   const parsedTier = getPlanTierFromPlanId(rawPlanId);
   const rawPlanTier = String((req as any).planTier || '').trim().toLowerCase();
   const targetTier: 'pro' | 'plus' | 'max' =
@@ -5070,6 +5071,7 @@ export async function approvePaymentRequest(
       : (req.durationMonths ?? 1) * 30;
   const planName = resolvedPlan.name;
   const pkrAmount = Number(req.amount_pkr ?? req.amount ?? resolvedPlan.price_pkr);
+  if (!Number.isFinite(pkrAmount) || pkrAmount < 0 || !Number.isSafeInteger(baseDurationDays) || baseDurationDays < 1 || baseDurationDays > 3650) throw new Error('Invalid payment amount or duration.');
 
   const currentExpiryRaw =
     targetTier === 'max'
@@ -5091,7 +5093,8 @@ export async function approvePaymentRequest(
   const newExpiryIso = extension.newExpiryIso;
 
   // Record computed newExpiryDate & upgrade metadata on the paymentRequest doc
-  await updateDoc(doc(db, 'paymentRequests', req.id), {
+  tx.update(paymentRef, {
+    status: 'approved', approvedAt: serverTimestamp(), approvedBy: adminEmail,
     newExpiryDate: newExpiryIso,
     planTier: targetTier,
     proCreditDays,
@@ -5131,11 +5134,10 @@ export async function approvePaymentRequest(
     userPlanPayload.maxUntil = null;
   }
 
-  await setDoc(userRef, userPlanPayload, { merge: true });
+  tx.set(userRef, userPlanPayload, { merge: true });
 
-  // Sync plan fields to publicProfiles so plan seals appear immediately everywhere
-  try {
-    await setDoc(
+  // Keep the public badge and private entitlement in the same transaction.
+    tx.set(
       doc(db, 'publicProfiles', req.userId),
       {
         uid: req.userId,
@@ -5151,21 +5153,14 @@ export async function approvePaymentRequest(
       },
       { merge: true }
     );
-  } catch {
-    // Non-fatal
-  }
-
-  // 2b. If a Kobans bonus coupon was redeemed on this payment, credit via normal Kobans path
-  const bonusKobans = Math.max(0, Math.floor(Number((req as any).bonusKobans) || 0));
-  const couponCodeLabel = String((req as any).couponCode || '').trim().toUpperCase();
   if (bonusKobans > 0) {
-    await adminAdjustKobans(
-      adminEmail,
-      req.userId,
-      bonusKobans,
-      `Coupon bonus (${couponCodeLabel || 'COUPON'}) on ${planName}`,
-      req.userEmail || userData?.email
-    );
+    const before = Math.max(0, Math.floor(Number(walletSnap?.data()?.balance) || 0), Math.floor(Number(userData.kobans ?? userData.kobanBalance) || 0));
+    const after = before + bonusKobans;
+    if (!Number.isSafeInteger(after)) throw new Error('Invalid bonus balance.');
+    const ledgerRef = doc(db, 'wallets', req.userId, 'ledger', 'payment_bonus_' + req.id);
+    tx.set(walletRef, { balance: after, updatedAt: serverTimestamp() }, {merge:true});
+    tx.set(userRef, { kobans: after, kobanBalance: after }, {merge:true});
+    tx.set(ledgerRef, { id: ledgerRef.id, type:'grant', amount:bonusKobans, balanceBefore:before, balanceAfter:after, balance_before:before, balance_after:after, reason:'Payment coupon bonus', adminEmail, timestamp:serverTimestamp() });
   }
 
   const tierTitle = getPlanDisplayName(targetTier);
@@ -5179,7 +5174,7 @@ export async function approvePaymentRequest(
       : '';
 
   // 3. Send in-app notification
-  await setDoc(
+  tx.set(
     doc(db, 'notifications', `pro_payment_${req.id}`),
     {
       userId: req.userId,
@@ -5196,6 +5191,11 @@ export async function approvePaymentRequest(
     },
     { merge: true }
   );
+
+  return { req, userData, targetTier, resolvedPlan, planName, pkrAmount, extension, totalDurationDays, proCreditDays, newExpiryIso, methodDisplay };
+  });
+  req = approved.req;
+  const { userData, targetTier, resolvedPlan, planName, pkrAmount, extension, totalDurationDays, proCreditDays, newExpiryIso, methodDisplay } = approved;
 
   await logAdminAction(
     adminEmail,
@@ -5262,15 +5262,12 @@ export async function rejectPaymentRequest(
   reason?: string
 ): Promise<void> {
   const reqRef = doc(db, 'paymentRequests', reqId);
-  const reqSnap = await getDoc(reqRef);
-  const reqData = reqSnap.exists() ? (reqSnap.data() as Partial<PaymentRequest>) : {};
   const cleanReason = reason || 'Invalid transaction ID or payment could not be verified.';
-
-  await updateDoc(reqRef, {
-    status: 'rejected',
-    rejectionReason: cleanReason,
-    reviewedAt: serverTimestamp(),
-    reviewedBy: adminEmail,
+  const reqData = await runTransaction(db, async tx => {
+    const snap = await tx.get(reqRef);
+    if (!snap.exists() || snap.data().status !== 'pending' || snap.data().userId !== targetUid) throw new Error('Payment is no longer pending or the student changed. Refresh the dashboard.');
+    tx.update(reqRef, { status:'rejected', rejectionReason:cleanReason, reviewedAt:serverTimestamp(), reviewedBy:adminEmail });
+    return snap.data() as Partial<PaymentRequest>;
   });
 
   const rawPlanId = String((reqData as any).planId || reqData.plan || 'pro_monthly');
