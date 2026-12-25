@@ -737,8 +737,23 @@ export function UserOverrideDrawer({
             billingCycle: (updates.billingCycle ?? null) as 'monthly' | 'annual' | 'custom' | null,
           }, openVerification)
         : null;
+      const roleUpdates: Partial<UserProfile> = {};
+      if (role !== baselineRole) {
+        Object.assign(roleUpdates, {
+          role: updates.role,
+          isExaminer: updates.isExaminer,
+          isCaptain: updates.isCaptain,
+          customRole: updates.customRole,
+        });
+      }
+      if (isSuspended !== baselineSuspended) {
+        Object.assign(roleUpdates, {
+          suspended: updates.suspended,
+          isSuspended: updates.isSuspended,
+        });
+      }
       const updatedProfile = planResult?.profile ?? await updateUserOverride(
-        adminEmail, user.uid, user.email, updates, previous
+        adminEmail, user.uid, user.email, roleUpdates, previous
       );
       refreshActiveGrants().catch(() => {});
 
