@@ -9,6 +9,8 @@ import { verifyFirebaseIdToken as verifyAdminToken, DEFAULT_FIREBASE_PROJECT_ID 
 import { ensureMcqRollup, type McqRollupRow } from './mcqRollup';
 import { TRENDING_WINDOW_MS, recentCommonsOrderSql, rankRecentCommonsPosts } from '../src/lib/commonsTrending';
 import { canonicalUniversityBankAlias } from '../src/constants/universityTracks';
+import { calculateLinkedPracticeCounts } from '../src/utils/linkedPracticeBanks';
+import type { McqKV } from '../functions/_utils/externalMcqStore';
 import { POST_QUOTA_PREDICATE, POST_QUOTA_COUNTER_SQL, postQuotaBinds } from './postSafety.js';
 import { authorizeUserDirectory } from '../functions/_utils/adminAccessStore';
 import { STORY_LIFETIME, STORY_SQL } from '../src/lib/storyLifetime';
@@ -101,6 +103,7 @@ function r2ResponseBody(object: R2ObjectBody): ReadableStream<Uint8Array> {
 
 export interface Env extends UnifiedEnv {
   DB?: D1Database;
+  MCQ_CACHE?: McqKV;
   R2_BUCKET?: R2Bucket;
   FIREBASE_PROJECT_ID?: string;
   R2_PUBLIC_BASE_URL?: string;
@@ -5663,6 +5666,47 @@ ${[...urls]
         return normalized;
       };
 
+      // Metadata-only linked counts: one compact D1 rollup refresh per cache
+      // interval, shared globally via KV. Never rescan MCQs or query all 49 banks
+      // individually. Native totals remain exact and never include linked rows.
+      const linkedCountProjection = async (
+        universities: D1UniversityRow[],
+        externalGroups: readonly { university_id: string; subject: string; question_count: number }[],
+      ): Promise<Record<string, number> | null> => {
+        const key = 'linked-practice-display-v1';
+        const ttlMs = 10 * 60_000;
+        type Projection = { expiresAt: number; counts: Record<string, number> };
+        const valid = (value: unknown): value is Projection => {
+          const row = value as Projection | null;
+          return !!row && Number.isFinite(row.expiresAt) && row.expiresAt > Date.now() &&
+            !!row.counts && typeof row.counts === 'object' &&
+            Object.values(row.counts).every(count => Number.isSafeInteger(count) && count >= 0);
+        };
+        const mem = getWorkerCached<Projection>(key);
+        if (valid(mem)) return mem.counts;
+        try {
+          const cached = await env.MCQ_CACHE?.get(key, 'json').catch(() => null);
+          if (valid(cached)) {
+            setWorkerCached(key,cached,cached.expiresAt-Date.now());
+            return cached.counts;
+          }
+          // Existing durable aggregate, not the underlying question table.
+          await ensureMcqRollup(env.DB!);
+          const { results } = await env.DB!.prepare(
+            'SELECT university_id, subject, SUM(question_count) AS question_count FROM mcq_bank_rollup GROUP BY university_id, subject'
+          ).all<{ university_id: string; subject: string; question_count: number }>();
+          const counts = calculateLinkedPracticeCounts(universities,[...(results || []),...externalGroups]);
+          const projection: Projection = { expiresAt: Date.now()+ttlMs, counts };
+          setWorkerCached(key,projection,ttlMs);
+          const write = env.MCQ_CACHE?.put(key,JSON.stringify(projection),{expirationTtl:600}).catch(()=>{});
+          if(write) ctx?.waitUntil?.(write);
+          return counts;
+        } catch {
+          // A display-only problem must not interrupt the existing question bank.
+          return null;
+        }
+      };
+
       // ── /api/universities ─────────────────────────────────────────────────
       if (url.pathname.startsWith('/api/universities')) {
         const uniSub = url.pathname.slice('/api/universities'.length).replace(/\/+$/, '') || '/';
@@ -5676,7 +5720,13 @@ ${[...urls]
           const summary=unified?await unified.summary(Boolean(req.headers.get('Authorization'))):null;
           const extCounts=new Map<string,number>();
           for(const r of summary?.groups||[])extCounts.set(r.university_id,(extCounts.get(r.university_id)||0)+r.question_count);
-          const universities=rows.map(r=>({...r,mcq_count:Number(r.mcq_count)+ (extCounts.get(r.id)||0),is_live:Number(r.mcq_count)+(extCounts.get(r.id)||0)>0?1:0}));
+          const nativeUniversities=rows.map(r=>({...r,mcq_count:Number(r.mcq_count)+ (extCounts.get(r.id)||0),is_live:Number(r.mcq_count)+(extCounts.get(r.id)||0)>0?1:0}));
+          const linkedCounts = (!summary || summary.complete)
+            ? await linkedCountProjection(nativeUniversities,summary?.groups || []) : null;
+          const universities = nativeUniversities.map(r=>({...r,
+            ...(linkedCounts && Number.isSafeInteger(linkedCounts[r.id])
+              ? {accessible_mcq_count: r.mcq_count+linkedCounts[r.id]} : {}),
+          }));
           return jsonResponse({ success: true, universities, storageComplete:summary?.complete??true }, 200, {
             ...cors, 'Cache-Control': 'no-store',
           });

@@ -1,5 +1,7 @@
 import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import { useEffect, useId, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
 import { AlertCircle } from 'lucide-react';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import { buildPaperDraws, getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
@@ -603,6 +605,14 @@ export function ConfigureTestSheet({
                 </div>
               )}
             </div>
+
+            {accessiblePracticeCount(university) > university.mcq_count && (
+              <Link to={`/dashboard/practice?practiceMode=quick&university=${encodeURIComponent(university.slug)}`}
+                onClick={onClose}
+                className="mt-4 flex min-h-11 items-center justify-center rounded-2xl border border-[var(--border)] text-sm font-semibold text-[var(--accent-text)]">
+                Browse linked practice questions
+              </Link>
+            )}
 
             {/* Existing error notice (e.g., daily limit or fetch error) */}
             {testError && (

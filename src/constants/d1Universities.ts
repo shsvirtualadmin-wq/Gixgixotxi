@@ -19,6 +19,8 @@ export interface D1UniversityRow {
   logo_url: string;
   sort_order: number;
   mcq_count: number;
+  /** Supplemental practice display only; never use for native ownership or mock scoring. */
+  accessible_mcq_count?: number;
   is_live: number;
   created_at: string;
 }

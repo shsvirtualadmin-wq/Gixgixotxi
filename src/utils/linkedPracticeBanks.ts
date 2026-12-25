@@ -153,3 +153,37 @@ export async function executeLinkedDraws(
   for(let index=result.length-1;index>0;index--){const other=Math.floor(Math.random()*(index+1));[result[index],result[other]]=[result[other],result[index]];}
   return result;
 }
+
+/** Shared subject-rollup projection for the outside bank cards. No question rows
+ * or synthetic ownership records and no summing of accessible totals globally. */
+export function calculateLinkedPracticeCounts(
+  banks: readonly D1UniversityRow[],
+  groups: readonly { university_id: string; subject: string; question_count: number }[],
+): Record<string, number> {
+  const byBank = new Map<string, Map<string, number>>();
+  const known = new Set(banks.map(bank => bank.id));
+  for (const group of groups) {
+    if (!known.has(group.university_id)) continue;
+    const count = Number(group.question_count);
+    if (!Number.isSafeInteger(count) || count <= 0) continue;
+    const subjects = byBank.get(group.university_id) ?? new Map<string, number>();
+    const subject = String(group.subject || 'General');
+    subjects.set(subject, (subjects.get(subject) ?? 0) + count);
+    byBank.set(group.university_id, subjects);
+  }
+  const inventory = new Map(banks.map(bank => [bank.id, Array.from(byBank.get(bank.id) ?? [])
+    .map(([subject, total]) => ({ subject, total, topics: [] }))
+    .sort((a,b) => b.total-a.total || a.subject.localeCompare(b.subject))]));
+  return Object.fromEntries(banks.map(bank => {
+    const subjects = inventory.get(bank.id) ?? [];
+    const linked = linkedSourcePlans(bank, subjects, banks).reduce((sum, plan) =>
+      sum + restrictLinkedInventory(plan, inventory.get(plan.bank.id) ?? []).total, 0);
+    return [bank.id, linked];
+  }));
+}
+
+export function accessiblePracticeCount(bank: Pick<D1UniversityRow,'mcq_count'|'accessible_mcq_count'>): number {
+  const native = Math.max(0, Number(bank.mcq_count) || 0);
+  const combined = Number(bank.accessible_mcq_count);
+  return Number.isSafeInteger(combined) && combined >= native ? combined : native;
+}

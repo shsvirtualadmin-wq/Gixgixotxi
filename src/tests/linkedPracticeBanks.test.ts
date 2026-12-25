@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {D1UniversityRow,D1McqRow} from '../constants/d1Universities';
-import {linkedSourcePlans,restrictLinkedInventory,buildLinkedDraws,executeLinkedDraws,linkedSubjectFamily} from '../utils/linkedPracticeBanks';
+import {linkedSourcePlans,restrictLinkedInventory,buildLinkedDraws,executeLinkedDraws,linkedSubjectFamily,calculateLinkedPracticeCounts,accessiblePracticeCount} from '../utils/linkedPracticeBanks';
 const bank=(slug:string,total:number):D1UniversityRow=>({id:'uni_'+slug,slug,name:slug,logo_url:'',sort_order:1,mcq_count:total,is_live:total>0?1:0,created_at:''});
 const nat=bank('nts-nat',1602),iba=bank('iba-karachi',3811),nust=bank('nust-net',3100),fast=bank('fast-nuces',3080),mdcat=bank('mdcat',2782),kiet=bank('kiet',44);
 const banks=[nat,iba,nust,fast,mdcat,kiet,bank('accа',2892),bank('empty',0)];
@@ -51,4 +51,26 @@ test('science practice shares only science subjects; IELTS and unrelated profess
  assert.deepEqual(plans.map(p=>[p.bank.slug,p.families]),[['nts-nat',['english']],['mdcat',['biology']]]);
  const bio=restrictLinkedInventory(plans[1],[subject('Biology',1087),subject('Physics',746),subject('English',164)]);
  assert.equal(bio.total,1087);
+});
+
+test('outside cards display one combined count without changing native totals',()=>{
+ const ielts=bank('ielts',540);
+ const list=[...banks,ielts];
+ const counts=calculateLinkedPracticeCounts(list,[
+   {university_id:nat.id,subject:'English',question_count:410},
+   {university_id:nat.id,subject:'Quantitative Reasoning',question_count:672},
+   {university_id:nat.id,subject:'Analytical Reasoning',question_count:520},
+   {university_id:iba.id,subject:'Maths',question_count:2235},
+   {university_id:iba.id,subject:'English',question_count:1176},
+   {university_id:iba.id,subject:'Analytical Reasoning',question_count:400},
+   {university_id:iba.id,subject:'Biology',question_count:999},
+   {university_id:kiet.id,subject:'English',question_count:44},
+   {university_id:ielts.id,subject:'Reading',question_count:220},
+ ]);
+ assert.equal(counts[kiet.id],5413);
+ assert.equal(accessiblePracticeCount({...kiet,accessible_mcq_count:kiet.mcq_count+counts[kiet.id]}),5457);
+ assert.equal(kiet.mcq_count,44);
+ assert.equal(counts[ielts.id],0);
+ assert.equal(accessiblePracticeCount(ielts),540);
+ assert.equal(accessiblePracticeCount({...kiet,accessible_mcq_count:1}),44);
 });

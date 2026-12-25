@@ -8,6 +8,7 @@ import {
   markUniversityLogoCached,
   normalizeUniversityLogoUrl,
 } from '@/components/ui/UniversityLogoBox';
+import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
 import { DashboardIcon } from './DashboardIcons';
 import { BANK_CAROUSEL_TAP_HOLD_MS, advanceBankCarousel } from './bankCarouselRotation';
 
@@ -173,7 +174,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
 
   const activeSrc = cleanLogoUrl ? appendLogoRetryQuery(cleanLogoUrl, retryAttempt) : '';
   const shouldAttemptImg = Boolean(activeSrc && !logoFailed);
-  const mcqCount = Number(uni.mcq_count);
+  const mcqCount = accessiblePracticeCount(uni);
   const hasConfirmedCount = Number.isFinite(mcqCount) && mcqCount > 0;
 
   return (
@@ -222,7 +223,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
         <div className="db-n db-d">
           {hasConfirmedCount ? Math.round(mcqCount).toLocaleString('en-US') : '—'}
         </div>
-        <small>{hasConfirmedCount ? 'MCQS' : 'MCQ COUNT UNAVAILABLE'}</small>
+        <small>{hasConfirmedCount ? 'PRACTICE MCQS' : 'MCQ COUNT UNAVAILABLE'}</small>
         <h3 title={uni.name}>{uni.name}</h3>
         <button
           type="button"

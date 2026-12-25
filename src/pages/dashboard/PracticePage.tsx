@@ -5,6 +5,7 @@ import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
 import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import { UniversityPaperPicker } from '@/components/test/UniversityPaperPicker';
+import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
 import { LinkedPracticePanel } from '@/components/test/LinkedPracticePanel';
 import { useState, useEffect, useMemo, useRef, memo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -679,7 +680,7 @@ export function PracticePage() {
                 {!activeD1Uni && <option value="" disabled>{t('settings.targetUniversity')}</option>}
                 {(d1Universities || []).map((u) => (
                   <option key={u.id} value={u.slug}>
-                    {u.name} ({u.mcq_count > 0 ? `${t('dashboard.mcqsCount', { count: formatNumber(u.mcq_count) })} · ${t('common.live')}` : t('common.comingSoon')})
+                    {u.name} ({u.mcq_count > 0 ? `${t('dashboard.mcqsCount', { count: formatNumber(accessiblePracticeCount(u)) })} · ${t('common.live')}` : t('common.comingSoon')})
                   </option>
                 ))}
               </select>
@@ -703,7 +704,7 @@ export function PracticePage() {
                 {activeD1Uni.mcq_count > 0 ? (
                   <>
                     <div className="practice-bank-meta">
-                      <strong className="ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(activeD1Uni.mcq_count) })}</strong>
+                      <strong className="ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(accessiblePracticeCount(activeD1Uni)) })}</strong>
                       <span>{t('dashboard.browseBySubject')}</span>
                     </div>
                     <UniversityPaperPicker bank={activeD1Uni} value={selectedPaperId} onChange={selectPaper}
@@ -864,7 +865,7 @@ export function PracticePage() {
                   <UniversityLogoBox name={bank.name} logoUrl={bank.logo_url} size="md" />
                   <div className="min-w-0 flex-1">
                     <h3 className="practice-card-title">{bank.name}</h3>
-                    {bank.mcq_count > 0 && <p className="practice-muted ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(bank.mcq_count) })}</p>}
+                    {bank.mcq_count > 0 && <p className="practice-muted ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(accessiblePracticeCount(bank)) })}</p>}
                   </div>
                   <span className={bank.mcq_count > 0 ? 'practice-status-live' : 'practice-status-soon'}>
                     {bank.mcq_count > 0 ? t('common.live') : t('common.comingSoon')}
