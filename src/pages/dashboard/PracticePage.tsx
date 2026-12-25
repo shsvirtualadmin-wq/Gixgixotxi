@@ -5,6 +5,7 @@ import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
 import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import { UniversityPaperPicker } from '@/components/test/UniversityPaperPicker';
+import { LinkedPracticePanel } from '@/components/test/LinkedPracticePanel';
 import { useState, useEffect, useMemo, useRef, memo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -733,6 +734,11 @@ export function PracticePage() {
                 ) : (
                   <p className="practice-muted">{t('dashboard.noMcqsForFilter')}</p>
                 )}
+                <LinkedPracticePanel key={activeD1Uni.id} target={activeD1Uni} banks={d1Universities}
+                  inventory={d1SubjectsTree} inventoryReady={!d1LoadingTopics && topicsSnapshot?.bankId === activeD1Uni.id}
+                  disabled={d1LoadingPractice || launching}
+                  onPractice={(rows,title)=>{setD1PracticeTitle(title);setD1PracticeMcqs(rows);setD1PracticeIndex(0);setD1SelectedAnswers({});setD1PracticeOpen(true);}}
+                />
                 <div id="practice-bank-topics" className="practice-bank-topics" hidden={!topicsOpen || activeD1Uni.mcq_count <= 0}>
           {topicsOpen && selectedPaper && (
             <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Topic scope">

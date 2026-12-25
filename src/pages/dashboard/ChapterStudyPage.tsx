@@ -174,7 +174,8 @@ export function ChapterStudyPage() {
   const [params] = useSearchParams();
   const scope = { universityId: params.get('bank')?.trim() || '', subject: params.get('subject')?.trim() || '', topic: params.get('topic')?.trim() || '' };
   const name = params.get('name')?.trim() || 'University bank';
-  const backParams = new URLSearchParams({ university: scope.universityId, practiceMode: 'quick', browse: '1', studySubject: scope.subject });
+  const linkedFrom = params.get('linkedFrom')?.trim();
+  const backParams = new URLSearchParams({ university: linkedFrom || scope.universityId, practiceMode: 'quick', browse: '1', studySubject: scope.subject });
   for (const key of ['paper', 'topicScope']) {
     const value = params.get(key);
     if (value) backParams.set(key, value);

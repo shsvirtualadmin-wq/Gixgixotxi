@@ -59,11 +59,12 @@ export function studyAnswerLetter(question: Pick<D1McqRow, 'correct_answer'>): s
   return /^[ABCD]$/.test(answer) ? answer : null;
 }
 
-export function chapterStudyHref(scope: ChapterStudyScope, universityName: string, paper?: string | null, topicScope?: string | null): string {
+export function chapterStudyHref(scope: ChapterStudyScope, universityName: string, paper?: string | null, topicScope?: string | null, linkedFrom?: string | null): string {
   const query = new URLSearchParams({
     bank: scope.universityId, name: universityName, subject: scope.subject, topic: scope.topic,
   });
   if (paper) query.set('paper', paper);
   if (topicScope) query.set('topicScope', topicScope);
+  if (linkedFrom && linkedFrom !== scope.universityId) query.set('linkedFrom', linkedFrom);
   return '/dashboard/practice/study?' + query.toString();
 }

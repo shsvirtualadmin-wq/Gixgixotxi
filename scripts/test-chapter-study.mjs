@@ -18,6 +18,10 @@ test('study route encodes exact bank and chapter and requests bounded, nonrandom
   assert.equal(u.pathname, '/dashboard/practice/study');
   assert.equal(u.searchParams.get('topic'), 'Linear equations & graphs');
   assert.equal(u.searchParams.get('paper'),'sat');
+  const linked = new URL(chapterStudyHref(scope,'SAT',null,null,'uni_target'), 'https://boardly.cfd');
+  assert.equal(linked.searchParams.get('bank'),'uni_sat');
+  assert.equal(linked.searchParams.get('linkedFrom'),'uni_target');
+  assert.equal(linked.searchParams.has('paper'),false);
 });
 test('350 questions are accessible in exact pages without hidden caps', () => {
   const questions=Array.from({length:350},(_,i)=>row(i));

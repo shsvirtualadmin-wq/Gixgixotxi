@@ -458,3 +458,14 @@
 .practice-topic-actions .practice-topic { justify-content: center; font-weight: 650; }
 .practice-topic-study { color: var(--accent); }
 .practice-topic-study svg { flex: none; }
+
+/* Supplemental linked bank access; no changes to the native bank card or timed tests. */
+.practice-linked-section{border-top:1px solid var(--border);padding-top:12px;margin-top:12px;min-width:0}
+.practice-linked-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0;flex-wrap:wrap}
+.practice-linked-head>.practice-outline{flex-shrink:0}
+.practice-linked-list{display:grid;gap:12px;margin-top:10px;min-width:0}
+.practice-linked-count{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums}
+.practice-linked-source{border:1px solid var(--border);border-radius:14px;padding:12px;display:grid;gap:8px;background:var(--surface);min-width:0}
+.practice-linked-subject{min-width:0;border-top:1px solid var(--border);padding-top:8px}
+.practice-linked-subject>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--text);overflow-wrap:anywhere;line-height:1.5}
+.practice-linked-subject[open]>summary{margin-bottom:8px}
