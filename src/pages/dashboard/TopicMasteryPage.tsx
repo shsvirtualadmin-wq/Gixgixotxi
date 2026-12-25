@@ -36,7 +36,7 @@ function TopicCatalog() {
     }).catch(err=>{if(active)setTopicError(err instanceof Error?err.message:'Unable to load chapters.')});
     return()=>{active=false};
   },[bankId,topicRetry]);
-  const subjects= catalog?.bankId===bankId?catalog.subjects:undefined;
+  const subjects= catalog && bankId && catalog.bankId===bankId ? catalog.subjects : undefined;
   const subject=subjects?.some(s=>s.subject===params.get('subject'))?params.get('subject'):'all';
   const visible=useMemo(()=> {
     const q=query.trim().toLowerCase();
