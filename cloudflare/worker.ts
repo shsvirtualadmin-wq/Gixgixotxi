@@ -1,3 +1,4 @@
+import { hasTopicMastery, masteryDateKey, MASTERY_PAGE_SIZE, MASTERY_REQUESTS_PER_MINUTE, MASTERY_RESERVE_SQL } from '../src/utils/topicMastery';
 import {convexPreflight} from '../functions/_utils/convexMcqStore';
 import {appwritePreflight} from '../functions/_utils/appwriteMcqStore';
 import {tursoPreflight} from '../functions/_utils/tursoMcqStore';
@@ -341,7 +342,10 @@ function checkPublicIpRateLimit(
     req.headers.get('CF-Connecting-IP') ||
     req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
     'unknown';
-  const key = `${scope}:${ip}`;
+  return checkMemoryRateLimit(`${scope}:${ip}`, maxRequests, windowMs);
+}
+
+function checkMemoryRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
   const existing = PUBLIC_IP_RATE_LIMITS.get(key);
   if (!existing || now >= existing.resetAt) {
@@ -5431,6 +5435,17 @@ ${[...urls]
         };
       };
 
+      const masteryAccess = async () => {
+        if (!checkPublicIpRateLimit(req, 'topic_mastery', 60, 60_000)) throw new McqError(429, 'Too many Topic Mastery requests. Please wait a minute.');
+        const user = await verifyFirebaseIdToken(req, env);
+        if (!user || user.uid.startsWith('guest_')) throw new McqError(401, 'Sign in with your Pro or Max account.');
+        const plan = await resolveWorkerUserPlanTier(req, env, user);
+        if (!hasTopicMastery(plan)) throw new McqError(403, 'Topic Mastery is available on Pro and Max only.');
+        if (!checkMemoryRateLimit('topic_mastery_user:' + user.uid, MASTERY_REQUESTS_PER_MINUTE, 60_000)) {
+          throw new McqError(429, 'Too many Topic Mastery requests. Please wait a minute.');
+        }
+        return { user, plan };
+      };
       const unified = unifiedEnabled(env) ? new UnifiedPg(env) : null;
       const requireUnifiedAdmin = async () => {
         if(req.headers.get('Origin')!==url.origin)throw new McqError(403,'Invalid request origin.');
@@ -6162,6 +6177,11 @@ ${[...urls]
           if (!checkPublicIpRateLimit(req, 'mcqs_topics', 120, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
           }
+          const mastery = url.searchParams.get('mastery') === '1';
+          if (mastery) {
+            await masteryAccess();
+            if (!url.searchParams.get('university_id')?.trim()) throw new McqError(400, 'Choose a university first.');
+          }
           const uniParam = (
             url.searchParams.get('university_id') ||
             url.searchParams.get('university_slug') ||
@@ -6184,7 +6204,7 @@ ${[...urls]
                 'SELECT subject, topic, SUM(question_count) as cnt FROM mcq_bank_rollup GROUP BY subject, topic'
               ).all<{ subject: string; topic: string; cnt: number }>();
 
-          const externalSummary=unified?await unified.summary(Boolean(req.headers.get('Authorization'))):null;
+          const externalSummary=unified?await unified.summary(!mastery && Boolean(req.headers.get('Authorization'))):null;
           const combinedTopics=new Map<string,{subject:string;topic:string;cnt:number}>();
           const addTopic=(subject:string,topic:string,cnt:number)=>{
             const key=JSON.stringify([subject,topic]);const old=combinedTopics.get(key);
@@ -6224,7 +6244,7 @@ ${[...urls]
           );
           return jsonResponse({
             ok: true, success: true, universityId: resolvedUniId || null, totalMcqs, subjects, flat, storageComplete:externalSummary?.complete??true,
-          }, 200, { ...cors, 'Cache-Control': 'no-store' });
+          }, 200, { ...cors, 'Cache-Control': mastery ? 'private, no-store' : 'no-store' });
         }
 
         // GET /api/mcqs/health — read compact durable rollups, not raw MCQ rows
@@ -6709,16 +6729,21 @@ ${[...urls]
         }
 
         // GET /api/mcqs (live indexed reads, optional fresh sampling, and rate limiting)
-        if (mcqSub === '/' && req.method === 'GET') {
+        if ((mcqSub === '/' && req.method === 'GET') || (mcqSub === '/mastery-practice' && req.method === 'POST')) {
+          const masteryPractice = mcqSub === '/mastery-practice';
+          const chapterBrowse = url.searchParams.get('chapter_browse') === '1';
+          const mastery = (masteryPractice || chapterBrowse) ? await masteryAccess() : null;
+          const exactPractice = url.searchParams.get('practice_exact') === '1' && url.searchParams.get('sampling') === 'fresh';
+          const exactChapter = chapterBrowse || masteryPractice || exactPractice;
           const hasAuth = Boolean(req.headers.get('Authorization'));
-          const adminUser = hasAuth ? await verifyD1Admin().catch(() => null) : null;
+          const adminUser = hasAuth && !mastery ? await verifyD1Admin().catch(() => null) : null;
           const isAdmin = Boolean(adminUser);
           if (!isAdmin && !checkPublicIpRateLimit(req, 'mcqs_list', 120, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
           }
 
           const includeAnswers =
-            isAdmin ||
+            !!mastery || isAdmin ||
             url.searchParams.get('practice') === '1' ||
             url.searchParams.get('include_answers') === '1';
 
@@ -6736,14 +6761,13 @@ ${[...urls]
             url.searchParams.get('q') ||
             ''
           ).trim();
-          const freshSample = url.searchParams.get('sampling') === 'fresh';
-          const chapterBrowse = url.searchParams.get('chapter_browse') === '1';
+          const freshSample = masteryPractice || url.searchParams.get('sampling') === 'fresh';
           const isRandom =
             freshSample ||
             url.searchParams.get('random') === '1' ||
             url.searchParams.get('random') === 'true';
           const limit = Math.min(
-            200,
+            exactChapter ? MASTERY_PAGE_SIZE : 200,
             Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10) || 50)
           );
           const offset = isRandom
@@ -6767,8 +6791,15 @@ ${[...urls]
             return isAllFilter(val) && (!freshSample || (v !== 'general' && v !== 'mixed'));
           };
 
-          if (chapterBrowse && (isAllFilter(uniParam) || !subjectParam || !topicParam || isRandom)) {
+          if (exactChapter && (isAllFilter(uniParam) || !subjectParam || !topicParam || (chapterBrowse && !masteryPractice && isRandom) || searchParam || difficultyParam)) {
             return jsonResponse({ success: false, error: 'Select an exact university, subject and chapter.' }, 400, cors);
+          }
+
+          if (mastery && offset > 100_000) throw new McqError(400, 'Invalid chapter page.');
+          if (masteryPractice && mastery && mastery.user.role !== 'superadmin') {
+            const usage = await env.DB.prepare('SELECT tests_started FROM daily_starter_usage WHERE uid = ? AND pkt_date = ? LIMIT 1')
+              .bind(mastery.user.uid, masteryDateKey()).first<{tests_started:number}>();
+            if ((usage?.tests_started || 0) >= getDailyTestLimitForPlan(mastery.plan)) throw new McqError(429, 'Daily test limit reached. Try again after midnight PKT.');
           }
 
           let clauses: string[] = [];
@@ -6781,12 +6812,12 @@ ${[...urls]
             clauses.push('university_id = ?');
             binds.push(matchedUniInfo ? matchedUniInfo.id : uniParam);
           }
-          if (chapterBrowse || !isAllSelection(subjectParam)) {
-            clauses.push(chapterBrowse ? (subjectParam === 'General' ? "COALESCE(NULLIF(subject, ''), 'General') = ?" : 'subject = ?') : 'subject = ? COLLATE NOCASE');
+          if (exactChapter || !isAllSelection(subjectParam)) {
+            clauses.push(exactChapter ? (subjectParam === 'General' ? "COALESCE(NULLIF(subject, ''), 'General') = ?" : 'subject = ?') : 'subject = ? COLLATE NOCASE');
             binds.push(subjectParam);
           }
-          if (chapterBrowse || !isAllSelection(topicParam)) {
-            clauses.push(chapterBrowse ? (topicParam === 'General' ? "COALESCE(NULLIF(topic, ''), 'General') = ?" : 'topic = ?') : 'topic = ? COLLATE NOCASE');
+          if (exactChapter || !isAllSelection(topicParam)) {
+            clauses.push(exactChapter ? (topicParam === 'General' ? "COALESCE(NULLIF(topic, ''), 'General') = ?" : 'topic = ?') : 'topic = ? COLLATE NOCASE');
             binds.push(topicParam);
           }
           if (!isAllFilter(difficultyParam)) {
@@ -6815,7 +6846,7 @@ ${[...urls]
           let total = await countFiltered(whereSql, binds);
 
           // Resolve legacy IDs in the small rollup, never LOWER(university_id) on the MCQ table.
-          if (!chapterBrowse && total === 0 && !isAllFilter(uniParam) && clauses[0] === 'university_id = ?') {
+          if (!exactChapter && total === 0 && !isAllFilter(uniParam) && clauses[0] === 'university_id = ?') {
             const aliases = Array.from(new Set([uniParam, matchedUniInfo?.id || '',
               matchedUniInfo?.slug || '', matchedUniInfo?.name || ''].map(v => v.trim().toLowerCase()).filter(Boolean)));
             const found = await env.DB.prepare(
@@ -6839,12 +6870,12 @@ ${[...urls]
           const selectCols = includeAnswers ? MCQ_FULL_COLS : MCQ_PUBLIC_COLS;
           const d1Total=total;
           const f:Filter={universityId:isAllFilter(uniParam)?undefined:matchedUniInfo?.id||uniParam,
-            subject:chapterBrowse||!isAllSelection(subjectParam)?subjectParam:undefined,
-            topic:chapterBrowse||!isAllSelection(topicParam)?topicParam:undefined,
-            difficulty:!isAllFilter(difficultyParam)?difficultyParam:undefined,search:searchParam||undefined,exact:chapterBrowse};
+            subject:exactChapter||!isAllSelection(subjectParam)?subjectParam:undefined,
+            topic:exactChapter||!isAllSelection(topicParam)?topicParam:undefined,
+            difficulty:!isAllFilter(difficultyParam)?difficultyParam:undefined,search:searchParam||undefined,exact:exactChapter};
           const external=unified?await unified.counts(f,isAdmin):[];
           const storageComplete=external.every(r=>r.available);
-          if(!storageComplete&&(chapterBrowse||isAdmin||searchParam))throw new McqError(503,'A connected question store is unavailable. Retry before browsing the full bank.');
+          if(!storageComplete&&(exactChapter||isAdmin||searchParam))throw new McqError(503,'A connected question store is unavailable. Retry before browsing the full bank.');
           const totals=[...external.map(r=>r.total),d1Total];
           total=totals.reduce((a,b)=>a+b,0);
           const slices=isRandom?weightedDraw(totals,limit).map(n=>({limit:n,offset:0})):pageSlices(totals,limit,offset);
@@ -6925,6 +6956,19 @@ ${[...urls]
             return base;
           });
 
+          // No charge for empty or incomplete data. No retry/fallback may return
+          // the practice set after a failed quota reservation.
+          if (masteryPractice && mastery && mcqs.length !== Math.min(total, limit)) throw new McqError(503, 'Could not confirm a complete chapter practice set.');
+          if (masteryPractice && mastery && mcqs.length > 0) {
+            const { user, plan } = mastery;
+            if (user.role !== 'superadmin') {
+              const now = Date.now();
+              const cap = getDailyTestLimitForPlan(plan);
+              const quota = await env.DB.prepare(MASTERY_RESERVE_SQL).bind(user.uid, masteryDateKey(now), cap, now).run();
+              if (!quota.success) throw new McqError(503, 'Could not confirm your practice limit.');
+              if (quota.meta.changes !== 1) throw new McqError(429, 'Daily test limit reached. Try again after midnight PKT.');
+            }
+          }
           const responsePayload = {
             success: true,
             mcqs,
@@ -6934,7 +6978,7 @@ ${[...urls]
             hasMore: !isRandom && offset + mcqs.length < total,
             storageComplete,
           };
-          return jsonResponse(responsePayload, 200, { ...cors, 'Cache-Control': 'no-store' });
+          return jsonResponse(responsePayload, 200, { ...cors, 'Cache-Control': mastery ? 'private, no-store' : 'no-store' });
         }
 
         // POST /api/mcqs — Add single MCQ

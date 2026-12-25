@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { BookOpen, Layers } from 'lucide-react';
 import type { D1McqRow, D1UniversityRow } from '@/constants/d1Universities';
 import type { PaperBankSubject } from '@/constants/universityTracks';
-import { fetchMcqs, fetchUniversityTopics, fetchChapterStudyPage } from '@/services/universityMcqService';
+import { fetchMcqs, fetchUniversityTopics } from '@/services/universityMcqService';
 import { chapterStudyHref } from '@/utils/chapterStudy';
 import { buildLinkedDraws, executeLinkedDraws, linkedSourcePlans, restrictLinkedInventory, type LinkedSourceInventory } from '@/utils/linkedPracticeBanks';
 
@@ -62,7 +62,7 @@ export function LinkedPracticePanel({target,banks,inventory,inventoryReady,disab
         // The normal fresh endpoint interprets these labels as no filter.
         // For an actual chapter named General/Mixed, use exact paginated study.
         if(draw.topic&&['all','all subjects','all topics','any','general','mixed'].includes(draw.topic.trim().toLowerCase())) {
-          return (await fetchChapterStudyPage({universityId:source.bank.id,subject:draw.subject,topic:draw.topic},0)).mcqs.slice(0,draw.limit);
+          return (await fetchMcqs({university_id:source.bank.id,subject:draw.subject,topic:draw.topic,limit:draw.limit,sampling:'fresh',exact_chapter:true,include_answers:true})).mcqs;
         }
         return (await fetchMcqs({university_id:source.bank.id,subject:draw.subject,topic:draw.topic,limit:draw.limit,sampling:'fresh',include_answers:true})).mcqs;
       });

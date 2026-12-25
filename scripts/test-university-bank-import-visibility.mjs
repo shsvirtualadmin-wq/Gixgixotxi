@@ -150,8 +150,9 @@ test('same ordinary university routes distribute imports across seven configured
   assert.equal(db.prepare("SELECT question FROM mcqs WHERE id='existing-id'").get().question,'Original question');
   const universities=await call('/api/universities');assert.equal(universities.data.universities.find(u=>u.id==='uni_nust_net').mcq_count,101);
   const topics=await call('/api/mcqs/topics?university_id=uni_nust_net');assert.equal(topics.data.totalMcqs,101);
+  assert.equal((await call('/api/mcqs?university_id=uni_nust_net&subject=Math&topic=Algebra&chapter_browse=1&limit=24&include_answers=1')).status,401);
   const all=[];
-  for(let offset=0;offset<101;offset+=24){const r=await call('/api/mcqs?university_id=uni_nust_net&subject=Math&topic=Algebra&chapter_browse=1&limit=24&offset='+offset+'&include_answers=1');assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.total,101);all.push(...r.data.mcqs)}
+  for(let offset=0;offset<101;offset+=24){const r=await call('/api/mcqs?university_id=uni_nust_net&subject=Math&topic=Algebra&limit=24&offset='+offset+'&include_answers=1');assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.total,101);all.push(...r.data.mcqs)}
   assert.equal(all.length,101);assert.equal(new Set(all.map(r=>r.id)).size,101);assert.ok(all.every(r=>r.university_id==='uni_nust_net'));
   const fresh=await call('/api/mcqs?university=nust&sampling=fresh&limit=100');assert.equal(fresh.status,200);assert.equal(new Set(fresh.data.mcqs.map(q=>q.id)).size,100);assert.ok(fresh.data.mcqs.every(q=>q.correct_answer===undefined));
   const check=await call('/api/mcqs/verify','POST',{questionIds:all.map(q=>q.id)});assert.equal(check.status,200,JSON.stringify(check.data));assert.equal(Object.keys(check.data.results).length,101);assert.equal(check.data.results['existing-id'].correctAnswer,'D');

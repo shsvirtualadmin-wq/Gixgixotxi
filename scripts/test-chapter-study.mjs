@@ -49,9 +49,9 @@ test('reject mismatched bank, chapter, duplicates, partial or error data, and di
 test('worker exact chapter scope never interprets General or Mixed as all topics; stable ordering and nonrandom paging', () => {
   const worker = readFileSync(new URL('../cloudflare/worker.ts',import.meta.url),'utf8');
   const list = worker.slice(worker.indexOf('// GET /api/mcqs (live indexed reads'),worker.indexOf('// POST /api/mcqs — Add single MCQ'));
-  assert.match(list,/chapterBrowse && \(isAllFilter\(uniParam\) \|\| !subjectParam \|\| !topicParam \|\| isRandom\)/);
-  assert.match(list,/chapterBrowse \|\| !isAllSelection\(topicParam\)/);
-  assert.match(list,/!chapterBrowse && total === 0/);
+  assert.match(list,/exactChapter && \(isAllFilter\(uniParam\) \|\| !subjectParam \|\| !topicParam/);
+  assert.match(list,/exactChapter \|\| !isAllSelection\(topicParam\)/);
+  assert.match(list,/!exactChapter && total === 0/);
   const sql = list.match(/SELECT \$\{selectCols\} FROM mcqs \$\{whereSql\} ORDER BY created_at DESC, id ASC LIMIT \? OFFSET \?/)[0];
   const db=new DatabaseSync(':memory:');
   db.exec('CREATE TABLE mcqs(id TEXT PRIMARY KEY, university_id TEXT, subject TEXT, topic TEXT, created_at INT)');

@@ -216,6 +216,7 @@ function MemberControls() {
     if (path.startsWith('/dashboard/leaderboard') || path.startsWith('/leaderboard')) {
       return 'Leaderboard';
     }
+    if (path.startsWith('/dashboard/topic-mastery') || path === '/dashboard/practice/study') return 'Topic Mastery';
     if (path.startsWith('/dashboard/practice') || path.startsWith('/practice')) {
       return 'Practice Tests';
     }

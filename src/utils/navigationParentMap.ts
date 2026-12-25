@@ -124,6 +124,7 @@ export const PARENT_ROUTE_MAP: Readonly<Record<string, string>> = Object.freeze(
   // AI Mentors & Dashboard sub-pages
   '/dashboard/ai': '/dashboard',
   '/dashboard/practice': '/dashboard',
+  '/dashboard/topic-mastery': '/dashboard',
   '/dashboard/notifications': '/dashboard',
   '/dashboard/streaks': '/dashboard',
   '/dashboard/history': '/dashboard',

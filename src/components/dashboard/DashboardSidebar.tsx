@@ -9,7 +9,7 @@ import {
   Flame,
   Settings,
   BookOpen,
-  Trophy,
+  Trophy, Layers,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -210,6 +210,12 @@ function DashboardSidebarComponent() {
         })}
 
         <div className="bds-nav-divider" aria-hidden="true" />
+
+        <Link to="/dashboard/topic-mastery" aria-current={location.pathname==='/dashboard/topic-mastery'?'page':undefined}
+          className={`bds-nav-item${location.pathname==='/dashboard/topic-mastery'?' is-active':''}`}>
+          <span className="bds-nav-icon"><Layers size={19} strokeWidth={1.9}/></span>
+          <span className="bds-nav-label">Topic Mastery</span>
+        </Link>
 
         <button
           type="button"

@@ -496,6 +496,7 @@ export function PracticePage() {
     <DashboardErrorBoundary fallbackTitle={t('common.somethingWrong')}>
       <div className="practice-page w-full min-w-0 flex flex-col gap-5 pb-8">
         <PracticeKit uid={user?.uid} topic={searchParams.get("topic")} />
+        <Link to="/dashboard/topic-mastery" className="practice-outline"><BookOpen size={16}/> Topic Mastery · Pro &amp; Max</Link>
         {focusTopic && focusSubject && (d1LoadingTopics ? <p>Checking available questions…</p> :
           matchTopic && focusBank ? <button className="rounded-xl bg-red-600 text-white p-3" disabled={d1LoadingPractice}
             onClick={()=>void startD1UniversityPractice({subject:focusBank.subject,topic:matchTopic.topic,label:matchTopic.topic})}>

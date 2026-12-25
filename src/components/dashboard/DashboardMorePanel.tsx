@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen, Bookmark, ChevronDown, Compass, Gift, GraduationCap, LibraryBig, Settings,
-  Trophy,
+  Trophy, Layers,
 } from 'lucide-react';
 import { UserAvatar, type UserAvatarSubject } from '@/components/ui/UserAvatar';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -68,6 +68,7 @@ export function DashboardMorePanel({ name, handle, avatarUser, pathname, isOpen,
     ['/practice', t('nav.practice'), GraduationCap, 'practice'],
     ['/study-material', t('nav.studyMaterial'), LibraryBig],
     ['/formulas', t('nav.formulas'), BookOpen],
+    ['/dashboard/topic-mastery', 'Topic Mastery', Layers],
   ] as const;
   const tools = [
     ['/bookmarks', t('nav.bookmarks'), Bookmark],

@@ -1,0 +1,38 @@
+.mastery-page{width:100%;max-width:980px;margin-inline:auto;min-width:0;color:var(--text);padding:.75rem 0 2rem}
+.mastery-heading{padding:.75rem 0 1.15rem}
+.mastery-heading h1,.mastery-locked h1{font-family:var(--font-heading);font-size:clamp(2rem,5vw,3rem);font-weight:800;letter-spacing:-.035em;line-height:1.12;margin:.5rem 0}
+.mastery-heading p,.mastery-locked p{color:var(--muted);line-height:1.55;max-width:620px}
+.mastery-badge{display:inline-flex;background:color-mix(in srgb,var(--accent) 13%,var(--surface));color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border));border-radius:99px;padding:.32rem .65rem;font-size:.7rem;letter-spacing:.06em;font-weight:800}
+.mastery-controls{display:grid;grid-template-columns:1fr 1fr;gap:.9rem}
+.mastery-field{display:grid;gap:.4rem;min-width:0;font-weight:650;font-size:.85rem}
+.mastery-field select,.mastery-search{background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--text);min-height:48px;min-width:0;width:100%;padding:.65rem .8rem}
+.mastery-search{display:flex;align-items:center;gap:.55rem}
+.mastery-search svg{flex:none;color:var(--muted)}
+.mastery-search input{flex:1 1 0;min-width:0;border:none;background:none;color:var(--text);outline:none;font-size:1rem}
+.mastery-meta{color:var(--muted);font-size:.85rem;margin:1rem 0 .45rem}
+.mastery-tabs{display:flex;gap:.45rem;overflow:auto;padding:.45rem 0 .7rem;scrollbar-width:thin}
+.mastery-tabs button{flex:none;border:1px solid var(--border);border-radius:11px;min-height:42px;background:var(--surface);color:var(--muted);font-size:.86rem;font-weight:650;padding:0 .8rem;cursor:pointer}
+.mastery-tabs button[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
+.mastery-group{margin:1.15rem 0 1.5rem}
+.mastery-group h2{margin:.7rem 0;font-size:1.18rem;font-weight:800;display:flex;gap:.45rem;align-items:baseline;flex-wrap:wrap}
+.mastery-group h2 small{font-size:.78rem;font-weight:500;color:var(--muted)}
+.mastery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.mastery-card{background:var(--surface);border:1px solid var(--border);border-radius:17px;padding:1rem;display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.mastery-card h3{font-size:1rem;line-height:1.35;font-weight:750;margin:0 0 .3rem}
+.mastery-card p{color:var(--muted);font-size:.82rem;margin:0 0 .8rem}
+.mastery-actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:auto}
+.mastery-primary,.mastery-secondary{display:inline-flex;min-height:44px;align-items:center;justify-content:center;text-align:center;gap:.35rem;font-size:.83rem;font-weight:700;border-radius:12px;padding:.55rem .6rem;cursor:pointer}
+.mastery-primary{background:var(--accent);color:white;border:1px solid var(--accent)}
+.mastery-secondary{background:var(--surface);color:var(--text);border:1px solid var(--border)}
+.mastery-primary:disabled,.mastery-secondary:disabled{opacity:.55;cursor:default}
+.mastery-locked{margin:1rem auto;max-width:560px;background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:clamp(1rem,4vw,2rem);display:grid;gap:1rem;justify-items:start}
+.mastery-lock-icon{width:54px;height:54px;display:grid;place-items:center;border-radius:16px;background:var(--surface-2);color:var(--accent)}
+.mastery-locked-feature{display:flex;align-items:center;gap:.5rem;font-size:.9rem}
+.mastery-locked a,.mastery-locked button{width:100%}
+.mastery-page :is(a,button,input,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:700px){.mastery-controls,.mastery-grid{grid-template-columns:1fr}.mastery-card{padding:.9rem}}
+@media(max-width:380px){.mastery-actions{grid-template-columns:1fr}.mastery-heading h1{font-size:1.9rem}}
+
+.mastery-answer{width:100%;text-align:start;background:var(--surface-2);border-color:var(--border);color:var(--text);cursor:pointer}
+.mastery-answer:disabled{opacity:1;cursor:default}
+.mastery-answer:hover:not(:disabled){border-color:var(--accent)}

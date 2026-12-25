@@ -143,6 +143,7 @@ const ExternalMcqPracticePage = lazyWithRetry(() =>
 const ExternalMcqAdminPage = lazyWithRetry(() =>
   import('./pages/admin/ExternalMcqAdminPage').then(m => ({default:m.ExternalMcqAdminPage}))
 );
+const TopicMasteryPage = lazyWithRetry(() => import('./pages/dashboard/TopicMasteryPage').then(m => ({ default: m.TopicMasteryPage })));
 const ChapterStudyPage = lazyWithRetry(() =>
   import('./pages/dashboard/ChapterStudyPage').then((m) => ({ default: m.ChapterStudyPage }))
 );
@@ -460,6 +461,7 @@ function AppInner() {
               <Route path="formula-vault/:formulaId" element={<FormulaVaultPage />} />
               <Route path="practice" element={<PracticePage />} />
               <Route path="practice/study" element={<ChapterStudyPage />} />
+              <Route path="topic-mastery" element={<TopicMasteryPage />} />
               <Route path="practice/external" element={<ExternalMcqPracticePage />} />
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="weak-chapters" element={<DirectLink to="/dashboard/notifications" />} />

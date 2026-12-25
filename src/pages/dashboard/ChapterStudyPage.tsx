@@ -3,10 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Flag, Lightbulb } from 'lucide-react';
 import { MathText } from '@/components/ui/MathText';
 import { LineLoader } from '@/components/ui/LineLoader';
-import { fetchChapterStudyPage, reportChapterStudyQuestion } from '@/services/universityMcqService';
+import { fetchChapterStudyPage, reportChapterStudyQuestion, startTopicMasteryPractice } from '@/services/universityMcqService';
 import { STUDY_PAGE_SIZE, studyAnswerLetter, type ChapterStudyScope, type ChapterStudyPageData } from '@/utils/chapterStudy';
 import type { D1McqRow } from '@/constants/d1Universities';
 import './chapterStudy.css';
+import { TopicMasteryGate } from './TopicMasteryGate';
 
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
 
@@ -170,7 +171,7 @@ function ChapterReader({ scope, name, back }: { scope: ChapterStudyScope; name: 
   );
 }
 
-export function ChapterStudyPage() {
+function ChapterStudyContent() {
   const [params] = useSearchParams();
   const scope = { universityId: params.get('bank')?.trim() || '', subject: params.get('subject')?.trim() || '', topic: params.get('topic')?.trim() || '' };
   const name = params.get('name')?.trim() || 'University bank';
@@ -180,9 +181,69 @@ export function ChapterStudyPage() {
     const value = params.get(key);
     if (value) backParams.set(key, value);
   }
-  const back = '/dashboard/practice?' + backParams.toString();
+  const back = params.get('from') === 'mastery'
+    ? '/dashboard/topic-mastery?' + new URLSearchParams({ bank: scope.universityId, subject: scope.subject }).toString()
+    : '/dashboard/practice?' + backParams.toString();
   if (!scope.universityId || !scope.subject || !scope.topic) {
     return <main className="chapter-study"><h1>Study Mode</h1><p>Select a university and chapter first.</p><Link className="chapter-study-back" to="/dashboard/practice?practiceMode=quick&browse=1">Browse topics</Link></main>;
   }
-  return <ChapterReader key={JSON.stringify(scope)} scope={scope} name={name} back={back} />;
+  return params.get('from') === 'mastery' && params.get('mode') === 'practice'
+    ? <ChapterPractice key={JSON.stringify(scope)} scope={scope} name={name} back={back}/>
+    : <ChapterReader key={JSON.stringify(scope)} scope={scope} name={name} back={back} />;
 }
+
+function ChapterPractice({scope,name,back}:{scope:ChapterStudyScope;name:string;back:string}){
+  const [result,setResult]=useState<ChapterStudyPageData|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [index,setIndex]=useState(0);
+  const [answers,setAnswers]=useState<Record<string,string>>({});
+  const [finished,setFinished]=useState(false);
+  const inFlight=useRef(false);
+  const start=async()=>{
+    if(inFlight.current)return;
+    inFlight.current=true;setBusy(true);setError('');
+    try{
+      const page=await startTopicMasteryPractice(scope);
+      if(!page.mcqs.length){setError('No questions are available for this chapter.');return;}
+      setResult(page);setAnswers({});setIndex(0);setFinished(false);
+    }catch(err){setError(err instanceof Error?err.message:'Could not start practice.');}
+    finally{inFlight.current=false;setBusy(false);}
+  };
+  const q=result?.mcqs[index];
+  const correct=q?studyAnswerLetter(q):null;
+  const score=result?.mcqs.reduce((n,row)=>n+(answers[row.id]===studyAnswerLetter(row)?1:0),0)||0;
+  return <main className="chapter-study mastery-page">
+    <Link to={back} className="chapter-study-back">Back to Topic Mastery</Link>
+    <header className="chapter-study-header">
+      <span className="mastery-badge">CHAPTER PRACTICE</span><p className="chapter-study-muted">{name} · {scope.subject}</p>
+      <h1>{scope.topic}</h1><p className="chapter-study-muted">Up to 24 questions. A practice set uses one of your daily tests (Pro: 60/day, Max: 120/day).</p>
+    </header>
+    {error&&<p role="alert" className="chapter-study-working">{error}</p>}
+    {!result?<section className="mastery-card">
+      <h2>Ready to practise?</h2><p>Choose the best answer. See the correct answer and working immediately after each selection.</p>
+      <button className="mastery-primary" disabled={busy} onClick={()=>void start()}>{busy?'Preparing…':'Start practice'}</button>
+    </section>:finished?<section className="mastery-card">
+      <h2>Practice complete</h2><p>{score} of {result.mcqs.length} correct</p>
+      <div className="mastery-actions"><Link className="mastery-secondary" to={back}>Choose another chapter</Link><button className="mastery-primary" disabled={busy} onClick={()=>void start()}>{busy?'Preparing…':'New practice set'}</button></div>
+    </section>:q&&<section className="chapter-study-reader">
+      <div className="chapter-study-toolbar"><strong>Question {index+1} of {result.mcqs.length}</strong><span role="status">{score} correct</span></div>
+      <article className="chapter-study-question">
+        <div className="chapter-study-question-title"><MathText text={q.question}/></div>
+        <div className="chapter-study-options">
+          {[q.option_a,q.option_b,q.option_c,q.option_d].map((option,i)=><button key={LETTERS[i]} type="button"
+            className={'chapter-study-option mastery-answer'+(answers[q.id]&&correct===LETTERS[i]?' is-correct':'')}
+            disabled={Boolean(answers[q.id])} onClick={()=>setAnswers(prev=>({...prev,[q.id]:LETTERS[i]}))}>
+            <span className="chapter-study-letter">{LETTERS[i]}</span><MathText text={option}/>
+            {answers[q.id]&&correct===LETTERS[i]&&<span className="chapter-study-correct-label">Correct answer</span>}
+          </button>)}
+        </div>
+        {answers[q.id]&&<div className="chapter-study-working" role="status"><h3><Lightbulb size={18}/>{!correct?'Answer not set':answers[q.id]===correct?'Correct':'Not quite'}</h3>
+          {q.explanation?<MathText text={q.explanation} block/>:<p>No worked explanation has been added yet.</p>}</div>}
+      </article>
+      <div className="chapter-study-pagination"><button className="mastery-primary" disabled={!answers[q.id]} onClick={()=>index+1===result.mcqs.length?setFinished(true):setIndex(i=>i+1)}>{index+1===result.mcqs.length?'Finish':'Next question'}</button></div>
+    </section>}
+  </main>;
+}
+
+export function ChapterStudyPage(){return <TopicMasteryGate><ChapterStudyContent/></TopicMasteryGate>;}

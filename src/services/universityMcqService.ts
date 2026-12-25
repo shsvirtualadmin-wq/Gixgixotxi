@@ -288,7 +288,7 @@ async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
     } catch (err: any) {
       lastErr = err;
       const isExternalAbort = Boolean(externalSignal?.aborted);
-      if (isGet && attempt < maxAttempts && !isExternalAbort && !/daily row (read|write) limit|D1_QUOTA_EXCEEDED/i.test(String(err?.message || err))) {
+      if (isGet && attempt < maxAttempts && !isExternalAbort && !(url.includes('mastery=1') || url.includes('chapter_browse=1')) && !/daily row (read|write) limit|D1_QUOTA_EXCEEDED/i.test(String(err?.message || err))) {
         await new Promise((resolve) => setTimeout(resolve, 350));
         continue;
       }
@@ -806,6 +806,7 @@ export interface FetchMcqsParams {
   limit?: number;
   offset?: number;
   sampling?: 'fresh';
+  exact_chapter?: boolean;
   include_answers?: boolean;
 }
 
@@ -824,10 +825,11 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
   };
   const qs = new URLSearchParams();
   if (freshSample) qs.set('sampling', 'fresh');
+  if (freshSample && params.exact_chapter) qs.set('practice_exact', '1');
   if (params.university_id && !isAllLike(params.university_id)) qs.set('university_id', params.university_id);
   if (params.university && !isAllLike(params.university)) qs.set('university', params.university);
-  if (params.subject && !isAllSelection(params.subject)) qs.set('subject', params.subject);
-  if (params.topic && !isAllSelection(params.topic)) qs.set('topic', params.topic);
+  if (params.subject && (params.exact_chapter || !isAllSelection(params.subject))) qs.set('subject', params.subject);
+  if (params.topic && (params.exact_chapter || !isAllSelection(params.topic))) qs.set('topic', params.topic);
   if (params.difficulty && !isAllLike(params.difficulty)) qs.set('difficulty', params.difficulty);
   if (params.search) qs.set('search', params.search);
   if (typeof params.limit === 'number') qs.set('limit', String(params.limit));
@@ -908,6 +910,13 @@ export async function fetchChapterStudyPage(scope: ChapterStudyScope, offset: nu
   return { ...page, mcqs: page.mcqs.map(repairD1McqRow) };
 }
 
+export async function startTopicMasteryPractice(scope: ChapterStudyScope): Promise<ChapterStudyPageData> {
+  const params = chapterStudyParams(scope, 0);
+  const raw = await apiRequest<unknown>(`/api/mcqs/mastery-practice?${params.toString()}`, { method: 'POST' });
+  const page = parseChapterStudyPage(raw, scope, 0);
+  return { ...page, mcqs: page.mcqs.map(repairD1McqRow) };
+}
+
 export async function reportChapterStudyQuestion(question: D1McqRow): Promise<void> {
   const result = await apiRequest<{ ok?: boolean; success?: boolean; reportId?: string; report?: D1McqReportRow }>('/api/mcqs/reports', {
     method: 'POST',
@@ -917,7 +926,7 @@ export async function reportChapterStudyQuestion(question: D1McqRow): Promise<vo
 }
 
 export async function fetchUniversityTopics(
-  universityIdOrSlug?: string
+  universityIdOrSlug?: string, mastery = false
 ): Promise<{
   subjects: Array<{
     subject: string;
@@ -926,7 +935,7 @@ export async function fetchUniversityTopics(
   }>;
   flat: Array<{ subject: string; topic: string; count: number }>;
 }> {
-  const cacheKey = (universityIdOrSlug || '__all__').trim().toLowerCase();
+  const cacheKey = (mastery ? 'mastery:' : '') + (universityIdOrSlug || '__all__').trim().toLowerCase();
   const existing = universityTopicsInFlight.get(cacheKey);
   if (existing) {
     return existing;
@@ -935,6 +944,7 @@ export async function fetchUniversityTopics(
   const p = (async () => {
     const qs = new URLSearchParams();
     if (universityIdOrSlug) qs.set('university_id', universityIdOrSlug);
+    if (mastery) qs.set('mastery', '1');
     try {
       const res = await apiRequest<{
         ok?: boolean;
@@ -945,8 +955,10 @@ export async function fetchUniversityTopics(
           topics?: Array<{ topic: string; count: number }>;
         }>;
         flat?: Array<{ subject: string; topic: string; count: number }>;
+        storageComplete?: boolean;
       }>(`/api/mcqs/topics?${qs.toString()}`);
 
+      if (mastery && res.storageComplete === false) throw new Error('A question store is unavailable. Please try again.');
       const rawSubjects = Array.isArray(res.subjects) ? res.subjects : [];
       const normalizedSubjects = rawSubjects.map((s) => {
         const topicsList = Array.isArray(s?.topics)
@@ -981,7 +993,7 @@ export async function fetchUniversityTopics(
 
       return { subjects: normalizedSubjects, flat: flatList };
     } catch (err) {
-      if (!import.meta.env.DEV) {
+      if (mastery || !import.meta.env.DEV) {
         throw err instanceof Error
           ? err
           : new Error('Could not load subject topics right now. Please retry.');
