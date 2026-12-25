@@ -1,0 +1,20 @@
+/* A busy alternate sign-in must remain clear even with disabled controls. */
+.auth-google-btn[aria-busy="true"],
+.btn-secondary[aria-busy="true"],
+.btn-primary[aria-busy="true"] {
+  opacity: 1 !important;
+  cursor: progress;
+}
+.auth-alternative-spinner {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: currentColor;
+  stroke-width: 3;
+  animation: auth-alternative-spin .62s linear infinite;
+}
+@keyframes auth-alternative-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .auth-alternative-spinner { animation: none; }
+}
+

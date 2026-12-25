@@ -1,3 +1,4 @@
+import '@/components/auth/authAlternateFeedback.css';
 import { Logo } from '@/components/ui/Logo';
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -5,7 +6,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { X, Mail, UserPlus, UserCheck, ArrowLeft, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
-import { AUTH_BUTTON_FEEDBACK_MS, finishAuthButtonFeedback } from '@/lib/authButtonFeedback';
+import { AUTH_BUTTON_FEEDBACK_MS, GOOGLE_POST_AUTH_FEEDBACK_MS, canLaunchGoogleAfterFeedback, finishAuthButtonFeedback } from '@/lib/authButtonFeedback';
 import { buildFullPath, persistPostLoginRedirect, sanitizeRedirectTarget } from '@/utils/routeGuards';
 import { validateUsernameFormat } from '@/utils/usernameValidation';
 
@@ -48,6 +49,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [actionLabel, setActionLabel] = useState(DEFAULT_AUTH_ACTION);
   const [redirectPath, setRedirectPath] = useState<string | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const immediateGoogleRetry = useRef(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const pendingCallbackRef = useRef<(() => void) | undefined>(undefined);
   const gateGeneration = useRef(0);
@@ -272,15 +274,28 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (googleBusy || guestOpening || guestBusy) return;
     const feedbackStart = performance.now();
     const generation = gateGeneration.current;
+    const activation = navigator.userActivation?.isActive;
+    const retryWithoutDelay = immediateGoogleRetry.current;
+    immediateGoogleRetry.current = false;
     setGoogleBusy(true);
     setErrorMsg(null);
     try {
-      const signedInUser = await signInWithGoogle();
-      if (signedInUser) {
+      if (!retryWithoutDelay) {
         await finishAuthButtonFeedback(feedbackStart);
+        if (generation !== gateGeneration.current) return;
+        if (!canLaunchGoogleAfterFeedback(activation, navigator.userActivation?.isActive)) {
+          immediateGoogleRetry.current = true;
+          setErrorMsg(t('auth.popupBlockedDesc'));
+          return;
+        }
+      }
+      const signedInUser = await signInWithGoogle();
+      if (signedInUser && generation === gateGeneration.current) {
+        await finishAuthButtonFeedback(performance.now(), GOOGLE_POST_AUTH_FEEDBACK_MS);
         if (generation === gateGeneration.current) finishAuthSuccess();
       }
     } catch (err: unknown) {
+      if ((err as { code?: string })?.code === 'auth/popup-blocked') immediateGoogleRetry.current = true;
       const msg = err instanceof Error ? err.message : 'Could not sign in with Google. Please try again.';
       if (!msg.toLowerCase().includes('popup-closed')) {
         setErrorMsg(msg);
@@ -539,7 +554,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       className="btn-primary relative overflow-hidden w-full min-h-[52px] px-5 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-60"
                     >
                       <span className="inline-flex items-center justify-center gap-2">
-                        {guestBusy && <Loader2 aria-hidden="true" size={17} className="motion-safe:animate-spin shrink-0" />}
+                        {guestBusy && <Loader2 aria-hidden="true" size={22} className="auth-alternative-spinner" />}
                         {guestBusy ? t('auth.startingGuest') : t('auth.continueAsGuest')}
                       </span>
                     </button>
@@ -580,7 +595,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       aria-busy={googleBusy}
                       className="auth-google-btn relative overflow-hidden w-full min-h-[52px] flex items-center justify-center gap-3 px-5 rounded-full font-semibold text-sm cursor-pointer disabled:opacity-75"
                     >
-                      {googleBusy ? <Loader2 aria-hidden="true" size={17} className="motion-safe:animate-spin shrink-0" /> : <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      {googleBusy ? <Loader2 aria-hidden="true" size={22} className="auth-alternative-spinner" /> : <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                         <path
                           fill="#4285F4"
                           d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -612,8 +627,8 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       aria-busy={guestOpening}
                       className="btn-secondary w-full min-h-[52px] flex items-center justify-center gap-2.5 px-5 rounded-full text-[var(--text-primary)] font-semibold text-sm cursor-pointer"
                     >
-                      {guestOpening ? <Loader2 aria-hidden="true" size={16} className="motion-safe:animate-spin shrink-0" /> : <UserCheck size={16} className="text-[#D71921]" />}
-                      <span>{t('auth.continueAsGuest')}</span>
+                      {guestOpening ? <Loader2 aria-hidden="true" size={22} className="auth-alternative-spinner" /> : <UserCheck size={16} className="text-[#D71921]" />}
+                      <span>{guestOpening ? t('auth.loggingIn') : t('auth.continueAsGuest')}</span>
                     </button>
 
                     {/* Dotted OR divider */}

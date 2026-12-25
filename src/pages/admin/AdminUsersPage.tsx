@@ -67,6 +67,7 @@ import { UserBadges } from '@/components/ui/UserBadges';
 import { getPlanDisplayName, getSubscriptionPlan, parsePlanExpiryMs } from '@/lib/planTier';
 import {
   computeUsersPagination,
+  getUserActionMenuPosition,
   extractProfileSolvedCount,
   extractProfileStreakCount,
 } from '@/lib/adminUsersHelpers';
@@ -187,7 +188,8 @@ function UserActionsMenu({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    const handleScroll = () => {
+    const handleScroll = (event: Event) => {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
       if (scrollArmed) onClose();
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -211,17 +213,7 @@ function UserActionsMenu({
   );
   const studentId = formatStudentId(u);
 
-  const menuWidth = 216;
-  const estimatedHeight = isGuestUser ? 168 : 268;
-  const viewportW = window.innerWidth;
-  const viewportH = window.innerHeight;
-
-  let left = rect.right - menuWidth;
-  if (left < 12) left = 12;
-  if (left + menuWidth > viewportW - 12) left = viewportW - menuWidth - 12;
-
-  const openUpward = rect.bottom + estimatedHeight + 12 > viewportH && rect.top > estimatedHeight;
-  const top = openUpward ? Math.max(12, rect.top - estimatedHeight - 6) : rect.bottom + 6;
+  const position = getUserActionMenuPosition(rect, window.innerWidth, window.innerHeight, isGuestUser);
 
   const triggerSection = (section: UserOverrideSection) => {
     onClose();
@@ -252,14 +244,12 @@ function UserActionsMenu({
         data-testid={`user-actions-menu-${u.uid}`}
         style={{
           position: 'fixed',
-          top: `${top}px`,
-          left: `${left}px`,
-          width: `${Math.max(menuWidth, 232)}px`,
+          ...position,
           zIndex: 9999,
         }}
-        className="ag-overlay-panel rounded-[20px] p-1.5 text-[13px] text-[var(--text-primary)]"
+        className="ag-overlay-panel ag-user-actions-menu"
       >
-        <div className="px-3 py-2 border-b border-[var(--border)] mb-1">
+        <div className="ag-user-actions-heading">
           <p className="font-bold text-[13px] text-[var(--text-primary)] truncate">
             {getUserDisplayName(u)}
           </p>
@@ -322,7 +312,7 @@ function UserActionsMenu({
           </button>
         )}
 
-        <div className="my-1 border-t border-[var(--border)]" />
+        <div className="ag-user-actions-divider" role="separator" />
 
         <button
           type="button"

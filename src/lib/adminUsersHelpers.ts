@@ -588,3 +588,24 @@ export function shouldIncludeDirectorySupplement(
     options.rowCreatedMs > options.pageOldestCreatedMs
   );
 }
+
+/** Keep the user action popover inside the viewport, including narrow phones. */
+export function getUserActionMenuPosition(
+  rect: { top: number; bottom: number; right: number },
+  viewportWidth: number,
+  viewportHeight: number,
+  isGuest: boolean,
+): { top: number; left: number; width: number; maxHeight: number } {
+  const margin = 12;
+  const gap = 6;
+  const width = Math.min(304, Math.max(1, viewportWidth - margin * 2));
+  const left = Math.max(margin, Math.min(rect.right - width, viewportWidth - width - margin));
+  const estimatedHeight = Math.min(isGuest ? 244 : 398, Math.max(1, viewportHeight - margin * 2));
+  const below = viewportHeight - margin - rect.bottom - gap;
+  const above = rect.top - margin - gap;
+  const desired = below >= estimatedHeight || below >= above
+    ? rect.bottom + gap
+    : rect.top - estimatedHeight - gap;
+  const top = Math.max(margin, Math.min(desired, viewportHeight - margin - estimatedHeight));
+  return { top, left, width, maxHeight: Math.max(1, viewportHeight - top - margin) };
+}

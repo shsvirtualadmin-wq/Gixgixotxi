@@ -1,3 +1,4 @@
+import './authAlternateFeedback.css';
 import './authBrand.css';
 import { Logo } from '@/components/ui/Logo';
 import { useState, useEffect, useCallback, useMemo, useRef, type FormEvent, type FocusEvent } from 'react';
@@ -34,7 +35,7 @@ import {
 } from '@/utils/savedAccounts';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { perfMarkStart } from '@/lib/perfMetrics';
-import { AUTH_BUTTON_FEEDBACK_MS, finishAuthButtonFeedback } from '@/lib/authButtonFeedback';
+import { AUTH_BUTTON_FEEDBACK_MS, GOOGLE_POST_AUTH_FEEDBACK_MS, canLaunchGoogleAfterFeedback, finishAuthButtonFeedback } from '@/lib/authButtonFeedback';
 import {
   clearPostLoginRedirect,
   readPostLoginRedirect,
@@ -249,6 +250,12 @@ export function AuthCard({
   // Status State
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const immediateGoogleRetry = useRef(false);
+  const authCardMounted = useRef(true);
+  useEffect(() => {
+    authCardMounted.current = true;
+    return () => { authCardMounted.current = false; };
+  }, []);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState('');
@@ -526,6 +533,9 @@ export function AuthCard({
   const handleGoogleSignIn = async () => {
     if (googleLoading || guestOpening || loading) return;
     const feedbackStart = performance.now();
+    const activation = navigator.userActivation?.isActive;
+    const retryWithoutDelay = immediateGoogleRetry.current;
+    immediateGoogleRetry.current = false;
     setGeneralError('');
     setReauthPrompt(null);
     clearAuthError();
@@ -538,16 +548,28 @@ export function AuthCard({
     void import('@/pages/dashboard/OverviewPage').catch(() => {});
 
     try {
-      // Call the popup directly in the click handler; never delay user activation.
+      if (!retryWithoutDelay) {
+        await finishAuthButtonFeedback(feedbackStart);
+        if (!authCardMounted.current) return;
+        if (!canLaunchGoogleAfterFeedback(activation, navigator.userActivation?.isActive)) {
+          immediateGoogleRetry.current = true;
+          setGeneralError(t('auth.popupBlockedDesc'));
+          return;
+        }
+      }
       const signedIn = await signInWithGoogle();
-      if (!signedIn) return;
-      await finishAuthButtonFeedback(feedbackStart);
+      if (!signedIn || !authCardMounted.current) return;
+      // The chooser can be open for many seconds; start a NEW feedback interval
+      // after successful authentication, not from the original tap.
+      await finishAuthButtonFeedback(performance.now(), GOOGLE_POST_AUTH_FEEDBACK_MS);
+      if (!authCardMounted.current) return;
       const nextUid = auth.currentUser?.uid ?? null;
       setSubmittedTargetUid(nextUid);
       setHasSubmittedNewAuth(true);
       onAuthSubmitSuccess?.(nextUid);
     } catch (err: unknown) {
       const fe = err as { code?: string; message?: string };
+      if (fe.code === 'auth/popup-blocked') immediateGoogleRetry.current = true;
       if (
         fe.code === 'auth/popup-closed-by-user' ||
         fe.code === 'auth/cancelled-popup-request'
@@ -888,8 +910,8 @@ export function AuthCard({
             aria-busy={guestSubmitting}
             className="btn-primary relative overflow-hidden w-full min-h-[52px] rounded-full inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {guestSubmitting && <Loader2 size={16} aria-hidden="true" className="motion-safe:animate-spin shrink-0" />}
-            <span>{t('auth.continueAsGuest')}</span>
+            {guestSubmitting && <Loader2 size={22} aria-hidden="true" className="auth-alternative-spinner" />}
+            <span>{guestSubmitting ? t('auth.loggingIn') : t('auth.continueAsGuest')}</span>
           </button>
 
           <p
@@ -1311,7 +1333,7 @@ export function AuthCard({
           aria-label={t('auth.continueWithGoogle')}
         >
           {googleLoading ? (
-            <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin shrink-0 text-[var(--accent-text)]" />
+            <Loader2 size={22} aria-hidden="true" className="auth-alternative-spinner" />
           ) : (
             <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
               <path
@@ -1332,7 +1354,7 @@ export function AuthCard({
               />
             </svg>
           )}
-          <span>{t('auth.continueWithGoogle')}</span>
+          <span>{googleLoading ? t('auth.loggingIn') : t('auth.continueWithGoogle')}</span>
         </button>
 
         <button
@@ -1342,8 +1364,8 @@ export function AuthCard({
           aria-busy={guestOpening}
           className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
         >
-          {guestOpening ? <Loader2 size={19} aria-hidden="true" className="motion-safe:animate-spin text-[var(--accent-text)] shrink-0" /> : <UserCheck size={19} className="text-[var(--accent-text)] shrink-0" />}
-          <span>{t('auth.continueAsGuest')}</span>
+          {guestOpening ? <Loader2 size={22} aria-hidden="true" className="auth-alternative-spinner" /> : <UserCheck size={19} className="text-[var(--accent-text)] shrink-0" />}
+          <span>{guestOpening ? t('auth.loggingIn') : t('auth.continueAsGuest')}</span>
         </button>
       </div>
       {/* 5. Dotted Divider: "OR" */}
