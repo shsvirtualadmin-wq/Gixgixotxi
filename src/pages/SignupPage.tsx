@@ -38,6 +38,7 @@ export function SignupPage() {
   const prefillEmail = getAddAccountPrefillEmail(location.search);
   const initialUidRef = useRef<string | null>(null);
   const [hasCompletedNewAuthSubmit, setHasCompletedNewAuthSubmit] = useState(false);
+  const [alternativeAuthPending, setAlternativeAuthPending] = useState(false);
   const [submittedTargetUid, setSubmittedTargetUid] = useState<string | null>(null);
 
   if (isAddAccountFlow && initialUidRef.current === null && user?.uid) {
@@ -64,6 +65,7 @@ export function SignupPage() {
 
   // Only redirect once verification completes AND not blocked by Add Account flow
   useEffect(() => {
+    if (alternativeAuthPending) return;
     const canRedirect = shouldAutoRedirectFromAuthScreen({
       isAddAccountFlow,
       hasCompletedNewAuthSubmit,
@@ -120,6 +122,7 @@ export function SignupPage() {
     navigate(dest, { replace: true });
   }, [
     isAddAccountFlow,
+    alternativeAuthPending,
     hasCompletedNewAuthSubmit,
     submittedTargetUid,
     user,
@@ -168,6 +171,7 @@ export function SignupPage() {
           initialEmail={prefillEmail}
           initialUid={initialUidRef.current}
           disableAutoRedirect={true}
+          onAlternativeAuthPendingChange={setAlternativeAuthPending}
           onAuthSubmitSuccess={(targetUid) => {
             setSubmittedTargetUid(targetUid ?? null);
             setHasCompletedNewAuthSubmit(true);

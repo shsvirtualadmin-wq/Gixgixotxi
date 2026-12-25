@@ -34,6 +34,7 @@ import {
 } from '@/utils/savedAccounts';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { perfMarkStart } from '@/lib/perfMetrics';
+import { AUTH_BUTTON_FEEDBACK_MS, finishAuthButtonFeedback } from '@/lib/authButtonFeedback';
 import {
   clearPostLoginRedirect,
   readPostLoginRedirect,
@@ -49,6 +50,7 @@ interface AuthCardProps {
   initialUid?: string | null;
   disableAutoRedirect?: boolean;
   onAuthSubmitSuccess?: (targetUid?: string | null) => void;
+  onAlternativeAuthPendingChange?: (pending: boolean) => void;
   onCancelAddAccount?: () => void;
 }
 
@@ -77,6 +79,7 @@ export function AuthCard({
   initialUid = null,
   disableAutoRedirect = false,
   onAuthSubmitSuccess,
+  onAlternativeAuthPendingChange,
   onCancelAddAccount,
 }: AuthCardProps) {
   const isAddAccountFlow = Boolean(
@@ -234,6 +237,7 @@ export function AuthCard({
     reason?: string;
   }>({ status: 'idle' });
   const [guestSubmitting, setGuestSubmitting] = useState(false);
+  const [guestOpening, setGuestOpening] = useState(false);
 
   // Sign Up Username State
   const [signupUsername, setSignupUsername] = useState('');
@@ -418,12 +422,22 @@ export function AuthCard({
   }, [profile, getRoleRedirectUrl, isAddAccountFlow]);
 
   const handleStartGuestMode = useCallback(() => {
+    if (guestOpening || googleLoading || loading) return;
     setGeneralError('');
     setFieldErrors({});
     clearAuthError();
     clearProfileError();
-    setMode('guest');
-  }, [clearAuthError, clearProfileError]);
+    setGuestOpening(true);
+  }, [guestOpening, googleLoading, loading, clearAuthError, clearProfileError]);
+
+  useEffect(() => {
+    if (!guestOpening) return;
+    const timer = window.setTimeout(() => {
+      setMode('guest');
+      setGuestOpening(false);
+    }, AUTH_BUTTON_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [guestOpening]);
 
   const handleGuestSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -438,7 +452,10 @@ export function AuthCard({
       return;
     }
 
+    if (guestSubmitting) return;
+    const feedbackStart = performance.now();
     setGuestSubmitting(true);
+    onAlternativeAuthPendingChange?.(true);
     try {
       const res: any = await signInAsGuest(raw);
       if (res && res.ok === false) {
@@ -449,6 +466,7 @@ export function AuthCard({
         setGeneralError(res.error || t('auth.errGuestSession'));
         return;
       }
+      await finishAuthButtonFeedback(feedbackStart);
       const nextUid = auth.currentUser?.uid ?? null;
       setSubmittedTargetUid(nextUid);
       setHasSubmittedNewAuth(true);
@@ -466,13 +484,14 @@ export function AuthCard({
       setGeneralError(msg);
     } finally {
       setGuestSubmitting(false);
+      onAlternativeAuthPendingChange?.(false);
     }
   };
 
   // Navigate ONLY after session has completed 6-digit verification (or Google / Guest sign-in)
   // AND never auto-bounce an existing logged-in user (admin or student) during Add Account flow
   useEffect(() => {
-    if (disableAutoRedirect) return;
+    if (disableAutoRedirect || googleLoading || guestSubmitting) return;
     const canRedirect = shouldAutoRedirectFromAuthScreen({
       isAddAccountFlow,
       hasCompletedNewAuthSubmit: hasSubmittedNewAuth,
@@ -490,6 +509,8 @@ export function AuthCard({
     }
   }, [
     disableAutoRedirect,
+    googleLoading,
+    guestSubmitting,
     isAddAccountFlow,
     hasSubmittedNewAuth,
     submittedTargetUid,
@@ -503,18 +524,24 @@ export function AuthCard({
   ]);
 
   const handleGoogleSignIn = async () => {
+    if (googleLoading || guestOpening || loading) return;
+    const feedbackStart = performance.now();
     setGeneralError('');
     setReauthPrompt(null);
     clearAuthError();
     clearProfileError();
     setFieldErrors({});
     setGoogleLoading(true);
+    onAlternativeAuthPendingChange?.(true);
     perfMarkStart('login_to_dashboard');
     void import('@/components/dashboard/DashboardShell').catch(() => {});
     void import('@/pages/dashboard/OverviewPage').catch(() => {});
 
     try {
-      await signInWithGoogle();
+      // Call the popup directly in the click handler; never delay user activation.
+      const signedIn = await signInWithGoogle();
+      if (!signedIn) return;
+      await finishAuthButtonFeedback(feedbackStart);
       const nextUid = auth.currentUser?.uid ?? null;
       setSubmittedTargetUid(nextUid);
       setHasSubmittedNewAuth(true);
@@ -532,11 +559,13 @@ export function AuthCard({
       );
     } finally {
       setGoogleLoading(false);
+      onAlternativeAuthPendingChange?.(false);
     }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loading || googleLoading || guestOpening) return;
     setGeneralError('');
     setReauthPrompt(null);
     const errors: Record<string, string> = {};
@@ -693,7 +722,7 @@ export function AuthCard({
   };
 
   // ── 6-Digit Email Verification Code Step (Login 2FA & Sign Up Verification) ──
-  if (user && otpVerificationState.status === 'pending') {
+  if (user && otpVerificationState.status === 'pending' && !googleLoading) {
     const activePurpose =
       otpVerificationState.purpose || (mode === 'signup' ? 'signup' : '2fa');
     return (
@@ -856,9 +885,10 @@ export function AuthCard({
           <button
             type="submit"
             disabled={!canSubmitGuest}
+            aria-busy={guestSubmitting}
             className="btn-primary relative overflow-hidden w-full min-h-[52px] rounded-full inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {guestSubmitting && <Loader2 size={16} className="animate-spin shrink-0" />}
+            {guestSubmitting && <Loader2 size={16} aria-hidden="true" className="motion-safe:animate-spin shrink-0" />}
             <span>{t('auth.continueAsGuest')}</span>
           </button>
 
@@ -913,6 +943,7 @@ export function AuthCard({
           type="button"
           role="tab"
           aria-selected={mode === 'signin'}
+          disabled={guestOpening || googleLoading}
           onClick={() => {
             if (mode !== 'signin') triggerSegStretch();
             setMode('signin');
@@ -928,6 +959,7 @@ export function AuthCard({
           type="button"
           role="tab"
           aria-selected={mode === 'signup'}
+          disabled={guestOpening || googleLoading}
           onClick={() => {
             if (mode !== 'signup') triggerSegStretch();
             setMode('signup');
@@ -1273,12 +1305,13 @@ export function AuthCard({
         <button
           type="button"
           onClick={handleGoogleSignIn}
-          disabled={googleLoading || loading}
+          disabled={googleLoading || loading || guestOpening}
+          aria-busy={googleLoading}
           className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
           aria-label={t('auth.continueWithGoogle')}
         >
           {googleLoading ? (
-            <Loader2 size={18} className="animate-spin shrink-0 text-[var(--accent-text)]" />
+            <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin shrink-0 text-[var(--accent-text)]" />
           ) : (
             <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
               <path
@@ -1305,10 +1338,11 @@ export function AuthCard({
         <button
           type="button"
           onClick={handleStartGuestMode}
-          disabled={googleLoading || loading}
+          disabled={googleLoading || loading || guestOpening}
+          aria-busy={guestOpening}
           className="auth-google-btn relative overflow-hidden min-h-[52px] rounded-full"
         >
-          <UserCheck size={19} className="text-[var(--accent-text)] shrink-0" />
+          {guestOpening ? <Loader2 size={19} aria-hidden="true" className="motion-safe:animate-spin text-[var(--accent-text)] shrink-0" /> : <UserCheck size={19} className="text-[var(--accent-text)] shrink-0" />}
           <span>{t('auth.continueAsGuest')}</span>
         </button>
       </div>
@@ -1680,7 +1714,7 @@ export function AuthCard({
         {/* Primary Button (Solid red pill with glow, min 52px tall) */}
         <button
           type="submit"
-          disabled={loading || googleLoading}
+          disabled={loading || googleLoading || guestOpening}
           className="btn-primary relative overflow-hidden w-full min-h-[52px] rounded-full mt-1 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed"
         >
           {loading && <Loader2 size={17} className="animate-spin shrink-0" />}

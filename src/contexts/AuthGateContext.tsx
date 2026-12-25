@@ -2,10 +2,10 @@ import { Logo } from '@/components/ui/Logo';
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { X, Mail, UserPlus, UserCheck, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Mail, UserPlus, UserCheck, ArrowLeft, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
-import { ButtonLineLoader } from '@/components/ui/LineLoader';
+import { AUTH_BUTTON_FEEDBACK_MS, finishAuthButtonFeedback } from '@/lib/authButtonFeedback';
 import { buildFullPath, persistPostLoginRedirect, sanitizeRedirectTarget } from '@/utils/routeGuards';
 import { validateUsernameFormat } from '@/utils/usernameValidation';
 
@@ -50,6 +50,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [googleBusy, setGoogleBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const pendingCallbackRef = useRef<(() => void) | undefined>(undefined);
+  const gateGeneration = useRef(0);
 
   // Guest username state inside modal
   const [guestUsername, setGuestUsername] = useState('');
@@ -58,6 +59,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     reason?: string;
   }>({ status: 'idle' });
   const [guestBusy, setGuestBusy] = useState(false);
+  const [guestOpening, setGuestOpening] = useState(false);
 
   const [isClosing, setIsClosing] = useState(false);
   const [dragY, setDragY] = useState(0);
@@ -80,11 +82,13 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const openSignInModal = useCallback(
     (label = DEFAULT_AUTH_ACTION, customRedirect?: string) => {
+      gateGeneration.current += 1;
       const targetUrl = sanitizeRedirectTarget(customRedirect) ||
         sanitizeRedirectTarget(buildFullPath(location.pathname, location.search, location.hash)) || '/dashboard';
       setActionLabel(normalizeAuthActionLabel(label));
       setRedirectPath(targetUrl);
       setStep('options');
+      setGuestOpening(false);
       setGuestUsername('');
       setGuestCheck({ status: 'idle' });
       setErrorMsg(null);
@@ -98,7 +102,9 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const closeSignInModal = useCallback(() => {
+    gateGeneration.current += 1;
     setIsClosing(true);
+    setGuestOpening(false);
     setDragY(0);
     setIsDraggingSheet(false);
     pendingCallbackRef.current = undefined;
@@ -112,13 +118,24 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Ensure the sign-in modal never stays mounted over a newly navigated route
   useEffect(() => {
+    gateGeneration.current += 1;
     setIsOpen(false);
+    setGuestOpening(false);
     setIsClosing(false);
     setDragY(0);
     setIsDraggingSheet(false);
     setStep('options');
     setErrorMsg(null);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!guestOpening || !isOpen || isClosing || step !== 'options') return;
+    const timer = window.setTimeout(() => {
+      setStep('guest');
+      setGuestOpening(false);
+    }, AUTH_BUTTON_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [guestOpening, isOpen, isClosing, step]);
 
   const handleGrabberPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -252,12 +269,16 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [redirectPath, location.pathname, location.search, location.hash, navigate]);
 
   const handleGoogleSignIn = async () => {
+    if (googleBusy || guestOpening || guestBusy) return;
+    const feedbackStart = performance.now();
+    const generation = gateGeneration.current;
     setGoogleBusy(true);
     setErrorMsg(null);
     try {
       const signedInUser = await signInWithGoogle();
       if (signedInUser) {
-        finishAuthSuccess();
+        await finishAuthButtonFeedback(feedbackStart);
+        if (generation === gateGeneration.current) finishAuthSuccess();
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Could not sign in with Google. Please try again.';
@@ -282,6 +303,9 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
 
+    if (guestBusy) return;
+    const feedbackStart = performance.now();
+    const generation = gateGeneration.current;
     setGuestBusy(true);
     try {
       const res: any = await signInAsGuest(raw);
@@ -293,7 +317,8 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setErrorMsg(res.error || 'Could not start guest session.');
         return;
       }
-      finishAuthSuccess();
+      await finishAuthButtonFeedback(feedbackStart);
+      if (generation === gateGeneration.current) finishAuthSuccess();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Could not start guest session.';
       setGuestCheck({
@@ -510,10 +535,13 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     <button
                       type="submit"
                       disabled={!canSubmitGuest}
+                      aria-busy={guestBusy}
                       className="btn-primary relative overflow-hidden w-full min-h-[52px] px-5 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-60"
                     >
-                      <span>{guestBusy ? t('auth.startingGuest') : t('auth.continueAsGuest')}</span>
-                      {guestBusy && <ButtonLineLoader />}
+                      <span className="inline-flex items-center justify-center gap-2">
+                        {guestBusy && <Loader2 aria-hidden="true" size={17} className="motion-safe:animate-spin shrink-0" />}
+                        {guestBusy ? t('auth.startingGuest') : t('auth.continueAsGuest')}
+                      </span>
                     </button>
 
                     <p
@@ -548,10 +576,11 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     <button
                       type="button"
                       onClick={handleGoogleSignIn}
-                      disabled={googleBusy}
+                      disabled={googleBusy || guestOpening}
+                      aria-busy={googleBusy}
                       className="auth-google-btn relative overflow-hidden w-full min-h-[52px] flex items-center justify-center gap-3 px-5 rounded-full font-semibold text-sm cursor-pointer disabled:opacity-75"
                     >
-                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                      {googleBusy ? <Loader2 aria-hidden="true" size={17} className="motion-safe:animate-spin shrink-0" /> : <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                         <path
                           fill="#4285F4"
                           d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -568,21 +597,22 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                           fill="#EA4335"
                           d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                         />
-                      </svg>
+                      </svg>}
                       <span>{googleBusy ? t('auth.loggingIn') : t('auth.continueWithGoogle')}</span>
-                      {googleBusy && <ButtonLineLoader />}
                     </button>
 
                     {/* Continue as guest (glass pill) */}
                     <button
                       type="button"
                       onClick={() => {
-                        setStep('guest');
+                        setGuestOpening(true);
                         setErrorMsg(null);
                       }}
+                      disabled={guestOpening || googleBusy}
+                      aria-busy={guestOpening}
                       className="btn-secondary w-full min-h-[52px] flex items-center justify-center gap-2.5 px-5 rounded-full text-[var(--text-primary)] font-semibold text-sm cursor-pointer"
                     >
-                      <UserCheck size={16} className="text-[#D71921]" />
+                      {guestOpening ? <Loader2 aria-hidden="true" size={16} className="motion-safe:animate-spin shrink-0" /> : <UserCheck size={16} className="text-[#D71921]" />}
                       <span>{t('auth.continueAsGuest')}</span>
                     </button>
 

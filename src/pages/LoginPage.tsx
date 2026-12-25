@@ -87,6 +87,7 @@ export function LoginPage() {
   const addAccountReason = getAddAccountReason(location.search);
   const initialUidRef = useRef<string | null>(null);
   const [hasCompletedNewAuthSubmit, setHasCompletedNewAuthSubmit] = useState(false);
+  const [alternativeAuthPending, setAlternativeAuthPending] = useState(false);
   const [submittedTargetUid, setSubmittedTargetUid] = useState<string | null>(null);
   const hasRedirectedRef = useRef(false);
 
@@ -125,7 +126,7 @@ export function LoginPage() {
 
   // Only redirect to intended target or dashboard once session is verified AND not blocked by Add Account flow
   useEffect(() => {
-    if (hasRedirectedRef.current) return;
+    if (hasRedirectedRef.current || alternativeAuthPending) return;
     const canRedirect = shouldAutoRedirectFromAuthScreen({
       isAddAccountFlow,
       hasCompletedNewAuthSubmit,
@@ -186,6 +187,7 @@ export function LoginPage() {
     navigate(dest, { replace: true });
   }, [
     isAddAccountFlow,
+    alternativeAuthPending,
     hasCompletedNewAuthSubmit,
     submittedTargetUid,
     user,
@@ -248,6 +250,7 @@ export function LoginPage() {
           initialEmail={prefillEmail}
           initialUid={initialUidRef.current}
           disableAutoRedirect={true}
+          onAlternativeAuthPendingChange={setAlternativeAuthPending}
           onAuthSubmitSuccess={(targetUid) => {
             setSubmittedTargetUid(targetUid ?? null);
             setHasCompletedNewAuthSubmit(true);
