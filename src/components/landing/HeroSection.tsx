@@ -137,7 +137,7 @@ export const HeroSection = React.memo(function HeroSection() {
               Try three questions without signing in. Get an explanation after each answer, then choose your exam.
             </p>
 
-            <div className="mb-4 max-w-full"><PublicMcqBankCount /></div>
+            <div className="mb-5 w-full max-w-[440px]"><PublicMcqBankCount prominent /></div>
 
             {/* Hero CTAs: Direct 1-click access to Subject MCQs & Study Material (no login wall) */}
             <div data-actions className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
@@ -156,10 +156,27 @@ export const HeroSection = React.memo(function HeroSection() {
               </Link>
             </div>
 
-            <nav aria-label="Practice by exam" className="mt-4 w-full grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center lg:justify-start gap-2">
-              {['MDCAT','NUST NET','FAST','UET ECAT'].map((name,i) => (
-                <Link key={name} className="min-h-11 inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold transition-colors hover:border-accent" to={'/mcqs/' + ['mdcat','nust','fast','ecat'][i]}>{name}</Link>
-              ))}
+            <nav aria-label="Practice by exam" className="mt-6 w-full max-w-[560px]">
+              <p className="mb-3 text-start font-heading text-sm font-bold tracking-tight text-[var(--muted)]">Choose your exam</p>
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                {[
+                  { name: 'MDCAT', slug: 'mdcat', logo: 'mdcat', desc: 'Medical' },
+                  { name: 'NUST NET', slug: 'nust', logo: 'nust-net', desc: 'Admission test' },
+                  { name: 'FAST-NUCES', slug: 'fast', logo: 'fast-nuces', desc: 'Admission test' },
+                  { name: 'UET ECAT', slug: 'ecat', logo: 'uet-ecat', desc: 'Engineering' },
+                ].map(({name, slug, logo, desc}) => (
+                  <Link key={name} to={'/mcqs/' + slug}
+                    className="group flex min-h-[84px] min-w-0 items-center gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 sm:p-3 text-start motion-safe:transition-transform motion-safe:hover:-translate-y-0.5 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">
+                    <span className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
+                      <img src={'/pdf-bank-logos/' + logo + '-list.webp'} alt="" width="48" height="48" className="h-full w-full object-contain" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block font-heading text-[15px] sm:text-lg font-extrabold leading-tight text-accent-text [overflow-wrap:anywhere]">{name}</span>
+                      <span className="mt-1 block text-[11px] sm:text-xs leading-snug text-[var(--muted)]">{desc}</span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
             </nav>
             {/* Direct public resource links (reachable in 1 click on mobile & desktop) */}
             <div className="mt-3 flex flex-wrap justify-center lg:justify-start gap-x-4 text-sm [&>a]:inline-flex [&>a]:items-center [&>a]:min-h-11 [&>a]:underline-offset-4">
