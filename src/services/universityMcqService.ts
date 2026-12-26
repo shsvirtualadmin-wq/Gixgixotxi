@@ -326,6 +326,7 @@ function notifyUniversitiesUpdated(): void {
 }
 
 type UniversityTopicsResult = {
+  storageComplete?: boolean;
   subjects: Array<{
     subject: string;
     total: number;
@@ -813,6 +814,7 @@ export interface FetchMcqsParams {
 export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
   mcqs: D1McqRow[];
   total: number;
+  storageComplete?: boolean;
 }> {
   const isAllLike = (val?: string): boolean => {
     const v = String(val || '').trim().toLowerCase();
@@ -837,13 +839,14 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
   if (params.include_answers) qs.set('include_answers', '1');
 
   try {
-    const res = await apiRequest<{ ok?: boolean; mcqs?: D1McqRow[]; total?: number }>(
+    const res = await apiRequest<{ ok?: boolean; mcqs?: D1McqRow[]; total?: number; storageComplete?: boolean }>(
       `/api/mcqs?${qs.toString()}`
     );
     const list = Array.isArray(res.mcqs) ? res.mcqs.map((m) => repairD1McqRow(m)) : [];
     return {
       mcqs: list,
       total: typeof res.total === 'number' ? res.total : list.length,
+      storageComplete: res.storageComplete,
     };
   } catch (err) {
     if (!import.meta.env.DEV) {
@@ -928,6 +931,7 @@ export async function reportChapterStudyQuestion(question: D1McqRow): Promise<vo
 export async function fetchUniversityTopics(
   universityIdOrSlug?: string, mastery = false
 ): Promise<{
+  storageComplete?: boolean;
   subjects: Array<{
     subject: string;
     total: number;
@@ -991,7 +995,7 @@ export async function fetchUniversityTopics(
         }
       }
 
-      return { subjects: normalizedSubjects, flat: flatList };
+      return { subjects: normalizedSubjects, flat: flatList, storageComplete: res.storageComplete };
     } catch (err) {
       if (mastery || !import.meta.env.DEV) {
         throw err instanceof Error
