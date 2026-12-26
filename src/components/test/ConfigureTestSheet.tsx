@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
 import { AlertCircle } from 'lucide-react';
 import type { D1UniversityRow } from '@/constants/d1Universities';
-import { buildPaperDraws, getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
+import { buildPaperDraws, nativeMixedPracticeCount, getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
 import { UniversityPaperPicker } from './UniversityPaperPicker';
 import { findUniversityCriteria } from '@/constants/universityCriteria';
 import { getUniversityTestSpec } from '@/services/universityMcqService';
@@ -33,6 +33,8 @@ export interface ConfigureTestSheetProps {
   university: D1UniversityRow;
   topicsTree: UniTopicTreeSubject[];
   loadingTopics: boolean;
+  topicsError?: boolean;
+  onRetryTopics?: () => void;
   selectedSubject: string;
   selectedTopic: string;
   onSelectSubject: (subject: string) => void;
@@ -50,6 +52,8 @@ export function ConfigureTestSheet({
   university,
   topicsTree: bankTopics,
   loadingTopics,
+  topicsError = false,
+  onRetryTopics,
   selectedSubject,
   selectedTopic,
   onSelectSubject,
@@ -132,6 +136,10 @@ export function ConfigureTestSheet({
         ? spec.positiveMarks
         : getSectionMarking(criteria, spec, selectedSubject).positive,
     });
+    if (!papers.length && selectedSubject === 'all' && selectedTopic === 'all') {
+      const count = nativeMixedPracticeCount(topicsTree);
+      return { ...base, sessionQuestions: count, sessionMarks: count * spec.positiveMarks };
+    }
     const draws = papers.length && !paper ? [] : buildPaperDraws(paper, topicsTree, { subject: selectedSubject, topic: selectedTopic });
     return {
       ...base,
@@ -164,11 +172,11 @@ export function ConfigureTestSheet({
     university.name.replace(/\s*\(.*?\)\s*/g, '').trim() || university.name;
   const initials = useMemo(() => getUniversityInitials(university.name), [university.name]);
 
-  const canStart = !loadingTopics && !loadingMcqs && isTimeValid && stats.sessionQuestions > 0;
+  const canStart = !loadingTopics && !topicsError && !loadingMcqs && isTimeValid && stats.sessionQuestions > 0;
 
   const handleStartClick = () => {
     if (!canStart || selectedMinutes === null) return;
-    onStartTest(selectedMinutes, paper?.id ?? paperId, selectedSubject === 'all' ? booklet : '');
+    onStartTest(selectedMinutes, paper?.id ?? paperId, paper && selectedSubject === 'all' ? booklet : '');
   };
 
   const formattedMarks = Number.isInteger(stats.sessionMarks)
@@ -236,12 +244,12 @@ export function ConfigureTestSheet({
           <SheetDismissGrip className="boardly-sheet-mobile-grip" label="Close configure test" onDismiss={onClose} />
 
           {/* Scrollable sheet body */}
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-2 sm:pt-6 pb-5">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-4 sm:pt-6 pb-5 overscroll-contain">
             <div className="mb-4">
               <UniversityPaperPicker bank={university} value={paperId} inventory={bankTopics} checking={loadingTopics}
                 onChange={(id) => { setPaperId(id); onSelectSubject('all'); onSelectTopic('all'); }} />
             </div>
-            {selectedSubject === 'all' && <label className="block mb-4 text-sm font-semibold">
+            {paper && selectedSubject === 'all' && <label className="block mb-4 text-sm font-semibold">
               Mock paper
               <select className="mt-1 w-full min-h-11 rounded-xl bg-[var(--surface)] text-[var(--text)] px-3 border border-[var(--border)]" value={booklet} onChange={event => setBooklet(event.target.value)}>
                 <option value="">Fresh questions</option>
@@ -314,7 +322,7 @@ export function ConfigureTestSheet({
             <div className="grid grid-cols-3 gap-2.5 mt-4">
               <div className="rounded-[18px] bg-[var(--surface-raised)] border border-[var(--border)] py-3 px-1.5 text-center">
                 <div className="text-[26px] sm:text-[28px] font-bold text-[var(--text-primary)] leading-[1.1] tabular-nums ltr-nums">
-                  {loadingTopics ? '—' : formatNumber(stats.sessionQuestions)}
+                  {loadingTopics || topicsError ? '—' : formatNumber(stats.sessionQuestions)}
                 </div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] mt-1">
                   Questions
@@ -323,7 +331,7 @@ export function ConfigureTestSheet({
 
               <div className="rounded-[18px] bg-[var(--surface-raised)] border border-[var(--border)] py-3 px-1.5 text-center">
                 <div className="text-[26px] sm:text-[28px] font-bold text-[var(--text-primary)] leading-[1.1] tabular-nums ltr-nums">
-                  {loadingTopics ? '—' : formattedMarks}
+                  {loadingTopics || topicsError ? '—' : formattedMarks}
                 </div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] mt-1">
                   Marks
@@ -426,7 +434,9 @@ export function ConfigureTestSheet({
                 {t('dashboard.subjects')}
               </h3>
 
-              {loadingTopics ? (
+              {topicsError ? (
+                <div role="alert" className="text-sm text-[var(--text-muted)]">Question inventory could not be loaded. <button type="button" className="underline font-semibold text-[var(--accent-text)]" onClick={onRetryTopics}>Retry</button></div>
+              ) : loadingTopics ? (
                 <div
                   className="flex flex-nowrap sm:flex-wrap gap-2 overflow-hidden -mx-5 px-5 sm:mx-0 sm:px-0"
                   aria-hidden="true"
@@ -653,7 +663,7 @@ export function ConfigureTestSheet({
                 boxShadow: canStart ? 'var(--glass-glow)' : 'none',
               }}
             >
-              <span>{t('dashboard.startTest')}</span>
+              <span>{papers.length ? t('dashboard.startTest') : 'Start practice'}</span>
               {selectedMinutes !== null ? (
                 <span className="font-medium opacity-90 tabular-nums ltr-nums">
                   · {formatNumber(selectedMinutes)} min →
