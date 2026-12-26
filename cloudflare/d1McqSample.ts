@@ -58,3 +58,31 @@ export async function probeD1McqSample<T extends { id: string }>(
   // Discard partial probes; an independent exact fallback also remains uniform.
   return null;
 }
+
+/**
+ * For the observed hot bank+subject random query, derive the exact case
+ * variants from the tiny, transaction-maintained rollup. Using the binary
+ * subject equality index avoids walking every question in the university.
+ * The ordinary query remains the exact fallback for all other filters and
+ * for an unexpectedly incomplete inventory. No cached question IDs.
+ */
+export async function drawD1McqFallback<T extends { id: string }>(
+  db: D1Database, cols: string, where: string, binds: unknown[], limit: number,
+): Promise<T[]> {
+  if (where === 'WHERE university_id = ? AND subject = ? COLLATE NOCASE' &&
+      binds.length === 2 && typeof binds[0] === 'string' && typeof binds[1] === 'string') {
+    const indexed = await db.prepare(
+      `SELECT ${cols} FROM mcqs WHERE id IN (
+        SELECT id FROM mcqs WHERE university_id = ? AND subject IN (
+          SELECT DISTINCT subject FROM mcq_bank_rollup
+          WHERE university_id = ? AND subject = ? COLLATE NOCASE
+        ) ORDER BY RANDOM() LIMIT ?
+      )`
+    ).bind(binds[0], binds[0], binds[1], limit).all<T>();
+    if (indexed.results?.length === limit) return indexed.results;
+  }
+  const exact = await db.prepare(
+    `SELECT ${cols} FROM mcqs WHERE id IN (SELECT id FROM mcqs ${where} ORDER BY RANDOM() LIMIT ?)`
+  ).bind(...binds, limit).all<T>();
+  return exact.results || [];
+}
