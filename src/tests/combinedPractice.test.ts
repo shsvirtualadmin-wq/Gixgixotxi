@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type {D1UniversityRow} from '../constants/d1Universities';
+import {loadPracticePool,combinedPracticeSubjects,planCombinedPractice,executeCombinedPractice} from '../utils/combinedPractice';
+import {readUniversityResume,writeUniversityResume,type UniversityResume} from '../components/test/universityRunnerResume';
+
+const bank=(slug:string,total:number):D1UniversityRow=>({id:'uni_'+slug,slug,name:slug,logo_url:'',sort_order:1,mcq_count:total,is_live:1,created_at:''});
+const target=bank('bahauddin-zakariya-university',224), nat=bank('nts-nat',1701),iba=bank('iba-karachi',3200),foreign=bank('unknown',100);
+const s=(subject:string,total:number,topic='Practice')=>({subject,total,topics:[{topic,count:total}]});
+const native=[s('Mathematics',47),s('English',45),s('Reasoning',132)];
+const other={
+  [nat.id]:[s('Mathematics',800),s('English',700),s('Biology',201)],
+  [iba.id]:[s('Mathematics',1993),s('English',1000),s('Biology',207)]
+};
+const setup=()=>loadPracticePool(target,native,[target,nat,iba,foreign],async id=>({subjects:other[id]}));
+test('BZU-style outside total and inside subject counts agree; only compatible donor subjects included',async()=>{
+  const pool=await setup();
+  const subjects=combinedPracticeSubjects(pool);
+  assert.equal(subjects.reduce((n,r)=>n+r.total,0),4717);
+  assert.equal(subjects.find(r=>r.subject==='Mathematics')?.total,2840);
+  assert.ok(!subjects.some(r=>r.subject==='Biology'));
+  const draws=planCombinedPractice(pool);
+  assert.equal(draws.reduce((n,d)=>n+d.limit,0),100);
+  assert.equal(new Set(draws.map(d=>d.bankId)).size,3);
+  assert.ok(draws.length<=9);
+  assert.equal(target.mcq_count,224);
+});
+test('missing donor fails instead of showing misleading smaller totals',async()=>{
+  await assert.rejects(loadPracticePool(target,native,[target,nat,iba],async()=>({subjects:[],storageComplete:false})));
+});
+test('exact subject and chapter filters apply to all sources, no unrelated fallback',async()=>{
+  const pool=await setup();
+  const draws=planCombinedPractice(pool,{subject:'Mathematics',topic:'Practice'});
+  assert.equal(draws.reduce((n,d)=>n+d.limit,0),100);
+  assert.ok(draws.every(d=>d.subject==='Mathematics'&&d.topic==='Practice'));
+  assert.deepEqual(planCombinedPractice(pool,{subject:'Biology'}),[]);
+  assert.deepEqual(planCombinedPractice(pool,{subject:'Mathematics',topic:'Missing'}),[]);
+});
+test('actual samples keep original IDs, skip wrong-bank/subject/topic and duplicate stems',async()=>{
+  const draws=planCombinedPractice(await setup(),{subject:'Mathematics',topic:'Practice'});
+  const rows=await executeCombinedPractice(draws,async d=>[
+    {id:'bad',university_id:foreign.id,subject:d.subject!,topic:d.topic!,question:'wrong bank'},
+    {id:'bad2',university_id:d.bankId,subject:'Biology',topic:d.topic!,question:'wrong subject'},
+    {id:'bad3',university_id:d.bankId,subject:d.subject!,topic:'wrong topic',question:'wrong topic'},
+    ...Array.from({length:d.limit},(_,i)=>({id:d.bankId+i,university_id:d.bankId,subject:d.subject!,topic:d.topic!,question:d.bankId+' question '+i}))
+  ]);
+  assert.equal(rows.length,100);assert.equal(new Set(rows.map(r=>r.id)).size,100);
+  assert.ok(rows.every(r=>r.university_id!==foreign.id&&r.subject==='Mathematics'&&r.topic==='Practice'));
+});
+test('linked resume keeps actual source ownership; official/native resume still refuses foreign bank',()=>{
+  const map=new Map<string,string>();const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v)},removeItem:(k:string)=>{map.delete(k)}};
+  const q={id:'ext-neon-q1',university_id:nat.id,subject:'Math',topic:'Practice',question:'question',option_a:'a',option_b:'b',option_c:'c',option_d:'d',difficulty:'hard'} as const;
+  const state:UniversityResume={uid:'synthetic',attemptId:'test',universityId:target.id,subject:'all',topic:'all',startedAt:1000,deadline:61000,questions:[q],answers:{'ext-neon-q1':'A'},flags:{},index:0,notice:null,linkedSourceIds:[nat.id]};
+  writeUniversityResume(storage,state);assert.equal(readUniversityResume(storage,'synthetic',2000)?.questions[0].university_id,nat.id);
+  writeUniversityResume(storage,{...state,linkedSourceIds:[]});assert.equal(readUniversityResume(storage,'synthetic',2000),null);
+  writeUniversityResume(storage,{...state,paperId:'official'});assert.equal(readUniversityResume(storage,'synthetic',2000),null);
+});

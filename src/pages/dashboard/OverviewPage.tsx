@@ -1,3 +1,5 @@
+import { fetchCombinedPracticePool, drawCombinedPractice } from '@/services/combinedPracticeDraw';
+import type { PracticeSource } from '@/utils/combinedPractice';
 import greetingOwl from './greeting-owl.png?inline';
 import { AnswerSplit } from '@/components/test/AnswerSplit';
 import { KobanIcon } from '@/components/koban/KobanIcon';
@@ -374,6 +376,8 @@ export function OverviewPage() {
   const [uniTopicsTree, setUniTopicsTree] = useState<
     Array<{ subject: string; total: number; topics: Array<{ topic: string; count: number }> }>
   >([]);
+  const [practicePool, setPracticePool] = useState<PracticeSource[]>([]);
+  const [sessionSourceIds, setSessionSourceIds] = useState<string[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
   const [topicsError, setTopicsError] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
@@ -429,6 +433,7 @@ export function OverviewPage() {
     sessionClock.current = { startedAt: saved.startedAt, deadline: saved.deadline };
     setActiveUni(bank);
     setSessionPaper(saved.paperId ? resolveUniversityPaper(bank, saved.paperId) : null);
+    setSessionSourceIds(saved.linkedSourceIds ?? []);
     setTestMcqs(saved.questions);
     setSelectedSubject(saved.subject);
     setSelectedTopic(saved.topic);
@@ -447,11 +452,11 @@ export function OverviewPage() {
     if (!storage || !activeUni || testStage !== 'running' || !session ||
         session.uid !== user?.uid || !testMcqs.length || !deadline) return;
     writeUniversityResume(storage, {
-      uid: session.uid, attemptId: session.id, universityId: activeUni.id, paperId: sessionPaper?.id,
+      uid: session.uid, attemptId: session.id, universityId: activeUni.id, paperId: sessionPaper?.id, linkedSourceIds: sessionSourceIds,
       subject: selectedSubject, topic: selectedTopic, startedAt, deadline, questions: testMcqs,
       answers, flags: flaggedMap, index: currentIndex, notice: sessionNotice,
     });
-  }, [activeUni, testStage, user?.uid, testMcqs, selectedSubject, selectedTopic, answers, flaggedMap, currentIndex, sessionNotice, sessionPaper]);
+  }, [activeUni, testStage, user?.uid, testMcqs, selectedSubject, selectedTopic, answers, flaggedMap, currentIndex, sessionNotice, sessionPaper, sessionSourceIds]);
 
 
   // Close non-running test setup popup if user navigates away while OverviewPage stays in KeepAlive
@@ -643,19 +648,21 @@ export function OverviewPage() {
 
   const loadUniversityTopics = useCallback(async (uni: D1UniversityRow) => {
     setUniTopicsTree([]);
+    setPracticePool([]);
     setTopicsError(false);
     setLoadingTopics(true);
     const version = ++topicsVersion.current;
     try {
       const res = await fetchUniversityTopics(uni.id);
       if (res.storageComplete === false || (uni.mcq_count > 0 && !res.subjects.some(s => s.total > 0))) throw new Error("Question inventory unavailable");
-      if (version === topicsVersion.current) setUniTopicsTree(res.subjects);
+      const pool = getUniversityPapers(uni).length ? [] : await fetchCombinedPracticePool(uni, res.subjects, universities);
+      if (version === topicsVersion.current) { setUniTopicsTree(res.subjects); setPracticePool(pool); }
     } catch {
       if (version === topicsVersion.current) setTopicsError(true);
     } finally {
       if (version === topicsVersion.current) setLoadingTopics(false);
     }
-  }, []);
+  }, [universities]);
 
   const openUniversityBubble = useCallback(
     async (uni: D1UniversityRow, prefillSubject?: string, prefillTopic?: string, paperId = '') => {
@@ -663,6 +670,7 @@ export function OverviewPage() {
       setActiveUni(uni);
       setInitialPaperId(resolveUniversityPaper(uni, paperId)?.id === paperId ? paperId : '');
       setSessionPaper(null);
+      setSessionSourceIds([]);
       activeSession.current = null;
       setSelectedSubject(prefillSubject || 'all');
       setSelectedTopic(prefillTopic || 'all');
@@ -712,6 +720,7 @@ export function OverviewPage() {
       const spec = getUniversityTestSpec(uni);
       const criteria = findUniversityCriteria(uni);
       const paper = resolveUniversityPaper(uni, paperId);
+      const useCombined = !getUniversityPapers(uni).length && practicePool.length > 1 && practicePool[0].bank.id === uni.id;
       const allowNativeMixed = !getUniversityPapers(uni).length && !namedPaperFilter(subjectFilter) && !namedPaperFilter(topicFilter);
       if (!paper && !allowNativeMixed && (getUniversityPapers(uni).length || !namedPaperFilter(subjectFilter))) {
         setTestError('Choose an entry-test stream or an available subject first.');
@@ -732,7 +741,7 @@ export function OverviewPage() {
       setTestStage('loading');
       try {
         const list = await mockBooklet(user?.uid, uni.id, JSON.stringify(paper), paper ? booklet : '',
-          () => drawUniversityPaper(uni.id, paper, { subject: subjectFilter, topic: topicFilter, allowNativeMixed }));
+          () => useCombined ? drawCombinedPractice(practicePool, { subject: subjectFilter, topic: topicFilter }) : drawUniversityPaper(uni.id, paper, { subject: subjectFilter, topic: topicFilter, allowNativeMixed }));
         if (version !== requestVersion.current) return;
         if (list.length === 0) {
           setTestError('No questions found for the selected filter in this university.');
@@ -763,7 +772,8 @@ export function OverviewPage() {
         }
         const expected = paper?.sections.reduce((sum, item) => sum + (item.count ?? 0), 0) ?? 0;
         setSessionPaper(paper);
-        setSessionNotice(!namedPaperFilter(subjectFilter) && expected > list.length
+        setSessionSourceIds(useCombined ? practicePool.slice(1).map(source=>source.bank.id) : []);
+        setSessionNotice(useCombined ? 'Combined practice from compatible linked banks. Not an official university mock paper.' : !namedPaperFilter(subjectFilter) && expected > list.length
           ? `Shortened practice: the ${paper?.label ?? 'selected'} bank supplied ${list.length} of ${expected} pattern questions. No other subjects were added.`
           : null);
         setTestMcqs(list.map(universityQuestionForRunner));
@@ -801,7 +811,7 @@ export function OverviewPage() {
         if (version === requestVersion.current) setLoadingMcqs(false);
       }
     },
-    [dailyTestLimit, effectiveTodayTests, effectivePlan.isSuperAdmin, planTier, user?.email, user?.uid]
+    [dailyTestLimit, effectiveTodayTests, effectivePlan.isSuperAdmin, planTier, user?.email, user?.uid, practicePool]
   );
 
   const submitUniversityD1Test = useCallback(async () => {
@@ -1683,6 +1693,7 @@ export function OverviewPage() {
               initialPaperId={initialPaperId}
               university={activeUni}
               topicsTree={uniTopicsTree}
+              practicePool={practicePool}
               loadingTopics={loadingTopics}
               topicsError={topicsError}
               onRetryTopics={() => void loadUniversityTopics(activeUni)}
