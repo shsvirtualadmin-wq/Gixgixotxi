@@ -10,6 +10,7 @@ export interface UniversityResume {
   attemptId: string;
   universityId: string;
   paperId?: string;
+  linkedSourceIds?: string[];
   subject: string;
   topic: string;
   startedAt: number;
@@ -47,11 +48,14 @@ export function readUniversityResume(storage: RunnerStorage, uid: string, now: n
       x.deadline - x.startedAt > maxDurationMs || now - x.deadline > maxDurationMs ||
       !Array.isArray(x.questions) || !x.questions.length || x.questions.length > 400
     ) return null;
+    const linkedSourceIds = x.linkedSourceIds ?? [];
+    if (!Array.isArray(linkedSourceIds) || linkedSourceIds.length > 2 || (x.paperId && linkedSourceIds.length) || linkedSourceIds.some(id=>typeof id!=='string'||!id||id===x.universityId) || new Set(linkedSourceIds).size!==linkedSourceIds.length) return null;
+    const allowedBanks=new Set([x.universityId,...linkedSourceIds]);
     const ids = new Set<string>();
     const questions: RunningUniversityQuestion[] = [];
     for (const q of x.questions) {
       if (!q || fields.some((f) => typeof q[f] !== 'string') || !q.id ||
-        q.university_id !== x.universityId || ids.has(q.id)) return null;
+        !allowedBanks.has(q.university_id) || ids.has(q.id)) return null;
       ids.add(q.id);
       questions.push(universityQuestionForRunner(q));
     }
@@ -63,7 +67,7 @@ export function readUniversityResume(storage: RunnerStorage, uid: string, now: n
       if (x.flags?.[id] === true) flags[id] = true;
     }
     return {
-      uid, attemptId: x.attemptId, universityId: x.universityId, subject: x.subject, topic: x.topic,
+      uid, attemptId: x.attemptId, universityId: x.universityId, subject: x.subject, topic: x.topic, linkedSourceIds,
       startedAt: x.startedAt, deadline: x.deadline, questions, answers, flags,
       index: Number.isInteger(x.index) ? Math.max(0, Math.min(x.index, questions.length - 1)) : 0,
       ...(typeof x.paperId === 'string' ? { paperId: x.paperId.slice(0, 80) } : {}),

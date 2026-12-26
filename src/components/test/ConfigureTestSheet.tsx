@@ -1,3 +1,4 @@
+import { combinedPracticeSubjects, planCombinedPractice, type PracticeSource } from '@/utils/combinedPractice';
 import { SheetDismissGrip, dismissSlidingPanel } from '@/components/ui/SheetDismissGrip';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -32,6 +33,7 @@ type TimeOptionKey = 'default' | 'pct75' | 'pct50' | 'custom';
 export interface ConfigureTestSheetProps {
   university: D1UniversityRow;
   topicsTree: UniTopicTreeSubject[];
+  practicePool?: PracticeSource[];
   loadingTopics: boolean;
   topicsError?: boolean;
   onRetryTopics?: () => void;
@@ -51,6 +53,7 @@ export interface ConfigureTestSheetProps {
 export function ConfigureTestSheet({
   university,
   topicsTree: bankTopics,
+  practicePool = [],
   loadingTopics,
   topicsError = false,
   onRetryTopics,
@@ -72,8 +75,9 @@ export function ConfigureTestSheet({
   const [paperId, setPaperId] = useState(initialPaperId);
   const papers = getUniversityPapers(university);
   const paper = resolveUniversityPaper(university, paperId);
-  const topicsTree = useMemo(() => paper ? restrictPaperTopics(paper, bankTopics) : papers.length ? [] : bankTopics,
-    [paper, papers.length, bankTopics]);
+  const combined = !papers.length && practicePool.length > 1 && practicePool[0].bank.id === university.id;
+  const topicsTree = useMemo(() => paper ? restrictPaperTopics(paper, bankTopics) : papers.length ? [] : combined ? combinedPracticeSubjects(practicePool) : bankTopics,
+    [paper, papers.length, bankTopics, combined, practicePool]);
   const defaultDuration = paper?.minutes ?? criteria?.durationMinutes ?? spec.durationMinutes;
   const timePresets = useMemo(() => buildTimePresets(defaultDuration), [defaultDuration]);
   const marking = useMemo(() => {
@@ -136,6 +140,10 @@ export function ConfigureTestSheet({
         ? spec.positiveMarks
         : getSectionMarking(criteria, spec, selectedSubject).positive,
     });
+    if (combined) {
+      const draws=planCombinedPractice(practicePool,{subject:selectedSubject,topic:selectedTopic});
+      return {...base,sessionQuestions:draws.reduce((n,d)=>n+d.limit,0),sessionMarks:draws.reduce((n,d)=>n+d.limit*(d.subject ? getSectionMarking(criteria,spec,d.subject).positive : spec.positiveMarks),0)};
+    }
     if (!papers.length && selectedSubject === 'all' && selectedTopic === 'all') {
       const count = nativeMixedPracticeCount(topicsTree);
       return { ...base, sessionQuestions: count, sessionMarks: count * spec.positiveMarks };
@@ -146,7 +154,7 @@ export function ConfigureTestSheet({
       sessionQuestions: draws.reduce((sum, draw) => sum + draw.limit, 0),
       sessionMarks: draws.reduce((sum, draw) => sum + draw.limit * getSectionMarking(criteria, spec, draw.subject, paper).positive, 0),
     };
-  }, [topicsTree, selectedSubject, selectedTopic, spec, criteria, paper, papers.length]);
+  }, [topicsTree, selectedSubject, selectedTopic, spec, criteria, paper, papers.length, combined, practicePool]);
 
   const activeSubjectEntry = useMemo(
     () =>
@@ -246,8 +254,9 @@ export function ConfigureTestSheet({
           {/* Scrollable sheet body */}
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-4 sm:pt-6 pb-5 overscroll-contain">
             <div className="mb-4">
-              <UniversityPaperPicker bank={university} value={paperId} inventory={bankTopics} checking={loadingTopics}
-                onChange={(id) => { setPaperId(id); onSelectSubject('all'); onSelectTopic('all'); }} />
+              {combined ? <p className="text-sm text-[var(--text-muted)]">Practice from {formatNumber(stats.totalBankCount)} matching questions across this university and compatible linked banks. Each session draws up to 100. This is not an official mock paper.</p> : <UniversityPaperPicker bank={university} value={paperId} inventory={bankTopics} checking={loadingTopics}
+                onChange={(id) => { setPaperId(id); onSelectSubject('all'); onSelectTopic('all'); }} />}
+              {papers.length>0 && <p className="mt-2 text-sm text-[var(--text-muted)]">Full practice pool: {formatNumber(accessiblePracticeCount(university))} MCQs. This mock uses the selected paper's subjects; linked practice is separate.</p>}
             </div>
             {paper && selectedSubject === 'all' && <label className="block mb-4 text-sm font-semibold">
               Mock paper
