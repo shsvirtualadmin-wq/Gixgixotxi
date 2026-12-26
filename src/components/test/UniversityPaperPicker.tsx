@@ -10,7 +10,7 @@ export function UniversityPaperPicker({ bank, value, onChange, inventory, checki
 }) {
   const id = useId();
   const papers = getUniversityPapers(bank);
-  if (!papers.length) return <p className="text-sm text-[var(--text-muted)]">No verified paper is configured for this bank. You can still practice one subject at a time.</p>;
+  if (!papers.length) return <p className="text-sm text-[var(--text-muted)]">Practice mixed or individual subjects from this university’s own bank. This is not a verified official mock paper.</p>;
   const paper = resolveUniversityPaper(bank, value);
   const missing = paper && !checking ? missingPaperSections(paper, inventory) : [];
   return (

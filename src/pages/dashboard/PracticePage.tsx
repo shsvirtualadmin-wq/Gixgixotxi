@@ -227,6 +227,8 @@ export function PracticePage() {
     setTopicsOpen(false);
   };
   const [d1LoadingTopics, setD1LoadingTopics] = useState<boolean>(false);
+  const [bankTopicError, setBankTopicError] = useState(false);
+  const [bankTopicRetry, setBankTopicRetry] = useState(0);
 
   // Interactive D1 Practice Session State
   const [d1PracticeOpen, setD1PracticeOpen] = useState<boolean>(false);
@@ -326,8 +328,10 @@ export function PracticePage() {
     if (!activeD1Uni) return;
     let mounted = true;
     setD1LoadingTopics(true);
+    setBankTopicError(false);
     fetchUniversityTopics(activeD1Uni.id)
       .then((res) => {
+        if (res.storageComplete === false || (activeD1Uni.mcq_count > 0 && !res.subjects.some(s => s.total > 0))) throw new Error("Question inventory unavailable");
         if (mounted) {
           setTopicsSnapshot({ bankId: activeD1Uni.id, subjects: Array.isArray(res?.subjects) ? res.subjects : [] });
           setD1LoadingTopics(false);
@@ -336,20 +340,21 @@ export function PracticePage() {
       .catch(() => {
         if (mounted) {
           setTopicsSnapshot(undefined);
+          setBankTopicError(true);
           setD1LoadingTopics(false);
         }
       });
     return () => {
       mounted = false;
     };
-  }, [activeD1Uni]);
+  }, [activeD1Uni, bankTopicRetry]);
 
   const focusTopic=searchParams.get('topic')?.trim();
   const focusSubject=searchParams.get('focusSubject')?.trim();
   const focusBank=d1SubjectsTree.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
   const matchTopic=focusBank?.topics?.find(t=>t.topic.toLowerCase()===focusTopic?.toLowerCase() && t.count>0);
   const startD1UniversityPractice = async (opts: { subject?: string; topic?: string; label: string }) => {
-    if (!activeD1Uni || d1LoadingTopics || (!opts.subject && bankPapers.length && !selectedPaper)) return;
+    if (!activeD1Uni || d1LoadingTopics || bankTopicError || (!opts.subject && bankPapers.length && !selectedPaper)) return;
     setD1LoadingPractice(true);
     setLaunchError(null);
     try {
@@ -358,6 +363,7 @@ export function PracticePage() {
         topic: opts.topic,
         cap: 50,
         includeAnswers: true,
+        allowNativeMixed: bankPapers.length === 0,
       });
       if (list.length === 0) {
         setLaunchError(t('dashboard.noMcqsForFilter'));
@@ -710,10 +716,11 @@ export function PracticePage() {
                     </div>
                     <UniversityPaperPicker bank={activeD1Uni} value={selectedPaperId} onChange={selectPaper}
                       inventory={d1SubjectsTree} checking={d1LoadingTopics} />
+                    {bankTopicError && <p role="alert" className="text-sm">Question inventory unavailable. <button type="button" className="underline" onClick={() => setBankTopicRetry(v => v + 1)}>Retry</button></p>}
                     <div className="practice-bank-controls" data-practice-bank-actions>
                       <button
                         type="button"
-                        disabled={d1LoadingPractice || d1LoadingTopics || !selectedPaper}
+                        disabled={d1LoadingPractice || d1LoadingTopics || bankTopicError || !d1SubjectsTree.length || (bankPapers.length > 0 && !selectedPaper)}
                         aria-busy={d1LoadingPractice}
                         onClick={() => startD1UniversityPractice({ label: t('dashboard.diffMixed') })}
                         className="practice-bank-action"
@@ -929,13 +936,14 @@ export function PracticePage() {
                 inventory={d1SubjectsTree} checking={d1LoadingTopics} />}
             </div>
 
+            {bankTopicError && <p role="alert" className="text-sm">Question inventory unavailable. <button type="button" className="underline" onClick={() => setBankTopicRetry(v => v + 1)}>Retry</button></p>}
             <button
               type="button"
               onClick={() => {
-                if (!activeD1Uni || !selectedPaper) return;
-                navigate(`/dashboard?${new URLSearchParams({ mockBank: activeD1Uni.id, paper: selectedPaper.id })}`);
+                if (!activeD1Uni || (bankPapers.length && !selectedPaper)) return;
+                navigate(`/dashboard?${new URLSearchParams({ mockBank: activeD1Uni.id, paper: selectedPaper?.id ?? "" })}`);
               }}
-              disabled={launching || !selectedPaper || d1LoadingTopics || !d1SubjectsTree.length}
+              disabled={launching || (bankPapers.length > 0 && !selectedPaper) || d1LoadingTopics || bankTopicError || !d1SubjectsTree.length}
               className="relative overflow-hidden btn-outline w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:active:scale-95"
               style={{ height: '48px' }}
             >

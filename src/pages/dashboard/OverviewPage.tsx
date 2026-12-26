@@ -375,6 +375,7 @@ export function OverviewPage() {
     Array<{ subject: string; total: number; topics: Array<{ topic: string; count: number }> }>
   >([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
+  const [topicsError, setTopicsError] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [selectedTopic, setSelectedTopic] = useState<string>('all');
 
@@ -640,6 +641,22 @@ export function OverviewPage() {
     setTestStage('overview');
   }, [activeUni, selectedSubject, selectedTopic, showToast, t, testMcqs.length, testStage, user?.uid]);
 
+  const loadUniversityTopics = useCallback(async (uni: D1UniversityRow) => {
+    setUniTopicsTree([]);
+    setTopicsError(false);
+    setLoadingTopics(true);
+    const version = ++topicsVersion.current;
+    try {
+      const res = await fetchUniversityTopics(uni.id);
+      if (res.storageComplete === false || (uni.mcq_count > 0 && !res.subjects.some(s => s.total > 0))) throw new Error("Question inventory unavailable");
+      if (version === topicsVersion.current) setUniTopicsTree(res.subjects);
+    } catch {
+      if (version === topicsVersion.current) setTopicsError(true);
+    } finally {
+      if (version === topicsVersion.current) setLoadingTopics(false);
+    }
+  }, []);
+
   const openUniversityBubble = useCallback(
     async (uni: D1UniversityRow, prefillSubject?: string, prefillTopic?: string, paperId = '') => {
       if (!uni || (Number(uni.mcq_count || 0) <= 0 && Number(uni.is_live || 0) <= 0)) return;
@@ -660,20 +677,9 @@ export function OverviewPage() {
       setTestResultSummary(null);
       requestVersion.current++;
       setLoadingMcqs(false);
-      setUniTopicsTree([]);
-      setLoadingTopics(true);
-      const version = ++topicsVersion.current;
-
-      try {
-        const res = await fetchUniversityTopics(uni.id);
-        if (version === topicsVersion.current) setUniTopicsTree(Array.isArray(res?.subjects) ? res.subjects : []);
-      } catch {
-        if (version === topicsVersion.current) setUniTopicsTree([]);
-      } finally {
-        if (version === topicsVersion.current) setLoadingTopics(false);
-      }
+      await loadUniversityTopics(uni);
     },
-    []
+    [loadUniversityTopics]
   );
 
   const deepLinkOpened = useRef('');
@@ -706,7 +712,8 @@ export function OverviewPage() {
       const spec = getUniversityTestSpec(uni);
       const criteria = findUniversityCriteria(uni);
       const paper = resolveUniversityPaper(uni, paperId);
-      if (!paper && (getUniversityPapers(uni).length || !namedPaperFilter(subjectFilter))) {
+      const allowNativeMixed = !getUniversityPapers(uni).length && !namedPaperFilter(subjectFilter) && !namedPaperFilter(topicFilter);
+      if (!paper && !allowNativeMixed && (getUniversityPapers(uni).length || !namedPaperFilter(subjectFilter))) {
         setTestError('Choose an entry-test stream or an available subject first.');
         return;
       }
@@ -724,8 +731,8 @@ export function OverviewPage() {
       setElapsedSeconds(0);
       setTestStage('loading');
       try {
-        const list = await mockBooklet(user?.uid, uni.id, JSON.stringify(paper), booklet,
-          () => drawUniversityPaper(uni.id, paper, { subject: subjectFilter, topic: topicFilter }));
+        const list = await mockBooklet(user?.uid, uni.id, JSON.stringify(paper), paper ? booklet : '',
+          () => drawUniversityPaper(uni.id, paper, { subject: subjectFilter, topic: topicFilter, allowNativeMixed }));
         if (version !== requestVersion.current) return;
         if (list.length === 0) {
           setTestError('No questions found for the selected filter in this university.');
@@ -1677,6 +1684,8 @@ export function OverviewPage() {
               university={activeUni}
               topicsTree={uniTopicsTree}
               loadingTopics={loadingTopics}
+              topicsError={topicsError}
+              onRetryTopics={() => void loadUniversityTopics(activeUni)}
               selectedSubject={selectedSubject}
               selectedTopic={selectedTopic}
               onSelectSubject={setSelectedSubject}

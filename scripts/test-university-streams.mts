@@ -76,3 +76,22 @@ test('partial, legacy and unverified material is not represented as an official 
   const fast = buildPaperDraws(resolveUniversityPaper('fast-nuces'),inventory.filter(row => row.subject !== 'Analytical Reasoning'));
   assert.deepEqual(fast.map(x=>[x.subject,x.limit]),[['English',10],['Advanced Mathematics',50],['Basic Mathematics',20],['Intelligence',20]]);
 });
+
+test('unconfigured native bank mixed practice is bounded and never borrows foreign questions', async () => {
+  const { nativeMixedPracticeCount, executeNativeMixedPractice } = await import('../src/constants/universityTracks.ts');
+  const karachi = [{ subject: 'English', total: 46, topics: [] }, { subject: 'Mathematics', total: 35, topics: [] }, { subject: 'Physics', total: 162, topics: [] }];
+  assert.equal(nativeMixedPracticeCount(karachi), 100);
+  assert.equal(nativeMixedPracticeCount(karachi, 50), 50);
+  assert.equal(nativeMixedPracticeCount([], 50), 0);
+  assert.equal(nativeMixedPracticeCount([{ subject: 'English', total: 12, topics: [] }]), 12);
+  assert.deepEqual(buildPaperDraws(null,karachi), []);
+  let calls = 0;
+  const rows = await executeNativeMixedPractice('karachi', 3, async limit => {
+    calls++;
+    assert.equal(limit, 3);
+    return [{id:'1',university_id:'karachi'}, {id:'1',university_id:'karachi'}, {id:'2',university_id:'other'}, {id:'3',university_id:'karachi'}];
+  });
+  assert.deepEqual(rows.map(row => row.id), ['1','3']);
+  assert.deepEqual(await executeNativeMixedPractice('all', 100, async () => { throw Error('Unscoped fetch'); }), []);
+  assert.equal(calls, 1);
+});
