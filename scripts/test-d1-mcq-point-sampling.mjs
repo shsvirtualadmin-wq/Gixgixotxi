@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 const {outputFiles}=await build({entryPoints:['cloudflare/d1McqSample.ts'],bundle:true,write:false,platform:'node',format:'esm'});
-const {probeD1McqSample}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+const {probeD1McqSample,drawD1McqFallback}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const db=new DatabaseSync(':memory:');
 db.exec('CREATE TABLE mcqs(id TEXT PRIMARY KEY, university_id TEXT, subject TEXT, topic TEXT, question TEXT); CREATE INDEX idx_mcqs_uni ON mcqs(university_id,subject,topic);');
 const insert=db.prepare('INSERT INTO mcqs VALUES (?,?,?,?,?)');
@@ -60,5 +60,43 @@ test('production cap protects D1 while legacy data and provider gates stay enabl
   assert.match(conf,/MCQ_UNIFIED = "1"/);
   const worker=readFileSync('cloudflare/worker.ts','utf8');
   assert.match(worker,/probeD1McqSample<D1McqRow>\(env.DB, selectCols, whereSql, binds, d1Total, d1Slice.limit\)/);
-  assert.match(worker,/ORDER BY RANDOM\(\) LIMIT \?/);
+  assert.match(worker,/drawD1McqFallback<D1McqRow>\(env.DB, selectCols, whereSql, binds, d1Slice.limit\)/);
+  assert.match(readFileSync('cloudflare/d1McqSample.ts','utf8'),/ORDER BY RANDOM\(\) LIMIT \?/);
+});
+
+test('case-insensitive subject draw uses existing composite index and returns the same eligible set',async()=>{
+  db.exec(`CREATE INDEX idx_mcqs_uni_subject_topic_created_exact ON mcqs(university_id,subject,topic,id); CREATE TABLE mcq_bank_rollup(university_id TEXT,subject TEXT,topic TEXT,difficulty TEXT,question_count INTEGER,PRIMARY KEY(university_id,subject,topic,difficulty)) WITHOUT ROWID;
+    UPDATE mcqs SET subject='math' WHERE university_id='nust' AND subject='Math' AND CAST(id AS integer)%32=0;
+    INSERT INTO mcq_bank_rollup SELECT university_id,subject,topic,'hard',COUNT(*) FROM mcqs GROUP BY university_id,subject,topic;`);
+  const filter='WHERE university_id = ? AND subject = ? COLLATE NOCASE';
+  const args=['nust','MATH'];
+  const matching=db.prepare('SELECT id FROM mcqs '+filter).all(...args).map(r=>r.id).sort();
+  queried=[];
+  const rows=await drawD1McqFallback(adapter,'id,university_id,subject',filter,args,matching.length);
+  assert.deepEqual(rows.map(r=>r.id).sort(),matching);
+  assert.ok(rows.some(r=>r.subject==='Math')&&rows.some(r=>r.subject==='math'));
+  assert.equal(queried.length,1);
+  const query=queried[0];
+  const plan=db.prepare('EXPLAIN QUERY PLAN '+query.sql).all(...query.args).map(r=>r.detail).join(' ');
+  assert.match(plan,/SEARCH mcqs USING COVERING INDEX idx_mcqs_uni_subject_topic_created_exact \(university_id=\? AND subject=\?\)/);
+  const oldPlan=db.prepare('EXPLAIN QUERY PLAN SELECT id FROM mcqs '+filter+' ORDER BY RANDOM() LIMIT ?').all(...args,24).map(r=>r.detail).join(' ');
+  assert.match(oldPlan,/SEARCH mcqs USING COVERING INDEX idx_mcqs_uni_subject_topic_created_exact \(university_id=\?\)/);
+  const a=await drawD1McqFallback(adapter,'id',filter,args,24);
+  const b=await drawD1McqFallback(adapter,'id',filter,args,24);
+  assert.equal(new Set(a.map(x=>x.id)).size,24);
+  assert.equal(new Set(b.map(x=>x.id)).size,24);
+  assert.notDeepEqual(a.map(x=>x.id).sort(),b.map(x=>x.id).sort());
+  // An incomplete rollup cannot produce fake zero or a short sample.
+  db.exec("DELETE FROM mcq_bank_rollup WHERE university_id='nust' AND lower(subject)='math'");
+  queried=[];
+  const recovered=await drawD1McqFallback(adapter,'id,university_id,subject',filter,args,24);
+  assert.equal(recovered.length,24);
+  assert.ok(recovered.every(x=>x.university_id==='nust'&&x.subject.toLowerCase()==='math'));
+  assert.equal(queried.length,2);
+  // Other scope shapes retain the original exact query.
+  queried=[];
+  const generic=await drawD1McqFallback(adapter,'id',where,binds,12);
+  assert.equal(generic.length,12);
+  assert.equal(queried.length,1);
+  assert.ok(!queried[0].sql.includes('mcq_bank_rollup'));
 });

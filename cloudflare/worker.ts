@@ -8,7 +8,7 @@ import { readStrictAdminSession } from '../functions/_utils/adminSessionStrict';
 import { resolveConfiguredAuthHmacSecret } from '../functions/_utils/authHmacSecret';
 import { verifyFirebaseIdToken as verifyAdminToken, DEFAULT_FIREBASE_PROJECT_ID } from '../functions/_utils/firestoreRestAdmin';
 import { ensureMcqRollup, type McqRollupRow } from './mcqRollup';
-import { probeD1McqSample } from './d1McqSample';
+import { drawD1McqFallback, probeD1McqSample } from './d1McqSample';
 import { TRENDING_WINDOW_MS, recentCommonsOrderSql, rankRecentCommonsPosts } from '../src/lib/commonsTrending';
 import { canonicalUniversityBankAlias } from '../src/constants/universityTracks';
 import { calculateLinkedPracticeCounts } from '../src/utils/linkedPracticeBanks';
@@ -6887,8 +6887,7 @@ ${[...urls]
               const probed = await probeD1McqSample<D1McqRow>(env.DB, selectCols, whereSql, binds, d1Total, d1Slice.limit);
               if (probed !== null) d1Rows = probed;
               else {
-                const res=await env.DB.prepare(`SELECT ${selectCols} FROM mcqs WHERE id IN (SELECT id FROM mcqs ${whereSql} ORDER BY RANDOM() LIMIT ?)`).bind(...binds,d1Slice.limit).all<D1McqRow>();
-                d1Rows=res.results||[];
+                d1Rows=await drawD1McqFallback<D1McqRow>(env.DB, selectCols, whereSql, binds, d1Slice.limit);
               }
             }else{
               const res=await env.DB.prepare(`SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`).bind(...binds,d1Slice.limit,d1Slice.offset).all<D1McqRow>();
