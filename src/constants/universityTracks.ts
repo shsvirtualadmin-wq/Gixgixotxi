@@ -308,3 +308,27 @@ export async function executePaperDraws<T extends { id: string; subject: string;
   }));
   return [...new Map(results.flat().map((row) => [row.id, row])).values()];
 }
+
+/** Mixed native-bank practice is separate from verified paper draws. The caller
+ * must explicitly choose it only for banks with no configured official paper. */
+export function nativeMixedPracticeCount(inventory: readonly PaperBankSubject[], cap = 100): number {
+  const counts = new Map<string, number>();
+  for (const row of inventory) {
+    const key = paperKey(row.subject);
+    if (!key || !Number.isFinite(row.total)) continue;
+    counts.set(key, Math.max(counts.get(key) ?? 0, Math.max(0, Math.floor(row.total))));
+  }
+  return Math.min(Number.isFinite(cap) ? Math.max(0, Math.min(100, Math.floor(cap))) : 0,
+    [...counts.values()].reduce((sum, total) => sum + total, 0));
+}
+
+export async function executeNativeMixedPractice<T extends { id: string; university_id?: string | null }>(
+  universityId: string, limit: number, fetchBank: (limit: number) => Promise<readonly T[]>,
+): Promise<T[]> {
+  const id = universityId.trim();
+  if (!id || ['all', 'all subjects', 'all topics', 'any', 'general', 'mixed'].includes(id.toLowerCase())
+      || !Number.isInteger(limit) || limit < 1 || limit > 100) return [];
+  const rows = await fetchBank(limit);
+  return [...new Map(rows.filter(row => row.id && row.university_id === id)
+    .map(row => [row.id, row])).values()].slice(0, limit);
+}
