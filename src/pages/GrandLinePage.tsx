@@ -1,3 +1,4 @@
+import { arenaEvent } from '@/lib/arenaEvents';
 import { ArenaPodium } from '@/components/arena/ArenaPodium';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -62,6 +63,7 @@ export function GrandLinePage() {
   const navigate = useNavigate();
   const nowMs = useServerSyncedClock(1000);
 
+  useEffect(()=>{ arenaEvent('arena_visit'); },[]);
   const [tests, setTests] = useState<AmbassadorTestDoc[]>([]);
   const [myAttemptsMap, setMyAttemptsMap] = useState<Record<string, AmbassadorTestAttempt>>({});
   const [loading, setLoading] = useState(true);
@@ -233,6 +235,13 @@ export function GrandLinePage() {
     return true;
   });
 
+  // Keep active sessions first and nearest future registration ahead of old papers.
+  const order = (test: AmbassadorTestDoc) => {
+    const status = computeGrandLineTestStatus(test, nowMs);
+    return status === 'live' ? 0 : status === 'scheduled' ? Number(test.startAt || 1) : Infinity;
+  };
+  filteredTests.sort((a,b) => order(a)-order(b));
+
   const activeTest = tests.find((t) => t.id === activeLeaderboardTestId);
   const liveTestsCount = tests.filter((t) => computeGrandLineTestStatus(t, nowMs) === 'live').length;
   const scheduledTestsCount = tests.filter((t) => computeGrandLineTestStatus(t, nowMs) === 'scheduled').length;
@@ -308,6 +317,17 @@ export function GrandLinePage() {
             </div>
           )}
 
+          {!loading && !loadError && !liveTestsCount && !scheduledTestsCount && (
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)]">
+              <h2 className="font-bold">Between competitions</h2>
+              <p className="mt-1 mb-3 text-sm">No upcoming test is listed. Practise now or join our WhatsApp community for announcements.</p>
+              <div className="flex flex-wrap gap-4 text-sm font-semibold underline">
+                <Link to="/mcqs">Practise by exam</Link>
+                <a href="https://chat.whatsapp.com/L3EYfjDXFNOGTzZjAjRuvg" target="_blank" rel="noopener noreferrer">Join WhatsApp</a>
+                <Link to="/examiners">Host for your class</Link>
+              </div>
+            </section>
+          )}
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--text)]">Explore tests</h2>

@@ -1,3 +1,4 @@
+import { series } from '../_utils/arenaSeries';
 import { handleExternalMcqRequest } from '../_utils/externalMcqRoutes';
 import { handleAdminAccountDeletion } from '../_utils/adminAccountDeletion';
 import { handleTrialContactReview } from './admin/trial-contact-review';
@@ -336,6 +337,17 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   // 2. Handle /api/superadmin/* and shared /api/admin/* routes
   if (gate.caller) {
+    if (path === '/api/admin/arena-series' && request.method === 'GET') {
+      const now = Date.now();
+      let referrals = null;
+      try {
+        // Bound the read independently of the size of the question bank or user table.
+        referrals = await env.DB.prepare(
+          "SELECT COUNT(*) AS total, COUNT(DISTINCT inviter_uid) AS hosts, COUNT(CASE WHEN status IN ('completed','paid') AND flagged=0 THEN 1 END) AS qualified FROM (SELECT inviter_uid,status,flagged,created_at FROM referrals ORDER BY rowid DESC LIMIT 1000) WHERE created_at >= ?1"
+        ).bind(now - 30*86400000).first();
+      } catch { /* Referral tables may not be provisioned on a fresh install. */ }
+      return Response.json({ events: series(now), referrals }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const handled = await handleSuperAdminAndExtraAdminRoutes({
       request,
       env,

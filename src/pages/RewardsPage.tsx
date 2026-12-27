@@ -570,7 +570,7 @@ export function RewardsPage() {
   };
 
   const whatsappShareHref = `https://api.whatsapp.com/send?text=${encodeURIComponent(
-    `Join me on Boardly for FSc, MDCAT, NET & ECAT MCQ practice! Use my code ${state.referral.myCode} to get +1,000 bonus Kobans: ${state.referral.shareUrl}`
+    `Join me on Boardly for FSc, MDCAT, NET & ECAT MCQ practice! Use my code ${state.referral.myCode} and complete the qualifying practice to earn Kobans together: ${state.referral.shareUrl}`
   )}`;
 
   const attachBtnDisabled = Boolean(
@@ -1213,6 +1213,12 @@ export function RewardsPage() {
               }
             />
 
+            <GlassCard className="p-5">
+              <h3 className="font-bold">Your monthly Wingmates team</h3>
+              <p className="mt-2 text-sm">Only rewarded referrals count toward this goal. Monthly reward limits still apply.</p>
+              <progress className="my-3 w-full" aria-label="Rewarded referrals this month" max={Math.max(1,state.referral.maxPaidPerMonth)} value={state.referral.paidCountThisMonth}/>
+              <a className="font-semibold underline" href="/examiners?utm_source=wingmates&utm_medium=referral">Host a mock for your classmates</a>
+            </GlassCard>
             {/* 3-Step Explainer */}
             <GlassCard className="p-5 sm:p-6">
               <span

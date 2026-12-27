@@ -393,6 +393,13 @@ function GrandLineTestDetails() {
                       <span className="font-bold block">
                         Starts on {formatPktDateTime(test.startAt) || 'scheduled time'}
                       </span>
+                      {test.startAt && <a target="_blank" rel="noopener noreferrer" className="block my-2 underline font-semibold"
+                        href={'https://calendar.google.com/calendar/render?'+new URLSearchParams({
+                          action:'TEMPLATE',text:test.title,
+                          dates:[test.startAt, test.endAt || Number(test.startAt)+test.durationMinutes*60000]
+                            .map(ms=>new Date(Number(ms)).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z').join('/'),
+                          details:window.location.origin+window.location.pathname
+                        }).toString()}>Add to Google Calendar</a>}
                       {countdownLabel && (
                         <span className="text-xs text-[var(--warning)] tabular-nums">
                           {countdownLabel}

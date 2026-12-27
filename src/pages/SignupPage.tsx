@@ -1,3 +1,4 @@
+import { arenaEvent } from '@/lib/arenaEvents';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '@/components/auth/AuthLayout';
@@ -173,6 +174,7 @@ export function SignupPage() {
           disableAutoRedirect={true}
           onAlternativeAuthPendingChange={setAlternativeAuthPending}
           onAuthSubmitSuccess={(targetUid) => {
+            if (!isAddAccountFlow) arenaEvent('signup_auth_success');
             setSubmittedTargetUid(targetUid ?? null);
             setHasCompletedNewAuthSubmit(true);
           }}
