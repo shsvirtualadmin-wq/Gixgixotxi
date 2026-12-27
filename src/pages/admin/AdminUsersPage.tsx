@@ -1375,11 +1375,12 @@ export function AdminUsersPage() {
 
   const [searchFailed, setSearchFailed] = useState(false);
   const searchVersion = useRef(0);
+  const invalidateSearchVersion = useCallback(() => { searchVersion.current++; }, []);
   useEffect(() => {
     setSearchingServer(false);
     setSearchFailed(false);
-    return () => { searchVersion.current++; };
-  }, [search, sortBy, user?.uid]);
+    return invalidateSearchVersion;
+  }, [search, sortBy, user?.uid, invalidateSearchVersion]);
 
   const handleServerSearch = async () => {
     const q = search.trim();
