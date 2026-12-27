@@ -5,16 +5,18 @@ import type { D1McqRow, D1UniversityRow } from '@/constants/d1Universities';
 import type { PaperBankSubject } from '@/constants/universityTracks';
 import { fetchMcqs, fetchUniversityTopics } from '@/services/universityMcqService';
 import { chapterStudyHref } from '@/utils/chapterStudy';
+import { requireCompleteLinkedResult, requireLinkedInventory } from '@/utils/linkedPracticeIntegrity';
 import { buildLinkedDraws, executeLinkedDraws, linkedSourcePlans, restrictLinkedInventory, type LinkedSourceInventory } from '@/utils/linkedPracticeBanks';
 
 
 // Keep rollup queries bounded when students move among related banks. No
 // question rows are cached here; the source inventory expires quickly.
 const linkedInventoryCache = new Map<string,{until:number,promise:ReturnType<typeof fetchUniversityTopics>}>();
-function loadSourceInventory(id:string,force=false) {
+function loadSourceInventory(bank: D1UniversityRow, force=false) {
+  const id = bank.id;
   const old=linkedInventoryCache.get(id);
   if(!force&&old&&old.until>Date.now())return old.promise;
-  const promise=fetchUniversityTopics(id);
+  const promise=fetchUniversityTopics(id).then(result => requireLinkedInventory(result, bank.mcq_count));
   linkedInventoryCache.set(id,{until:Date.now()+60_000,promise});
   promise.catch(()=>{if(linkedInventoryCache.get(id)?.promise===promise)linkedInventoryCache.delete(id);});
   return promise;
@@ -43,7 +45,7 @@ export function LinkedPracticePanel({target,banks,inventory,inventoryReady,disab
     let cancelled=false;
     setError('');
     // Lazy rollup inventory: opening one bank does not fetch every donor.
-    Promise.all(plans.map(async plan=>restrictLinkedInventory(plan,(await loadSourceInventory(plan.bank.id,retry>0)).subjects)))
+    Promise.all(plans.map(async plan=>restrictLinkedInventory(plan,(await loadSourceInventory(plan.bank,retry>0)).subjects)))
       .then(sources=>{if(!cancelled)setCatalog({key,sources});})
       .catch(()=>{if(!cancelled)setError('Could not check linked questions. Try again.');});
     return()=>{cancelled=true;};
@@ -62,9 +64,9 @@ export function LinkedPracticePanel({target,banks,inventory,inventoryReady,disab
         // The normal fresh endpoint interprets these labels as no filter.
         // For an actual chapter named General/Mixed, use exact paginated study.
         if(draw.topic&&['all','all subjects','all topics','any','general','mixed'].includes(draw.topic.trim().toLowerCase())) {
-          return (await fetchMcqs({university_id:source.bank.id,subject:draw.subject,topic:draw.topic,limit:draw.limit,sampling:'fresh',exact_chapter:true,include_answers:true})).mcqs;
+          return requireCompleteLinkedResult(await fetchMcqs({university_id:source.bank.id,subject:draw.subject,topic:draw.topic,limit:draw.limit,sampling:'fresh',exact_chapter:true,include_answers:true})).mcqs;
         }
-        return (await fetchMcqs({university_id:source.bank.id,subject:draw.subject,topic:draw.topic,limit:draw.limit,sampling:'fresh',include_answers:true})).mcqs;
+        return requireCompleteLinkedResult(await fetchMcqs({university_id:source.bank.id,subject:draw.subject,topic:draw.topic,limit:draw.limit,sampling:'fresh',include_answers:true})).mcqs;
       });
       if(!mounted.current)return;
       if(!rows.length){setError('No matching linked questions are currently available.');return;}

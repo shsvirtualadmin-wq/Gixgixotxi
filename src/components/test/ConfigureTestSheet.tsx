@@ -131,7 +131,7 @@ export function ConfigureTestSheet({
 
   const stats = useMemo(() => {
     const base = computeLiveTestStats({
-      // This selector lists only the current paper’s subjects. Use the same scope for its headline.
+      // Inventory determines the real session size but stays off the setup filters.
       uniMcqCount: 0,
       topicsTree,
       selectedSubject,
@@ -254,9 +254,9 @@ export function ConfigureTestSheet({
           {/* Scrollable sheet body */}
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-4 sm:pt-6 pb-5 overscroll-contain">
             <div className="mb-4">
-              {combined ? <p className="text-sm text-[var(--text-muted)]">Practice from {formatNumber(stats.totalBankCount)} matching questions across this university and compatible linked banks. Each session draws up to 100. This is not an official mock paper.</p> : <UniversityPaperPicker bank={university} value={paperId} inventory={bankTopics} checking={loadingTopics}
+              {combined ? <p className="text-sm text-[var(--text-muted)]">Practice matching questions across this university and compatible linked banks. Each session draws up to 100. This is not an official mock paper.</p> : <UniversityPaperPicker bank={university} value={paperId} inventory={bankTopics} checking={loadingTopics}
                 onChange={(id) => { setPaperId(id); onSelectSubject('all'); onSelectTopic('all'); }} />}
-              {papers.length>0 && <p className="mt-2 text-sm text-[var(--text-muted)]">Full practice pool: {formatNumber(accessiblePracticeCount(university))} MCQs. This mock uses the selected paper's subjects; linked practice is separate.</p>}
+              {papers.length>0 && <p className="mt-2 text-sm text-[var(--text-muted)]">This mock uses the selected paper's subjects; linked practice is separate.</p>}
             </div>
             {paper && selectedSubject === 'all' && <label className="block mb-4 text-sm font-semibold">
               Mock paper
@@ -471,7 +471,7 @@ export function ConfigureTestSheet({
                         : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                     }`}
                   >
-                    {paper ? 'All in this paper' : t('dashboard.allSubjects')} ({formatNumber(stats.totalBankCount)})
+                    {paper ? 'All in this paper' : t('dashboard.allSubjects')}
                   </button>
 
                   {topicsTree.map((s) => {
@@ -491,7 +491,7 @@ export function ConfigureTestSheet({
                             : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                         }`}
                       >
-                        {s.subject} ({formatNumber(s.total)})
+                        {s.subject}
                       </button>
                     );
                   })}
@@ -517,7 +517,7 @@ export function ConfigureTestSheet({
                         : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                     }`}
                   >
-                    {t('dashboard.allTopics')} ({formatNumber(activeSubjectEntry.total)})
+                    {t('dashboard.allTopics')}
                   </button>
 
                   {activeSubjectEntry.topics.map((topicItem) => {
@@ -534,7 +534,7 @@ export function ConfigureTestSheet({
                             : 'bg-[var(--surface-raised)] border-[1.5px] border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                         }`}
                       >
-                        {topicItem.topic} ({formatNumber(topicItem.count)})
+                        {topicItem.topic}
                       </button>
                     );
                   })}

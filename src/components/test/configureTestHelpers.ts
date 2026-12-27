@@ -1,3 +1,4 @@
+import { UET_ECAT_SCORING } from '../../constants/ecatScoring.ts';
 import { findPaperSection, type UniversityPaper } from '../../constants/universityTracks.ts';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import type { UniversityCriteria } from '@/constants/universityCriteria';
@@ -309,6 +310,7 @@ export function getSectionMarking(
   subject: string,
   paper?: UniversityPaper | null,
 ) {
+  if (criteria?.id === 'ECAT') return { positive: UET_ECAT_SCORING.correctMarks, penalty: UET_ECAT_SCORING.wrongPenalty };
   const official = findPaperSection(paper ?? null, subject);
   if (official?.marks !== undefined) return { positive: official.marks, penalty: official.penalty ?? 0 };
   const key = subjectKey(subject);
