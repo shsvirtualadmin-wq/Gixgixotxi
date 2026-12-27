@@ -2523,10 +2523,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ── Requirement 2: Listen for `users/{uid}.claimsUpdatedAt` signal and force token refresh ──
   const lastClaimsUpdatedAtRef = useRef<Record<string, unknown>>({});
   useEffect(() => {
-    if (!user || isGuest || !user.uid || String(user.uid).startsWith('guest_')) {
+    const uid = user?.uid;
+    if (isGuest || !uid || String(uid).startsWith('guest_')) {
       return;
     }
-    const uid = user.uid;
     let isInitialSnapshot = true;
 
     const unsubscribeClaimsSignal = observeProfileDocument(
