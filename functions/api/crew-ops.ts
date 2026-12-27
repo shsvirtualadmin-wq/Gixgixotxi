@@ -726,7 +726,7 @@ export async function handleNakamaApplicationReview(
     tokenVerifierOverride: opts.tokenVerifierOverride,
   });
 
-  if (!verification.ok || !verification.caller) {
+  if (!verification.ok) {
     return jsonResponse(
       { ok: false, error: verification.error || 'Authentication required.' },
       verification.status || 401,
@@ -784,7 +784,6 @@ export async function handleNakamaApplicationReview(
   if (action === 'approve') {
     const roleResult = await executeGrantOrRevokeAdminClaim({
       caller,
-      action: 'grant',
       targetUid,
       targetEmail: applicantEmail || undefined,
       targetRole: 'captain',
@@ -793,12 +792,12 @@ export async function handleNakamaApplicationReview(
       adminSdkOverride: opts.adminSdkOverride,
     });
 
-    if (!roleResult.ok && !opts.adminSdkOverride) {
+    if (!roleResult.ok) {
       // Only fail hard on authorization/validation errors; surface clean message
       return jsonResponse(
         {
           ok: false,
-          error: roleResult.error || 'Failed to grant Captain role server-side.',
+          error: roleResult.body.error || 'Failed to grant Captain role server-side.',
           status: roleResult.status,
         },
         roleResult.status || 500,

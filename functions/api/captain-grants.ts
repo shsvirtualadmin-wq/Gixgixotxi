@@ -145,7 +145,7 @@ export async function handleCaptainGrantsRequest(
 
     const url = new URL(request.url);
     const explicitUid = (url.searchParams.get('captainUid') || '').trim();
-    const isAdmin = Boolean(currentUser.admin || currentUser.superAdmin);
+    const isAdmin = currentUser.isAdminOrAbove === true || currentUser.isSuperAdmin === true;
     if (isAdmin && !explicitUid) {
       return jsonResponse(
         { ok: false, error: 'captainUid query parameter is required for admin lookups.' },
@@ -226,7 +226,7 @@ export async function handleCaptainGrantsRequest(
       env,
       tokenVerifierOverride: opts.tokenVerifierOverride,
     });
-    if (!verification.ok || !verification.caller) {
+    if (!verification.ok) {
       return jsonResponse(
         { ok: false, error: verification.error || 'Authentication required.' },
         verification.status || 401,
