@@ -450,7 +450,7 @@ const SUBJECT_ALIASES = new Map([
   ['computer', 'computer-science'], ['cs', 'computer-science'], ['ics', 'computer-science'],
 ]);
 const MCQ_SUBJECTS = new Set(['physics', 'chemistry', 'biology', 'mathematics', 'computer-science', 'english']);
-function canonicalMcqPath(path: string): string | null {
+export function canonicalMcqPath(path: string): string | null {
   const match = /^\/(?:subjects|practice|mcqs)\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?(?:\/([a-z0-9-]+))?$/i.exec(path);
   if (!match) return null;
   const [, first, second, third] = match.map((value) => value?.toLowerCase());

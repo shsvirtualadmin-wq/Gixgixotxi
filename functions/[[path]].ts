@@ -70,13 +70,13 @@ export async function onRequest(context: {
   const appPage = await appEntryShell(context.request, context.env?.ASSETS);
   if (appPage) return appPage;
 
-  // Normal users: pass through to static assets, with clean HTTP 200 SPA fallback for non-asset routes
+  // Root middleware has already rejected unknown routes. Only recognized app routes may use the SPA fallback.
   const response = await context.next();
 
   if (isStaticAssetPathname(url.pathname)) {
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
     if (response.status === 404 || contentType.includes('text/html')) {
-      return new Response('Not Found', {
+      return new Response(method === 'HEAD' ? null : 'Not Found', {
         status: 404,
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
@@ -93,7 +93,7 @@ export async function onRequest(context: {
     context.env?.ASSETS &&
     typeof context.env.ASSETS.fetch === 'function'
   ) {
-    const indexUrl = new URL('/index.html', url.origin);
+    const indexUrl = new URL('/', url.origin);
     const indexResponse = await context.env.ASSETS.fetch(
       new Request(indexUrl.toString(), {
         method: 'GET',
