@@ -13,7 +13,7 @@ function fixture(cols:string[]) {
     const prepared=sqlite.prepare(sql);
     let args:any[]=[];
     const bindings=()=>Object.fromEntries(args.map((v,i)=>['p'+(i+1),v]));
-    const s:any={bind(...values:any[]){args=values;return s;},async first(){return (args.length ? prepared.get(bindings()) : prepared.get())??null;},async all(){return {results:(args.length ? prepared.all(bindings()) : prepared.all())};},async run(){args.length ? prepared.run(bindings()) : prepared.run();return {success:true};}};
+    const s:any={bind(...values:any[]){args=values;return s;},async first(){return (args.length ? prepared.get(bindings()) : prepared.get())??null;},async all(){return {results:(args.length ? prepared.all(bindings()) : prepared.all())};},async run(){if(args.length) prepared.run(bindings()); else prepared.run();return {success:true};}};
     return s;
   };
   const db={prepare:adapt,batch:async()=>[]} as RewardsD1Database;

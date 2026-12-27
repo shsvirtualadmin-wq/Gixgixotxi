@@ -10,13 +10,13 @@ async function loadBookmarkedFormulaReader() {
     plugins: [{
       name: 'bookmark-api-fixture',
       setup(plugin) {
-        plugin.onResolve({ filter: /^\.\.\/lib\/(firebase|math)$/ }, ({ path }) => ({
+        plugin.onResolve({ filter: /^\.\.\/lib\/(firebase|math|api)$/ }, ({ path }) => ({
           path, namespace: 'bookmark-api-fixture',
         }));
         plugin.onLoad({ filter: /.*/, namespace: 'bookmark-api-fixture' }, ({ path }) => ({
           contents: path.endsWith('firebase')
             ? 'export const auth = { currentUser: null };'
-            : 'export const validateMath = () => true;',
+            : path.endsWith('api') ? 'export const getStoredGuestSessionToken = () => null;' : 'export const validateMath = () => true;',
         }));
       },
     }],

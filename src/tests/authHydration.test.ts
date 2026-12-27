@@ -73,10 +73,15 @@ test('optimistic user snapshot strips Student placeholder, preserves teacher rol
   assert.equal(snap1.customRole, 'Teacher');
 
   // Tamper localStorage to attempt admin privilege escalation
-  const raw = JSON.parse(ls.getItem('boardly_last_known_user_v1') || '{}');
+  const key = 'boardly_last_known_user_v2_uid_teacher_1';
+  const raw = JSON.parse(ls.getItem(key) || '{}');
   raw.role = 'superadmin';
   raw.displayName = 'Zain Ali';
   ls.setItem('boardly_last_known_user_v1', JSON.stringify(raw));
+  assert.equal(readOptimisticUserSnapshot()?.role, 'teacher', 'Legacy unkeyed cache is ignored');
+  assert.equal(ls.getItem('boardly_last_known_user_v1'), null);
+  ls.setItem(key, JSON.stringify(raw));
+  assert.equal(readOptimisticUserSnapshot('another-uid'), null);
 
   const snap2 = readOptimisticUserSnapshot();
   assert.ok(snap2);
@@ -202,6 +207,6 @@ test('BoardlySettingsFlow Account avatar keeps pure CSS/size styling without Res
   assert.equal(src.includes('accountAvatarWrapRef'), false, 'Account avatar must not use accountAvatarWrapRef');
   assert.equal(src.includes('accountAvatarPx'), false, 'Account avatar must not use JS px state');
   assert.ok(src.includes('clamp(100px,27vw,116px)'), 'Account avatar must keep pure CSS clamp sizing');
-  assert.ok(src.includes('-right-[2px] -bottom-[2px]'), 'Pencil badge must stay anchored at -2px');
+  assert.ok(src.includes('-end-[2px] -bottom-[2px]'), 'Pencil badge must stay anchored at -2px');
   assert.ok(src.includes('h-10 w-10'), 'Pencil badge must stay 40px');
 });

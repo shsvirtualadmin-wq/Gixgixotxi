@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { admissionTracks, criterionPoints, weightedPoints } from '../constants/admissionAggregates.ts';
+import { admissionTracks, criterionPoints, weightedPoints, noComparableMeritHint, entryTestCriterionIndex } from '../constants/admissionAggregates.ts';
 import { PRE_SEEDED_UNIVERSITIES } from '../constants/d1Universities.ts';
 
 test('covers Boardly university and exam choices without inventing a universal formula', () => {
@@ -68,4 +68,27 @@ test('ACT and SAT use separate scales and school totals are never forced to 100'
   assert.equal(criterionPoints(sat, '1440', ''), 90);
   assert.equal(criterionPoints(routes[0].criteria[0], '990', '1100'), 9);
   assert.equal(criterionPoints(routes[0].criteria[0], '90', ''), null);
+});
+
+test('SAT inputs require an official score in ten-point steps; MDCAT accepts 180 raw marks', () => {
+  const sat = admissionTracks['nust-net'].routes!.find(r => r.label === 'SAT · international seat')!.criteria[0];
+  for (const invalid of ['399', '401', '1441', '1440.5', '1601', '']) {
+    assert.equal(criterionPoints(sat, invalid, ''), null);
+  }
+  for (const score of [400, 410, 1440, 1600]) {
+    assert.equal(criterionPoints(sat, String(score), '999'), score / 1600 * 100);
+  }
+  const mdcat = admissionTracks.mdcat.routes![0].criteria[2];
+  assert.equal(criterionPoints(mdcat, '180', '200'), 50);
+  assert.equal(criterionPoints(mdcat, '181', '200'), null);
+  assert.equal(criterionPoints(mdcat, '170.5', '200'), null);
+});
+
+test('unmatched merit reports never direct academic-only routes to a nonexistent target test', () => {
+  for (const route of [admissionTracks['uet-ecat'].routes![3], admissionTracks.tcat.routes![1]]) {
+    assert.equal(entryTestCriterionIndex(route), -1);
+    assert.match(noComparableMeritHint(route), /academic marks only/);
+    assert.doesNotMatch(noComparableMeritHint(route), /personal target|test score/);
+  }
+  assert.match(noComparableMeritHint(admissionTracks.tcat.routes![0]), /Set a personal target above/);
 });

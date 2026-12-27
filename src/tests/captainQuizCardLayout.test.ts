@@ -98,17 +98,17 @@ assert.doesNotMatch(
 const grandLinePageSource = readSource('src/pages/GrandLinePage.tsx');
 assert.match(
   grandLinePageSource,
-  /grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch/,
+  /grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 items-stretch/,
   'GrandLinePage test list must use the 1/2/3-column responsive card grid'
 );
 assert.match(
   grandLinePageSource,
-  /max-w-\[1400px\] mx-auto space-y-4/,
-  'GrandLinePage must use the wide max-w-[1400px] desktop container'
+  /max-w-6xl mx-auto mt-8 space-y-4/,
+  'GrandLinePage must use the consistent max-w-6xl desktop container'
 );
 assert.match(
   grandLinePageSource,
-  /break-words hyphens-none \[word-break:normal\] line-clamp-2/,
+  /break-words line-clamp-3/,
   'GrandLinePage test titles must use normal word wrapping on their own full-width line'
 );
 
@@ -141,7 +141,8 @@ assert.doesNotMatch(
 const examinerDashboardSource = readSource('src/pages/dashboard/AmbassadorDashboardPage.tsx');
 assert.match(examinerDashboardSource, /resultsRequestIdRef/, 'Examiner results must ignore late responses from previously selected tests');
 assert.match(examinerDashboardSource, /Could not load student results/, 'Examiner results must distinguish request failures from a genuinely empty test');
-assert.match(examinerDashboardSource, /Refresh results/, 'Examiners must have a manual results refresh action');
+assert.match(examinerDashboardSource, /window\.setInterval\(\(\) => \{[\s\S]*?!document\.hidden[\s\S]*?loadResultsForSelected\(selectedResultTestId, true\)[\s\S]*?15_000/, 'Live results refresh automatically without a manual refresh icon');
+assert.match(examinerDashboardSource, /onClick=\{\(\) => void loadResultsForSelected\(selectedResultTestId, false\)\}/, 'Failed results still have a retry action');
 
 // 7. Examiner analytics use graded responses only and provide separate CSV exports.
 const examinerAnalyticsSource = readSource('src/pages/dashboard/AmbassadorDashboardPage.tsx');

@@ -478,13 +478,13 @@ test('4. Shared UI surfaces use canonical <PlanBadge /> / <PlusBadge /> / <UserT
   // render a neutral loading placeholder until loaded, and check badge contexts for disagreement (no legacy .bpb pill).
   const planBadgeSrc = readSrc('components/layout/PlanBadge.tsx');
   assert.match(planBadgeSrc, /useEffectivePlan/);
-  assert.match(planBadgeSrc, /usePlusBadge/);
-  assert.match(planBadgeSrc, /data-plan-badge="loading"/);
+  assert.match(planBadgeSrc, /<UserBadges[\s\S]*?planTier=\{effectivePlan\?\.badgePlanTier \?\? null\}/);
+  assert.match(planBadgeSrc, /data-plan-badge-skeleton="true"/);
+  assert.match(planBadgeSrc, /badgeState === 'loading'[\s\S]*?<PlanBadgeSkeleton/);
   assert.doesNotMatch(planBadgeSrc, /className="bpb/);
 
   // Every major user-rendering surface must use PlusBadge or UserTierBadge
   const requiredSurfaces = [
-    'components/plans/PlusBadgeCustomizer.tsx',
     'components/profile/ProfileView.tsx',
     'components/profile/ProfilePostsSection.tsx',
     'components/commons/v2/CommonsPostCardV2.tsx',
@@ -500,8 +500,8 @@ test('4. Shared UI surfaces use canonical <PlanBadge /> / <PlusBadge /> / <UserT
     const content = readSrc(rel);
     assert.match(
       content,
-      /<(PlusBadge|UserTierBadge)\b/,
-      `${rel} must render the shared <PlusBadge /> or <UserTierBadge /> component`
+      /<UserBadges\b/,
+      `${rel} must render the canonical shared <UserBadges /> component`
     );
   }
 });

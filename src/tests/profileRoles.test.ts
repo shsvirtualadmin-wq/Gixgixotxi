@@ -748,3 +748,23 @@ test('Edit profile validation: display name (2-40), username (3-20, unique, rese
     false
   );
 });
+
+
+test('anonymous profile-sync cannot mutate a body-selected UID, while verified self still can', async () => {
+  const { db, tokenVerifierOverride } = await createSeededDbAndTokens();
+  const path = 'https://boardly.cfd/api/auth/profile-sync';
+  const payload = {uid:'uid_student_1', displayName:'Legitimate Student', bio:'Verified profile update'};
+  const query = () => db.prepare('SELECT username_lower, username_display, uid, display_name, bio FROM user_usernames WHERE uid = ?1 LIMIT 1').bind(payload.uid).first();
+  const before = await query();
+  assert.ok(before);
+  const call = (token?:string) => onRequest({
+    request: new Request(path,{method:'POST', headers:{'Content-Type':'application/json', ...(token ? {Authorization:'Bearer ' + token} : {})}, body:JSON.stringify(payload)}),
+    env:{DB:db as any}, tokenVerifierOverride,
+  });
+  assert.equal((await call()).status,401);
+  assert.deepEqual(await query(),before);
+  assert.equal((await call('not-a-valid-token')).status,401);
+  assert.deepEqual(await query(),before);
+  assert.equal((await call('tok_student')).status,200);
+  assert.equal((await query())?.display_name,'Legitimate Student');
+});

@@ -717,6 +717,7 @@ test('GET /api/auth/resolve-profiles returns full avatarUrl fields for batches >
 
   let lastUpdatedAvatar: string | null = null;
   const mockAuthDb: any = {
+    async batch(statements: any[]) { return Promise.all(statements.map((statement) => statement.run())); },
     prepare(sql: string) {
       let args: any[] = [];
       const stmt: any = {
@@ -884,6 +885,11 @@ test('Express cloudflarePostsAndAuthRouter resolves live authors without Referen
   const prevZen = d1.tables.user_usernames.get('test_zen_router');
   d1.tables.user_usernames.set('test_amina_router', {
     uid: 'test_amina_router',
+    username: 'amina',
+    normalized_lookalike: 'amina',
+    account_type: 'registered',
+    created_at: 1,
+    updated_at: 1,
     username_display: 'amina',
     username_lower: 'amina',
     display_name: 'Amina',
@@ -892,6 +898,11 @@ test('Express cloudflarePostsAndAuthRouter resolves live authors without Referen
   });
   d1.tables.user_usernames.set('test_zen_router', {
     uid: 'test_zen_router',
+    username: 'zen',
+    normalized_lookalike: 'zen',
+    account_type: 'registered',
+    created_at: 1,
+    updated_at: 1,
     username_display: 'zen',
     username_lower: 'zen',
     display_name: 'zen',

@@ -39,6 +39,7 @@ test('failed following reads and filter changes never delete saved notifications
         setup(plugin) {
           const sources = {
             '@/lib/firebase': 'export const auth = { currentUser: null }; export const db = {};',
+              '@/lib/api': 'export const getStoredGuestSessionToken = () => null;',
             '@/components/ui/BoardlyAvatar': 'export const resolveCosmeticItemId = () => null;',
             'firebase/firestore': `
               const noop = () => {};
@@ -54,7 +55,7 @@ test('failed following reads and filter changes never delete saved notifications
               export const onSnapshot = (_q, next) => { globalThis.notifyRetention.listeners.push(next); return noop; };
             `,
           };
-          plugin.onResolve({ filter: /^(firebase\/firestore|@\/lib\/firebase|@\/components\/ui\/BoardlyAvatar)$/ },
+          plugin.onResolve({ filter: /^(firebase\/firestore|@\/lib\/firebase|@\/lib\/api|@\/components\/ui\/BoardlyAvatar)$/ },
             ({ path }) => ({ path, namespace: 'retention-test' }));
           plugin.onLoad({ filter: /.*/, namespace: 'retention-test' },
             ({ path }) => ({ contents: sources[path] }));

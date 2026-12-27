@@ -147,7 +147,7 @@ const now = 1_700_000_000_000;
 const freeQ = computePdfQuotaStatus('free', [], now);
 assert.equal(freeQ.limit, 0);
 assert.equal(freeQ.left, 0);
-assert.equal(formatPdfQuotaText(freeQ), 'PDF downloads require Pro, Plus, or Max');
+assert.equal(formatPdfQuotaText(freeQ), 'PDF downloads require Plus, Pro, or Max');
 
 const proQ0 = computePdfQuotaStatus('pro', [], now);
 assert.equal(proQ0.limit, 2);

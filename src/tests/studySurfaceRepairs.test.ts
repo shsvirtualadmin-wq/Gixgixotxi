@@ -48,9 +48,13 @@ test('profile posts retain useful tags across old and new response formats', () 
   assert.deepEqual(profilePostTags(null, '{not-json}'), []);
 });
 
-test('the dark intro poster renders an explicit readable logo and shell controls set real inert attributes', () => {
+test('intro poster uses existing branded video asset with accessible controls and shell controls set real inert attributes', () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  assert.match(read('../components/intro/HomeIntroSlot.tsx'), /<Logo size=\{48\} style=\{\{ color: '#fff' \}\} \/>/);
+  const intro = read('../components/intro/HomeIntroSlot.tsx');
+  assert.match(intro, /poster="\/boardly-physics-60\.webp"/);
+  assert.match(intro, /aria-label="Boardly walkthrough/);
+  assert.match(intro, /playsInline muted controls loop preload="none"/);
+  assert.match(intro, /!visible \|\| \(prefersReducedMotion && !resume\.current\)/);
   assert.match(read('../components/layout/AppLayout.tsx'), /toggleAttribute\('inert', isMenuOpen\)/);
   assert.match(read('../components/dashboard/DashboardBottomNav.tsx'), /toggleAttribute\('inert', shouldHideBottomNav\)/);
 });

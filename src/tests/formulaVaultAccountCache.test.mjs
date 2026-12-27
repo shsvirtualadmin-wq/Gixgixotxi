@@ -11,11 +11,11 @@ test('Formula Vault only reuses data from the current account and session', asyn
     plugins: [{
       name: 'formula-account-fixture',
       setup(plugin) {
-        plugin.onResolve({ filter: /^\.\.\/lib\/(firebase|math)$/ }, ({ path }) => ({
+        plugin.onResolve({ filter: /^\.\.\/lib\/(firebase|math|api)$/ }, ({ path }) => ({
           path, namespace: 'formula-account-fixture',
         }));
         plugin.onLoad({ filter: /.*/, namespace: 'formula-account-fixture' }, ({ path }) => ({
-          contents: path.endsWith('firebase') ? 'export const auth = globalThis.formulaAccountFixture;' : 'export const validateMath = () => true;',
+          contents: path.endsWith('firebase') ? 'export const auth = globalThis.formulaAccountFixture;' : path.endsWith('api') ? 'export const getStoredGuestSessionToken = () => null;' : 'export const validateMath = () => true;',
         }));
       },
     }],

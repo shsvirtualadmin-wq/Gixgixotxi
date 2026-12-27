@@ -12,7 +12,8 @@ test('route transitions retain one shared boundary and never show a temporary ha
   assert.match(dash, /<DashboardRouteBoundary>\{currentOutlet\}/);
   assert.doesNotMatch(dash, /DashboardHomeBoundary/);
   assert.match(dashBoundary, /<PageRouteBoundary>\{children\}/);
-  assert.match(page, /<Suspense fallback=\{<DelayedRoutePlaceholder \/>\}>/);
+  assert.match(page, /<Suspense key=\{route\} fallback=\{[\s\S]*role="status" aria-label="Opening page"/);
+  assert.match(page, /motion-safe:animate-pulse/);
   assert.doesNotMatch(page, /sectionTitleKeys|key=\{pathname\}/);
   assert.match(admin, /<Suspense fallback=\{<DelayedRoutePlaceholder \/>\}>/);
   assert.doesNotMatch(dashBoundary, /settingsHome|Loading your dashboard|Getting your study tools ready|<nav/);
