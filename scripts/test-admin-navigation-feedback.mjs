@@ -17,10 +17,15 @@ test('cold admin and super admin entry show a status without moving authorizatio
   assert.match(src('components/admin/AdminNavigationStatus.tsx'), /role="status"/);
 });
 
-test('first mobile tap navigates without speculative requests or stale page content', () => {
+test('first mobile tap navigates without speculative requests; delayed cold loads keep the workspace usable', () => {
   assert.doesNotMatch(layout, /onTouchStart|prefetchAdminRouteOnInteraction|prefetchAdminTabData/);
   assert.match(layout, /event\.pointerType === 'mouse' && !locked\) prefetchAdminTabChunk/);
-  assert.match(layout, /<Suspense\s+key=\{location\.pathname\}\s+fallback=\{<AdminNavigationStatus/);
+  assert.match(layout, /<Suspense fallback=\{<DelayedRoutePlaceholder \/>\}>\s*<Outlet \/>\s*<RouteMotionMarker \/>/);
+  const cold = src('components/layout/DelayedRoutePlaceholder.tsx');
+  assert.match(cold,/setTimeout\(\(\) => setVisible\(true\), NAVIGATION_FEEDBACK_DELAY_MS\)/);
+  assert.match(cold,/return \(\) => window\.clearTimeout\(timer\)/);
+  assert.match(cold,/aria-busy="true"/);
+  assert.match(cold,/visible && \([\s\S]*role="status"/);
   assert.match(layout, /<NavLink\s+key=\{item\.to\}\s+to=\{item\.to\}/);
   assert.match(src('styles/adminWorkspace.css'), /\.sa-nav :is\(a, button\) \{ touch-action: manipulation; \}/);
 });

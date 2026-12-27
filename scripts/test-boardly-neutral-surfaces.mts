@@ -22,14 +22,16 @@ test('default and explicit light and dark share neutral raised and muted surface
 
 test('the More icon wells are neutral while their icons and focus rings keep the accent', () => {
   const css = read('src/components/dashboard/quickMenu.css');
-  assert.match(css, /\.dashboard-more-avatar,\s*\.dashboard-more-tile-icon\s*\{[^}]*background: var\(--surface-raised\)/);
-  assert.match(css, /\.dashboard-more-avatar,\s*\.dashboard-more-tile-icon\s*\{[^}]*color: var\(--accent-text/);
+  assert.match(css, /\.dashboard-more-tile-icon\s*\{[^}]*background: var\(--surface-raised\)/);
+  assert.match(css, /\.dashboard-more-tile-icon\s*\{[^}]*color: var\(--accent-text/);
   assert.match(css, /:focus-visible \{\s*outline: 2px solid var\(--accent\)/);
 });
 
 test('status and chosen navigation states remain distinct from ordinary surfaces', () => {
   assert.match(index, /--nav-active-bg: var\(--accent\);/);
   const arena = read('src/components/dashboard/home/dashboardNextPractice.css');
-  assert.match(arena, /\.db-arena-spotlight-live\s*\{[^}]*background: var\(--success-bg\)/);
+  assert.match(arena, /\.db-arena-toast-live\s*\{[^}]*display: inline-flex/);
+  assert.match(arena, /\.db-arena-toast-dot\s*\{[^}]*background: var\(--success,/);
+  assert.match(read('src/components/dashboard/home/DashboardCoPilot.tsx'), /className="db-arena-toast-live"[\s\S]*?className="db-arena-toast-dot"/);
   assert.match(read('src/styles/adminGlass.css'), /--danger-bg: var\(--sa-bdb\);/);
 });

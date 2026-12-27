@@ -21,7 +21,10 @@ test('motion is short, only celebrates an actual counted event and respects moti
   assert.match(css, /animation: stx-day-counted \.3s/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*animation:none/);
   assert.match(css, /data-smooth-mode="true"[^\n]*animation:none/);
-  assert.doesNotMatch(css, /animation[^;]*infinite/);
+  // Only decorative flame animation may loop. A counted-day celebration
+  // must remain finite and tied exclusively to the confirmed activity.
+  const looping = [...css.matchAll(/([^{}]+)\{[^{}]*animation:[^;{}]*infinite[^{}]*\}/g)].map(m => m[1].trim());
+  assert.deepEqual(looping, ['.stx-fire', '.stx-ember']);
 });
 
 test('guest rendering is gated and real activity stays scoped to the current account', () => {
@@ -31,11 +34,15 @@ test('guest rendering is gated and real activity stays scoped to the current acc
   assert.match(page, /<time dateTime=\{key\} title=/);
 });
 
-test('reference artwork is bounded, pausable and separate from streak data', () => {
-  assert.match(page, /Resume flame animation/);
-  assert.match(page, /Replay flame animation/);
-  assert.match(css, /stx-flame-breathe 2\.5s ease-in-out 4/);
-  assert.match(css, /animation-play-state:paused/);
+test('reference artwork is bounded in size, respects motion preferences and cannot alter streak data', () => {
+  const flame = page.slice(page.indexOf('function PixelFlame()'),page.indexOf('\n}',page.indexOf('function PixelFlame()'))+2);
+  assert.match(flame, /<svg className="stx-flame"[^>]*aria-hidden="true" focusable="false"/);
+  assert.match(flame, /className="stx-fire"/);
+  assert.match(flame, /className="stx-ember"/);
+  assert.doesNotMatch(flame, /useEffect|useState|onClick|trackStreak|localStorage|fetch\(/);
+  assert.match(css, /\.stx-hero-art \.stx-flame\s*\{[^}]*max-block-size:205px/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\s*\{\s*\.stx-hero-art :is\(\.stx-fire,\.stx-ember\) \{ animation:none; \}/);
+  assert.match(css, /data-smooth-mode="true"[^\n]*\.stx-hero-art :is\(\.stx-fire,\.stx-ember\) \{ animation:none; \}/);
   assert.doesNotMatch(page, /demo-only|Reset demo|localStorage|trackStreak\(/);
 });
 

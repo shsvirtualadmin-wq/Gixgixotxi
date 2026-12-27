@@ -13,6 +13,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import {
   InMemoryD1Database,
   type FirestoreStoreAdapter,
@@ -248,17 +251,37 @@ async function runEmailVerificationTests() {
   }
 
   const baseNow = 1700001005000;
+  db.tables.reward_settings.set('mode', {key:'mode', value:'everyone'});
+  // Existing users opt in to login 2FA. Test the protected path with email
+  // second factor enabled, and the separate documented password-only path.
+  db.tables.user_2fa.set('uid_login_user', {
+    user_id: 'uid_login_user', email: 'student.login@boardly.pk',
+    totp_enabled: 0, email_2fa_enabled: 1, encrypted_secret: null,
+    pending_encrypted_secret: null, last_used_step: 0,
+    recovery_requested_at: null, recovery_disable_at: null,
+    created_at: baseNow, updated_at: baseNow,
+  });
+  testTokens.token_password_only = {
+    ...testTokens.token_login_user, uid: 'uid_password_only',
+    email: 'password.only@example.test',
+  };
+  const passwordOnly = await callAuth({
+    path:'/api/auth/verification-status', token:'token_password_only', nowMs:baseNow,
+  });
+  assert.equal(passwordOnly.json.verified,true);
+  assert.equal(passwordOnly.json.requiredPurpose,null);
+
 
   // ─── TEST 2: Correct password, no code -> calling protected API directly is rejected ───
   console.log('Test 2: Calling protected API right after password login (before 6-digit code) is rejected...');
   const statusBeforeCode = await callAuth({
-    path: '/api/auth/verification-status',
+    path: '/api/auth/verification-status?login=1',
     token: 'token_login_user',
     nowMs: baseNow,
   });
   assert.equal(statusBeforeCode.status, 200);
   assert.equal(statusBeforeCode.json.verified, false, 'Password login session must be unverified before OTP');
-  assert.equal(statusBeforeCode.json.requiredPurpose, 'login');
+  assert.equal(statusBeforeCode.json.requiredPurpose, '2fa');
 
   const protectedBeforeCode = await callProtectedRewards({
     path: '/api/rewards/state',
@@ -328,7 +351,9 @@ async function runEmailVerificationTests() {
     nowMs: baseNow + 6000,
   });
   assert.equal(protectedAfterCode.status, 200, 'Protected Worker API must allow access after valid 6-digit code');
-  assert.ok(protectedAfterCode.json.daily, 'Rewards state response must include daily progress');
+  assert.equal(protectedAfterCode.json.state, 'ready');
+  assert.equal(typeof protectedAfterCode.json.mcqsAnswered, 'number');
+  assert.ok(protectedAfterCode.json.referral?.myCode, 'Authenticated Rewards state must return the user referral code');
   console.log('  ✓ Correct 6-digit code verified and protected API access granted (HTTP 200).\n');
 
   // ─── TEST 3: Wrong code 5 times locks that code. A new code works. ──────────
@@ -678,7 +703,16 @@ async function runEmailVerificationTests() {
   console.log('=== ALL 7 EMAIL VERIFICATION & LOGIN 2FA TESTS PASSED! ===');
 }
 
+// InMemoryD1 may persist a local JSON mirror; use a fresh synthetic directory
+// instead of reusing committed fixture records or previous test runs.
+const originalCwd = process.cwd();
+const fixturePath = mkdtempSync(join(tmpdir(), 'boardly-email-fixture-'));
+mkdirSync(join(fixturePath, 'data'));
+process.chdir(fixturePath);
 runEmailVerificationTests().catch((err) => {
   console.error('TEST SUITE FAILED:', err);
-  process.exit(1);
+  process.exitCode = 1;
+}).finally(() => {
+  process.chdir(originalCwd);
+  rmSync(fixturePath, {recursive:true, force:true});
 });

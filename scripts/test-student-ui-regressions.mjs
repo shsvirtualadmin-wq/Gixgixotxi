@@ -53,14 +53,20 @@ test('switching light, dark, and system updates first-paint inline canvas and br
       querySelector: () => ({ setAttribute: (name, value) => attrs.set(`meta:${name}`, value) }),
     },
     getSystemTheme: () => 'light',
+    getComputedStyle: () => ({
+      getPropertyValue: (name) => {
+        const tokens = readFileSync(new URL('../src/styles/brandTokens.css', import.meta.url),'utf8');
+        return tokens.match(new RegExp(name + ':\\s*([^;]+);'))?.[1] ?? '';
+      },
+    }),
   });
   for (const [setting, resolved, backgroundColor, color] of [
-    ['light', 'light', '#f5f6f8', '#111318'],
-    ['dark', 'dark', '#09090d', '#f5f5f7'],
-    ['system', 'light', '#f5f6f8', '#111318'],
+    ['light', 'light', '#f8f9fa', 'var(--text)'],
+    ['dark', 'dark', '#151619', 'var(--text)'],
+    ['system', 'light', '#f8f9fa', 'var(--text)'],
   ]) {
     assert.equal(apply(setting), resolved);
-    assert.deepEqual(style, { backgroundColor, color, colorScheme: resolved });
+    assert.deepEqual(style, { backgroundColor:'var(--bg)', color, colorScheme:resolved });
     assert.equal(attrs.get('data-theme'), resolved);
     assert.equal(attrs.get('data-theme-setting'), setting);
     assert.equal(attrs.get('meta:content'), backgroundColor);

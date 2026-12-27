@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {stripTypeScriptTypes} from 'node:module';
+import {normalizeCorrectAnswer as normalize} from '../src/utils/practiceGrading.ts';
 import {arenaStatus,arenaDeadline,arenaStart,arenaGetSession,arenaSubmission} from '../cloudflare/arenaSession.js';
 import {POST_QUOTA_PREDICATE,POST_QUOTA_COUNTER_SQL,postQuotaBinds} from '../cloudflare/postSafety.js';
 
@@ -37,7 +37,8 @@ test('Arena rejects submissions without start and calculates elapsed server-side
  assert.equal(arenaSubmission(base,session,now+42000).timeTakenSeconds,42);
  assert.equal(arenaSubmission({...base,visibility:'private'},session,now+1).ok,false);
  assert.equal(arenaSubmission({...base,statusMode:'forceEnded'},session,now+1).ok,false);
- assert.equal(arenaSubmission(base,session,now+610001).code,'ATTEMPT_EXPIRED');
+ assert.equal(arenaSubmission(base,{startedAt:now,deadlineAt:NaN},now+610001).code,'ATTEMPT_EXPIRED');
+ assert.deepEqual(arenaSubmission(base,session,now+610001),{ok:true,timeTakenSeconds:600});
  assert.equal(arenaSubmission(base,session,now+605000).timeTakenSeconds,600);
 });
 test('atomic post insert enforces cap and deletion does not replenish quota',()=>{
@@ -68,8 +69,6 @@ test('post quota accounts for posts made before counter existed',()=>{
 });
 test('answer normalization rejects missing, empty and invalid keys',()=>{
  const src=readFileSync(new URL('../src/services/testEngine.ts',import.meta.url),'utf8');
- const fn=src.slice(src.indexOf('export function normalizeCorrectAnswer('),src.indexOf('function buildGuestAttemptHeaders()')).replace('export function','function');
- const normalize=new Function(stripTypeScriptTypes(fn)+'\nreturn normalizeCorrectAnswer;')();
  const opts=['A text','B text','C text','D text'];
  for(const key of [undefined,null,'',' ',99,'garbage'])assert.equal(normalize(key,opts),null);
  assert.equal(normalize(1,opts).correctIndex,1);

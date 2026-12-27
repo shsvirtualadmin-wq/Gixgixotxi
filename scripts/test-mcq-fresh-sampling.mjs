@@ -3,24 +3,27 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { build } from 'esbuild';
+import { drawD1McqFallback } from '../cloudflare/d1McqSample.ts';
 
 const worker = readFileSync(new URL('../cloudflare/worker.ts', import.meta.url), 'utf8');
 
-test('fresh SQL chooses distinct individual rows from the full filtered bank', () => {
+test('fresh SQL chooses distinct individual rows from the full filtered bank', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE mcqs(id TEXT PRIMARY KEY, university_id TEXT, subject TEXT, topic TEXT, created_at INTEGER)');
   const insert = db.prepare('INSERT INTO mcqs VALUES (?, ?, ?, ?, ?)');
   for (let i = 0; i < 1600; i++) {
     insert.run(String(i), i < 1500 ? 'nust' : 'other', 'Physics', i % 2 ? 'General' : 'Mixed', i);
   }
-  const sql = worker.match(/SELECT \$\{selectCols\} FROM mcqs WHERE id IN \([\s\S]+?ORDER BY RANDOM\(\) LIMIT \?\s*\)/)?.[0];
-  assert.ok(sql, 'the SQL used by the actual route must be covered');
-  const select = db.prepare(sql.replace('${selectCols}', 'id, university_id, topic')
-    .replace('${whereSql}', 'WHERE university_id = ? AND subject = ? COLLATE NOCASE AND topic = ? COLLATE NOCASE'));
+  // Execute the helper called by the live route's sparse-filter fallback.
+  // Do not scrape a stale inline SQL string from worker.ts.
+  assert.match(worker, /drawD1McqFallback<D1McqRow>\(env.DB, selectCols, whereSql, binds, d1Slice.limit\)/);
+  const adapter={prepare(sql){return {args:[],bind(...args){this.args=args;return this;},async all(){return {results:db.prepare(sql).all(...this.args)};}};}};
+  const where='WHERE university_id = ? AND subject = ? COLLATE NOCASE AND topic = ? COLLATE NOCASE';
+  const select=(uni,subject,topic,count)=>drawD1McqFallback(adapter,'id, university_id, topic',where,[uni,subject,topic],count);
 
   for (const topic of ['General', 'Mixed']) {
-    const first = select.all('nust', 'PHYSICS', topic.toLowerCase(), 100);
-    const second = select.all('nust', 'Physics', topic, 100);
+    const first = await select('nust', 'PHYSICS', topic.toLowerCase(), 100);
+    const second = await select('nust', 'Physics', topic, 100);
     assert.equal(first.length, 100);
     assert.equal(new Set(first.map(q => q.id)).size, 100);
     assert.ok(first.every(q => q.university_id === 'nust' && q.topic === topic));
@@ -30,13 +33,13 @@ test('fresh SQL chooses distinct individual rows from the full filtered bank', (
     assert.ok(second.filter(q => firstIds.has(q.id)).length < 70, 'independent draws do not repeat a large fixed block');
   }
 
-  assert.deepEqual(select.all('nust', 'Physics', 'missing', 100), []);
+  assert.deepEqual(await select('nust', 'Physics', 'missing', 100), []);
   db.close();
 });
 
 test('student question lists and random draws both avoid stale caches', () => {
   const list = worker.slice(worker.indexOf('// GET /api/mcqs (live indexed reads'), worker.indexOf('// POST /api/mcqs — Add single'));
-  assert.match(list, /return jsonResponse\(responsePayload, 200, \{ \.\.\.cors, 'Cache-Control': 'no-store' \}\)/);
+  assert.match(list, /return jsonResponse\(responsePayload, 200, \{ \.\.\.cors, 'Cache-Control': mastery \? 'private, no-store' : 'no-store' \}\)/);
   assert.doesNotMatch(list, /getWorkerCached|setWorkerCached|matchEdgeCache/);
   assert.match(list, /hasMore: !isRandom && offset \+ mcqs\.length < total/);
 });
