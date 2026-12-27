@@ -1,3 +1,4 @@
+import { arenaScoreText } from '@/utils/arenaDisplayMarks';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Award, Trophy, BookOpen, ArrowRight, CheckCircle2, Eye } from 'lucide-react';
@@ -78,7 +79,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
         setTests(publishedTests);
 
         if (normalizedPub) {
-          setCaptainProfile({ uid: resolvedUid, ...normalizedPub });
+          setCaptainProfile({ ...normalizedPub, uid: resolvedUid });
           setNotFound(false);
         } else if (publishedTests.length > 0) {
           setCaptainProfile({
@@ -205,7 +206,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
                           <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)]">
                             <CheckCircle2 size={11} />
                             <span>
-                              Attempted · {myAttempt.score}/{myAttempt.totalQuestions} ({myAttempt.percentage}%)
+                              Attempted · {arenaScoreText(test.title, test.subject, myAttempt.score, myAttempt.totalQuestions)} ({myAttempt.percentage}%)
                             </span>
                           </span>
                         )}
