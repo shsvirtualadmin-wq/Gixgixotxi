@@ -1,3 +1,4 @@
+import { season } from './arenaSeason.js';
 /**
  * Boardly Zero-Dependency Cloudflare Worker REST API (D1 + Web Crypto RS256 Auth)
  * Compatible with pasting directly into the Cloudflare Dashboard editor.
@@ -1065,11 +1066,20 @@ export default {
       }
 
       // 3. Captain Tests & Grand Line Public Tests (Edge-cached for 2 min)
+      if (path === '/api/tests/season' && (method==='GET'||method==='POST')) {
+        const user=await authenticateRequest(request,env,true);
+        if(!user.isSuperAdmin) return errorResponse(request,env,'Super admin required','FORBIDDEN',403);
+        await ensureCaptainScheduleColumns(db);
+        const body=method==='POST'?await request.json():null;
+        const result=await season(db,user,body,Date.now());
+        return jsonResponse(request,env,result);
+      }
+
       if (path === '/api/tests/public' && method === 'GET') {
         if (!PUBLIC_PREVIEW) {
           await authenticateRequest(request, env, true);
         } else {
-          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'public_tests_v1');
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'public_tests_v2');
           if (edgeHit) return edgeHit;
         }
         await ensureCaptainScheduleColumns(db);
@@ -1088,7 +1098,7 @@ export default {
                       created_at AS createdAt, updated_at AS updatedAt
                FROM captain_tests
                WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) != 'draft' AND subject = ?1 COLLATE NOCASE
-               ORDER BY created_at DESC LIMIT 100`
+               ORDER BY created_at DESC LIMIT 500`
             )
             .bind(subjectFilter);
         } else {
@@ -1103,7 +1113,7 @@ export default {
                     created_at AS createdAt, updated_at AS updatedAt
              FROM captain_tests
              WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) != 'draft'
-             ORDER BY created_at DESC LIMIT 100`
+             ORDER BY created_at DESC LIMIT 500`
           );
         }
         const { results } = await stmt.all();
@@ -1118,7 +1128,7 @@ export default {
             env,
             ctx,
             url,
-            'public_tests_v1',
+            'public_tests_v2',
             { tests: mapped, serverTimeMs: Date.now() },
             120,
             60
@@ -1149,7 +1159,7 @@ export default {
                     reason, force_close_attempts_at AS forceCloseAttemptsAt,
                     created_at AS createdAt, updated_at AS updatedAt
              FROM captain_tests
-             ORDER BY created_at DESC LIMIT 200`
+             ORDER BY created_at DESC LIMIT 500`
           );
         } else {
           stmt = db
@@ -1164,7 +1174,7 @@ export default {
                       created_at AS createdAt, updated_at AS updatedAt
                FROM captain_tests
                WHERE captain_uid = ?1
-               ORDER BY created_at DESC LIMIT 200`
+               ORDER BY created_at DESC LIMIT 500`
             )
             .bind(targetUid);
         }

@@ -70,6 +70,7 @@ export function GrandLinePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [search, setSearch] = useState('');
+  const [displayCount,setDisplayCount]=useState(28);
   const [subjectFilter, setSubjectFilter] = useState('all');
 
   // Selected test for leaderboard preview
@@ -377,7 +378,7 @@ export function GrandLinePage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 items-stretch">
-              {filteredTests.map((test) => {
+              {filteredTests.slice(0,displayCount).map((test) => {
                 const myAttempt = myAttemptsMap[test.id];
                 const isAttempted = Boolean(myAttempt);
                 const effectiveStatus = computeGrandLineTestStatus(test, nowMs);
@@ -600,6 +601,7 @@ export function GrandLinePage() {
           )}
         </div>
 
+        {filteredTests.length>displayCount && <button type="button" className="block mx-auto my-4 font-bold underline" onClick={()=>setDisplayCount(n=>n+28)}>Show more tests ({filteredTests.length-displayCount} remaining)</button>}
         <AdSlot slotId="grandline_mid" wrapperClassName="max-w-6xl mx-auto my-8 sm:my-10" />
 
         {/* ── Test Leaderboard Section ── */}

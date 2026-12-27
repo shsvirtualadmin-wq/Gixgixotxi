@@ -48,6 +48,7 @@ export function ArenaSeries() {
   const r=plan?.referrals;
   return <section className="my-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)]">
     <h2 className="text-xl font-bold">Arena &amp; Wingmates</h2>
+    <SeasonPublisher />
     <details className="my-4">
       <summary className="cursor-pointer font-semibold">Institution invitation links</summary>
       <p className="my-2 text-sm">Assign one code per partner. Share the link with the class host. No message is sent automatically.</p>
@@ -68,4 +69,44 @@ export function ArenaSeries() {
       <button type="button" className="btn-primary rounded-xl px-4 py-2" disabled={busy || plan.events.every(e=>saved.has(e.title))} onClick={()=>run(true)}>Publish remaining future tests</button>
     </>}
   </section>;
+}
+
+type SeasonPlan={ready:number[];total:number;conflicts:string[];available?:Record<string,number>;rows:{i:number;ids:string[];qty:number;date:string}[]};
+function SeasonPublisher(){
+  const [preview,setPreview]=useState<SeasonPlan>();
+  const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState('');
+  async function check(){
+    const p=await api.get<SeasonPlan>('/api/tests/season?fresh='+Date.now(),auth);
+    setPreview(p);
+    setStatus(p.ready.length+' of '+p.total+' papers verified with registration. '+(p.conflicts.length?'Conflicts: '+p.conflicts.join(', '):''));
+  }
+  async function run(publish:boolean){
+    if(busy)return;
+    setBusy(true);
+    try{
+      if(publish && preview){
+        setPreview(undefined);
+        let count=preview.ready.length;
+        for(let i=0;i<preview.rows.length;i+=4){
+          const rows=preview.rows.slice(i,i+4).map(({i,ids})=>({i,ids}));
+          const res=await api.post<{saved:number}>('/api/tests/season',{rows},auth);
+          if(res.saved!==rows.length) throw Error('Unconfirmed');
+          count+=res.saved;
+          setStatus(count+' of '+preview.total+' saved. Keep this tab open.');
+        }
+      }
+      await check();
+    }catch(e){setStatus('Stopped. Recheck before resuming. '+(e instanceof Error?e.message:'Request failed'));}
+    finally{setBusy(false);}
+  }
+  return <div className="my-4 border rounded-xl p-4">
+    <h3 className="font-bold">January 11 – November 10, 2027</h3>
+    <p>Daily at 8 PM PKT · 10 subject questions or 20 on Sundays. Opens advance registration when published.</p>
+    <button type="button" className="underline py-3" disabled={busy} onClick={()=>run(false)}>Check 2027 season</button>
+    <p role="status">{status}</p>
+    {preview?.available && <p>Eligible questions · {Object.entries(preview.available).map(([k,v])=>k+' '+v).join(' · ')}</p>}
+    {!!preview?.rows.length && (preview.rows.some(r=>r.qty!==r.ids.length)?<p>Insufficient unique questions. Publishing disabled.</p>:
+      <button type="button" className="btn-primary px-4 py-2 rounded-xl" disabled={busy} onClick={()=>run(true)}>Publish remaining 2027 papers with registration</button>)}
+  </div>;
 }
