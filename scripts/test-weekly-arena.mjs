@@ -1,9 +1,11 @@
 import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {weeklyArenaRead, weeklyArenaPublish} from '../cloudflare/weeklyArena.js';
+import {build} from 'esbuild';
+const {outputFiles}=await build({entryPoints:[new URL('../cloudflare/weeklyArena.js',import.meta.url).pathname],bundle:true,write:false,format:'esm',platform:'neutral'});
+const {weeklyArenaRead,weeklyArenaPublish}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
 import {weeklyArenaWindow, WEEK_COUNT} from '../shared/weeklyArenaDates.js';
-import banks from '../shared/weeklyArenaBanks.json' with {type:'json'};
+const banks=JSON.parse(fs.readFileSync(new URL('../shared/weeklyArenaBanks.json',import.meta.url),'utf8'));
 const s=new DatabaseSync(':memory:');s.exec(`PRAGMA foreign_keys=ON;
 CREATE TABLE captain_tests(id TEXT PRIMARY KEY,title,description,subject,question_count,duration_minutes,visibility,status,captain_uid,captain_name,crew_id,crew_name,attempts_count,avg_score,created_at,updated_at,start_at,end_at);
 CREATE TABLE test_questions(id TEXT PRIMARY KEY,test_id TEXT REFERENCES captain_tests(id) ON DELETE CASCADE,position,question_text,options_json,correct_index,explanation,topic,difficulty,created_at);
