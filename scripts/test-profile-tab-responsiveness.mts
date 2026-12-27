@@ -17,7 +17,7 @@ test('each view paints a bounded set of cards while retaining its own expanded l
 });
 
 test('tab indicator does not consume a press, and Back does not preload on touch-down', () => {
-  assert.match(styles, /\.bp-nav button \{\s*touch-action: manipulation;/);
+  assert.match(styles, /\.bp-nav button \{[^}]*touch-action: manipulation;/);
   assert.match(styles, /\.bp-nav > span \{\s*pointer-events: none;/);
   const back = profile.match(/<button[^<]*onClick=\{handleBack\}[^<]*<ChevronLeft/);
   assert.ok(back);

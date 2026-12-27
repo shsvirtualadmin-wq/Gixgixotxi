@@ -33,7 +33,7 @@ export function StudyAlerts({uid,guest}:{uid:string;guest:boolean}){
     for(const a of dueAlerts(readLocalCustomizePrefs(uid),now,streak)){
       const k=['boardly-alert',uid,studyDay(now),a.id,a.time].join(':');
       if(seen.has(k))continue;
-      try{if(localStorage.getItem(k))continue;localStorage.setItem(k,'1')}catch{}
+      try{if(localStorage.getItem(k))continue;localStorage.setItem(k,'1')}catch{ /* The in-memory seen set still prevents repeats when local storage is unavailable. */ }
       seen.add(k);
       show(prev=>[...prev,a]);
       if(document.hidden && typeof Notification!=='undefined' && Notification.permission==='granted'){

@@ -136,7 +136,13 @@ function notifyWalletSubscribers(uid: string, doc: WalletDoc, confirmed = true) 
         uid,
         balance: doc.balance,
         owned: doc.owned,
-        equipped: doc.equipped,
+        equipped: {
+          avatar: doc.equipped.avatar ?? null,
+          frame: doc.equipped.frame ?? null,
+          banner: doc.equipped.banner ?? null,
+          nameplate: doc.equipped.nameplate ?? null,
+          effect: doc.equipped.effect ?? null,
+        },
       });
     }
   }

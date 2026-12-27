@@ -43,9 +43,12 @@ test('route transitions stay bounded and optional loops are explicitly scoped', 
 test('touch devices receive lightweight, consistent scroll reveals', () => {
   assert.match(hook, /stop = lite \? installTouchMotion\(\) : installMotion\(\)/);
   assert.match(hook, /function installTouchMotion\(\)/);
-  assert.match(hook, /translate3d\(0, 16px, 0\)/);
-  assert.match(hook, /duration: 520/);
-  assert.match(hook, /fill: "none"/);
-  assert.match(hook, /const effects = \["translateY\(14px\)"\]/);
-  assert.doesNotMatch(hook, /sequence\+\+ % effects\.length/);
+  const touch = hook.slice(hook.indexOf('function installTouchMotion()'), hook.indexOf('function installMotion()'));
+  assert.match(touch, /el\.animate\(\[\{ opacity: 0\.82 \}, \{ opacity: 1 \}\]/);
+  assert.match(touch, /duration: 200/);
+  assert.doesNotMatch(touch, /translate|transform:/, 'Touch targets never shift under a finger');
+  assert.match(touch, /active\.size >= maxTouchAnimations/);
+  assert.match(touch, /animation\.onfinish = animation\.oncancel/);
+  assert.match(touch, /observer\.unobserve\(el\)/);
+  assert.match(touch, /observer\.disconnect\(\)/);
 });

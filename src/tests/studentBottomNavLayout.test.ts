@@ -43,22 +43,18 @@ assert.match(
   /\.sdn-dock\s*\{[\s\S]*?padding:\s*var\(--sdn-dock-padding\)[\s\S]*?border-radius:\s*999px[\s\S]*?backdrop-filter:/,
   'src/index.css must style .sdn-dock as the frosted glass floating rounded pill'
 );
-assert.match(indexCss, /--sdn-tab-size:\s*clamp\(44px,\s*calc\(\(100vw - 60px\) \/ 5\),\s*54px\)/);
-assert.match(indexCss, /--sdn-tab-width:\s*calc\(var\(--sdn-tab-size\) - 2px\)/);
+// Current owner-specified 300×54 dock with six responsive hit targets.
+assert.match(indexCss, /--sdn-dock-w:\s*min\(300px, calc\(100vw - 16px\)\)/);
+assert.match(indexCss, /--sdn-dock-h:\s*54px/);
+assert.match(indexCss, /--sdn-tab-size:\s*44px/);
+assert.match(indexCss, /--sdn-tab-width:\s*min\(44px, calc\(\(100vw - 47px\) \/ 6\)\)/);
 const phoneDockCss = readSource('src/styles/mobileScroll.css');
-assert.match(phoneDockCss, /@media \(max-width: 767\.98px\)[\s\S]*--sdn-tab-size:\s*46px[\s\S]*--sdn-tab-width:\s*var\(--sdn-tab-size\)[\s\S]*--sdn-dock-padding:\s*3px/,
-  'phone dock must be compact with 46px square tap targets');
-assert.match(phoneDockCss, /html \.sdn-dock\s*\{\s*gap:\s*10px/);
-assert.match(phoneDockCss, /html \.sdn-dock \.sdn-sep\s*\{\s*margin-inline:\s*5\.5px/);
+assert.match(phoneDockCss, /@media \(max-width: 374px\)[\s\S]*?html \.sdn-dock \{ gap: 2px/);
+assert.match(phoneDockCss, /html \.sdn-dock \.sdn-sep \{ margin-inline: 1px/);
 assert.match(phoneDockCss, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: no-preference\)/);
 assert.match(phoneDockCss, /\.sdn-dock:not\(\[data-icon-motion="off"\], \.drag\)[^{}]*data-nav-pressed[^{}]*\.sdn-icon\s*\{\s*transform:\s*scale\(0\.88\)/);
 assert.match(phoneDockCss, /transform:\s*translateY\(-1px\) scale\(1\.08\)/);
-
-assert.match(
-  indexCss,
-  /--sdn-dock-h:[^;]*var\(--sdn-tab-size\)[^;]*var\(--sdn-dock-padding\)[^;]*var\(--sdn-dock-border\)/,
-  'dock clearance must follow its actual size'
-);
+assert.match(indexCss, /--sdn-dock-safe-area: calc\(var\(--sdn-dock-h\) \+ var\(--sdn-dock-bottom\) \+ 14px \+ env\(safe-area-inset-bottom, 0px\)\)/);
 assert.match(
   indexCss,
   /\.sdn-dock\s+\.sdn-ind\s*\{[^}]*width:\s*var\(--sdn-tab-width\)[^}]*height:\s*var\(--sdn-tab-size\)/,

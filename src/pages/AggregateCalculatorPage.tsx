@@ -16,6 +16,7 @@ import {
 import {
   admissionTracks,
   criterionPoints,
+  entryTestCriterionIndex,
   type AdmissionRoute,
 } from '@/constants/admissionAggregates';
 
@@ -33,6 +34,7 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
   );
   const [target, setTarget] = useState('');
   const goal = targetScore(route, points, Number(target));
+  const hasEntryTest = entryTestCriterionIndex(route) >= 0;
   const complete = points.every((p) => p !== null);
   function update(index: number, field: 'earned' | 'total', value: string) {
     setScores((previous) =>
@@ -53,8 +55,9 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
           }}>Clear scores</button>
         </div>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Enter your school marks and totals as printed. Entrance tests use the
-          score scale shown.
+          {hasEntryTest
+            ? 'Enter your school marks and totals as printed. Entrance tests and other assessments use the score scale shown.'
+            : 'Enter your school marks and totals as printed. This route does not require an entry test.'}
         </p>
         {route.criteria.map(([label, weight, scale], i) => {
           const { earned, total } = scores[i];
@@ -86,8 +89,8 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
                   <input
                     className={control}
                     type="number"
-                    inputMode="decimal"
-                    step="any"
+                    inputMode={scale?.step ? "numeric" : "decimal"}
+                    step={scale?.step ?? "any"}
                     min={scale?.min ?? 0}
                     max={scale?.max}
                     aria-invalid={invalid}
@@ -147,6 +150,7 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
                       scale.min +
                       ' to ' +
                       scale.max +
+                      (scale.step && scale.step > 1 ? ' in increments of ' + scale.step : '') +
                       '.'
                     : 'Use a positive total and a score between zero and that total.'}
                 </p>
@@ -183,7 +187,7 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
             </div>
           ))}
         </dl>
-        {route.criteria.some((c) => c[2]) && (
+        {hasEntryTest && (
           <div className="mt-4 border-t border-[var(--border)] pt-4 text-sm">
             <label className="font-semibold">
               Your target aggregate (%)

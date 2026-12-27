@@ -1,3 +1,4 @@
+import { r2ResponseBody } from '../_utils/r2ResponseBody';
 import { series } from '../_utils/arenaSeries';
 import { handleExternalMcqRequest } from '../_utils/externalMcqRoutes';
 import { handleAdminAccountDeletion } from '../_utils/adminAccountDeletion';
@@ -239,7 +240,7 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
         const obj = await env.R2_BUCKET.get(rawKey).catch(() => null);
         if (obj) {
           const contentType = obj.httpMetadata?.contentType || inferredType;
-          return new Response(obj.body, {
+          return new Response(r2ResponseBody(obj.body), {
             status: 200,
             headers: {
               'Content-Type': contentType,
@@ -342,7 +343,7 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
       let referrals = null;
       try {
         // Bound the read independently of the size of the question bank or user table.
-        referrals = await env.DB.prepare(
+        referrals = await env.DB?.prepare(
           "SELECT COUNT(*) AS total, COUNT(DISTINCT inviter_uid) AS hosts, COUNT(CASE WHEN status IN ('completed','paid') AND flagged=0 THEN 1 END) AS qualified FROM (SELECT inviter_uid,status,flagged,created_at FROM referrals ORDER BY rowid DESC LIMIT 1000) WHERE created_at >= ?1"
         ).bind(now - 30*86400000).first();
       } catch { /* Referral tables may not be provisioned on a fresh install. */ }
@@ -406,7 +407,17 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
     }
   }
 
-  const jsResp = await jsWorker.fetch(request.clone(), env, { waitUntil: context.waitUntil?.bind(context), resolveTrialDailyLimit });
+  const workerContext = {
+    waitUntil: context.waitUntil?.bind(context) ?? ((promise: Promise<unknown>) => {
+      void promise.catch(error => console.warn('Background task failed', error));
+    }),
+    // JS Worker uses only waitUntil; full context shape is kept for typed
+    // Worker compatibility without passing through errors in Pages.
+    passThroughOnException: () => {},
+    props: {},
+    resolveTrialDailyLimit,
+  };
+  const jsResp = await jsWorker.fetch(request.clone(), env, workerContext);
   if (jsResp.status !== 404) {
     return jsResp;
   }

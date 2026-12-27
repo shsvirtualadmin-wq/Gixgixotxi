@@ -88,7 +88,7 @@ function isSuperAdminTokenClaim(
     verifiedUser.emailVerified === true,
     env
   );
-  return verifiedUser.superAdmin === true || verifiedUser.isSuperAdmin === true || isVerifiedOwner;
+  return verifiedUser.superAdmin === true || isVerifiedOwner;
 }
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -332,6 +332,7 @@ class HybridFirestoreHelper {
     pageSize = 200
   ): Promise<Array<{ id: string; data: Record<string, any> }>> {
     if (this.storeOverride) {
+      if (!this.storeOverride.listCollection) throw new Error("Collection reads unavailable in the supplied adapter");
       return this.storeOverride.listCollection(collectionPath, pageSize);
     }
     const cleanPrefix = `${collectionPath.replace(/^\/+|\/+$/g, '')}/`;

@@ -42,7 +42,8 @@ console.log('\n--- Testing Nickname Validation ---');
 assert(validateNickname('Ali').valid === true, 'Allows valid nickname "Ali"');
 assert(validateNickname('Dr. Ayesha Khan, MD').valid === true, 'Allows letters, numbers, spaces, and basic punctuation');
 assert(validateNickname('A').valid === false, 'Rejects nickname shorter than 2 chars');
-assert(validateNickname('A'.repeat(31)).valid === false, 'Rejects nickname longer than 30 chars');
+assert(validateNickname('A'.repeat(40)).valid === true, 'Accepts exact 40-character display-name limit');
+assert(validateNickname('A'.repeat(41)).valid === false, 'Rejects nickname longer than 40 chars');
 assert(validateNickname('Ali🚀').valid === false, 'Rejects non-basic punctuation / emoji');
 assert(validateNickname('shs_official').valid === false && validateNickname('shs_official').isReserved === true, 'Flags reserved word in nickname');
 
@@ -52,12 +53,12 @@ assert(validateUsernameFormat('ali_123').valid === true, 'Allows valid username 
 assert(validateUsernameFormat('ayesha.k').valid === true, 'Allows dots and underscores "ayesha.k"');
 assert(validateUsernameFormat('ab').valid === false, 'Rejects username < 3 chars');
 assert(validateUsernameFormat('a'.repeat(21)).valid === false, 'Rejects username > 20 chars');
-assert(validateUsernameFormat('Ali123').valid === false, 'Rejects uppercase letters');
+assert(validateUsernameFormat('Ali123').valid === true && validateUsernameFormat('Ali123').normalized === validateUsernameFormat('ali123').normalized, 'Uppercase display handle uses the same case-insensitive uniqueness key');
 assert(validateUsernameFormat('ali-123').valid === false, 'Rejects hyphens (only dots and underscores allowed)');
 assert(validateUsernameFormat('ali 123').valid === false, 'Rejects spaces in username');
 
 // Reserved words checks
-assert(isReservedUsername('boardly_admin') === true, 'Detects "boardly" reserved word');
+assert(isReservedUsername('boardly_admin') === true && validateUsernameFormat('BoArDlY_admin').isReserved === true, 'Reserved word checks are case-insensitive');
 assert(isReservedUsername('shs_student') === true, 'Detects "shs" reserved word');
 assert(isReservedUsername('scholario_hq') === true, 'Detects "scholario" reserved word');
 assert(isReservedUsername('shsvirtualacademy') === true, 'Detects "shsvirtualacademy"');

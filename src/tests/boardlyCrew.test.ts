@@ -18,7 +18,7 @@ function makeStudentVerifier(uid = 'student-1', email = 'student@boardly.cfd') {
     admin: false,
     superAdmin: false,
     captain: false,
-    rawCustomClaims: { role: 'student' },
+    rawCustomClaims: { admin: false, superAdmin: false, captain: false },
   });
 }
 
@@ -30,7 +30,7 @@ function makeAdminVerifier(uid = 'admin-1', email = 'admin@boardly.cfd') {
     admin: true,
     superAdmin: true,
     captain: true,
-    rawCustomClaims: { admin: true, superAdmin: true, role: 'superadmin' },
+    rawCustomClaims: { admin: true, superAdmin: true, captain: true },
   });
 }
 

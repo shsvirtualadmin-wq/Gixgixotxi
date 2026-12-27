@@ -665,6 +665,8 @@ export function useEffectivePlan(): EffectivePlanResult {
     liveBadgeTier,
     isAdminOrSuper,
     liveBadgeIsExaminer,
+    activeTrial,
+    baseline.subscriptionPlan,
     authProfile?.uid,
     authProfile?.plan,
     rawProfile,

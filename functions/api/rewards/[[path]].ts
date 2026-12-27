@@ -120,13 +120,13 @@ function isFirestoreUserSuspended(userDoc: Record<string, any> | null): boolean 
 
 function sanitizeDisplayName(
   userDoc: Record<string, any> | null,
-  d1User?: Partial<AuthenticatedD1User> | null
+  d1User?: Partial<AuthenticatedD1User> | string | null
 ): string {
   const raw =
     userDoc?.displayName ||
     userDoc?.name ||
     userDoc?.username ||
-    d1User?.name ||
+    (typeof d1User === "string" ? d1User : d1User?.name) ||
     'Boardly Student';
   const str = String(raw).trim();
   if (str.includes('@')) {

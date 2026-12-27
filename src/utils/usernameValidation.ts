@@ -143,7 +143,7 @@ export function isReservedUsername(name: string): boolean {
 
 /**
  * Validates a nickname (display name):
- * 2 to 30 characters, letters, numbers, spaces, and basic punctuation only.
+ * 2 to 40 characters, letters, numbers, spaces, and basic punctuation only.
  */
 export function validateNickname(
   nickname: string,

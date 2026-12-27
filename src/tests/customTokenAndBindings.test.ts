@@ -45,21 +45,18 @@ test('wrangler.toml preserves boardly-posts-db D1 binding and declares R2_BUCKET
   const tomlPath = path.resolve(process.cwd(), 'wrangler.toml');
   const raw = fs.readFileSync(tomlPath, 'utf8');
 
-  // Existing D1 binding preserved in default, production, and preview
+  // Existing D1 binding preserved in default and production; preview stays isolated
   assert.match(raw, /\[\[d1_databases\]\][\s\S]*binding = "DB"[\s\S]*database_name = "boardly-posts-db"/);
   assert.match(raw, /\[\[env\.production\.d1_databases\]\][\s\S]*binding = "DB"[\s\S]*database_name = "boardly-posts-db"/);
-  assert.match(raw, /\[\[env\.preview\.d1_databases\]\][\s\S]*binding = "DB"[\s\S]*database_name = "boardly-posts-db"/);
+  assert.doesNotMatch(raw, /\[\[env\.preview\.d1_databases\]\]/, "Preview cannot access production D1");
 
-  // R2_BUCKET binding declared in default, production, and preview
+  // R2_BUCKET binding declared in default and production; preview stays isolated
   assert.match(raw, /\[\[r2_buckets\]\][\s\S]*binding = "R2_BUCKET"[\s\S]*bucket_name = "boardly-commons-r2"/);
   assert.match(
     raw,
     /\[\[env\.production\.r2_buckets\]\][\s\S]*binding = "R2_BUCKET"[\s\S]*bucket_name = "boardly-commons-r2"/
   );
-  assert.match(
-    raw,
-    /\[\[env\.preview\.r2_buckets\]\][\s\S]*binding = "R2_BUCKET"[\s\S]*bucket_name = "boardly-commons-r2"/
-  );
+  assert.doesNotMatch(raw, /\[\[env\.preview\.r2_buckets\]\]/, "Preview cannot access production R2");
 });
 
 test('mintFirebaseCustomTokenResult mints verified RS256 JWT with valid claims and handles escaped newlines & quotes', async () => {
@@ -384,6 +381,10 @@ test('retired passkey methods are gone before database, authentication or sessio
 
 test('security settings still report MFA and active sessions after passkey retirement', async () => {
   const backingDb = new InMemoryD1Database();
+  // This test owns a fresh synthetic session, not earlier local test fixtures.
+  backingDb.tables.sessions.clear();
+  backingDb.tables.user_2fa.clear();
+  Object.assign(backingDb, { saveToDisk: () => {} });
   const sqlSeen: string[] = [];
   const db = new Proxy(backingDb, {
     get(target, key, receiver) {

@@ -111,7 +111,7 @@ async function callPostsApi(
 }
 
 describe('BUG 1 — Remove extra red borders/outlines on search bars and inputs', () => {
-  it('global index.css excludes form controls from red :focus-visible outline and enforces outline:none + box-shadow:none', () => {
+  it('global index.css excludes form controls from red outline but retains accessible keyboard focus', () => {
     const css = readSrc('src/index.css');
     assert.match(
       css,
@@ -120,13 +120,13 @@ describe('BUG 1 — Remove extra red borders/outlines on search bars and inputs'
     );
     assert.match(
       css,
-      /input:focus,\s*input:focus-visible,\s*input:active,[\s\S]*?outline:\s*none\s*!important;/,
-      'Global rule must set outline: none !important on input/textarea/select focus/active states'
+      /:is\(input, textarea, select\):focus:not\(:focus-visible\)\s*\{\s*outline:\s*none;/,
+      'Only pointer focus may remove the outline'
     );
     assert.match(
       css,
-      /--tw-ring-shadow:\s*0 0 #0000 !important;/,
-      'Global rule must neutralize Tailwind focus ring shadows on form controls'
+      /select:focus-visible,[\s\S]*?outline:\s*2px solid var\(--bodi-focus-outline\)/,
+      'Keyboard focus retains a visible outline'
     );
   });
 
@@ -183,8 +183,10 @@ describe('BUG 1 — Remove extra red borders/outlines on search bars and inputs'
     assert.doesNotMatch(adminUsers, /focus-within:border-\[#D71921\]/);
 
     const settingsPage = readSrc('src/components/settings/SettingsPage.tsx');
-    assert.match(settingsPage, /background:\s*'transparent'/, 'Settings search input must remain transparent');
-    assert.match(settingsPage, /border:\s*0/, 'Settings search input must have no inner border');
+    assert.match(settingsPage, /role="search" data-settings-search="inline"/);
+    assert.match(settingsPage, /<input[\s\S]*?className="[^"]*border-0 bg-transparent/, 'Settings search input retains a transparent inner surface without border');
+    assert.match(settingsPage, /focus-within:border-\[var\(--accent\)\]/, 'Focus is visible on the search wrapper');
+
   });
 });
 

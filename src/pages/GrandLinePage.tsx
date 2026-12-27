@@ -1,3 +1,4 @@
+import { arenaScoreText } from '@/utils/arenaDisplayMarks';
 import { WeeklyArenaCalendar } from '@/components/arena/WeeklyArenaCalendar';
 import { arenaEvent } from '@/lib/arenaEvents';
 import { ArenaPodium } from '@/components/arena/ArenaPodium';
@@ -157,13 +158,14 @@ export function GrandLinePage() {
       setLoadingLeaderboard(false);
       return;
     }
+    const selectedTestId = activeLeaderboardTestId;
     let active = true;
     setLeaderboard([]);
     setLeaderboardError(null);
     async function loadBoard() {
       setLoadingLeaderboard(true);
       try {
-        const board = await getTestLeaderboard(activeLeaderboardTestId);
+        const board = await getTestLeaderboard(selectedTestId);
         if (active) setLeaderboard(board);
       } catch (err) {
         console.warn('Error loading leaderboard:', err);
@@ -414,7 +416,7 @@ export function GrandLinePage() {
                           <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] whitespace-nowrap">
                             <CheckCircle2 size={11} className="shrink-0" />
                             <span>
-                              {`Attempted · ${myAttempt.score}/${myAttempt.totalQuestions} (${computeScorePercentage(myAttempt.score, myAttempt.totalQuestions, myAttempt.percentage)}%)`}
+                              {`Attempted · ${arenaScoreText(test.title, test.subject, myAttempt.score, myAttempt.totalQuestions)} (${computeScorePercentage(myAttempt.score, myAttempt.totalQuestions, myAttempt.percentage)}%)`}
                             </span>
                           </span>
                         )}
@@ -728,7 +730,7 @@ export function GrandLinePage() {
 
                     <div className="text-right shrink-0 tabular-nums">
                       <span className="text-xs sm:text-sm font-bold font-heading text-accent-text block">
-                        {entry.score}/{entry.totalQuestions}
+                        {arenaScoreText(entry.testTitle, entry.subject, entry.score, entry.totalQuestions)}
                       </span>
                       <span className="text-[10px] font-mono text-[var(--text-faint)] block">
                         {accuracyPct}% accuracy

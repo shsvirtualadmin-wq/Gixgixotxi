@@ -3,8 +3,9 @@ import {
   getSharedLocalD1Database,
   type RewardsD1Database,
   type VerifiedFirebaseToken,
+  type RewardsEnv,
 } from '../_utils/firestoreRestAdmin';
-import { checkUserActivePlusServer, type PlusBadgeEnv } from './plus-badge';
+import { checkUserActivePlusServer } from './plus-badge';
 
 function buildCorsHeaders(request?: Request): Record<string, string> {
   const origin = request?.headers.get('Origin') || '*';
@@ -31,7 +32,7 @@ function jsonResponse(
   });
 }
 
-export interface StickersEnv extends PlusBadgeEnv {
+export interface StickersEnv extends RewardsEnv {
   DB?: RewardsD1Database;
   R2_BUCKET?: {
     put: (

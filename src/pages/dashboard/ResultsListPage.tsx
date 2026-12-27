@@ -152,10 +152,11 @@ export function ResultsListPage() {
     }
   }, [user, lastDoc, loadingMore]);
 
+  const invalidateGeneration = useCallback(() => { generation.current++; }, []);
   useEffect(() => {
     void loadAttempts();
-    return () => { generation.current++; };
-  }, [loadAttempts]);
+    return invalidateGeneration;
+  }, [loadAttempts, invalidateGeneration]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;

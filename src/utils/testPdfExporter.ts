@@ -1,3 +1,4 @@
+import { arenaDisplayMarks } from '@/utils/arenaDisplayMarks';
 import type { jsPDF as JsPDFInstance } from 'jspdf';
 import { formatSubjectName } from '@/constants/taxonomy';
 import {
@@ -914,6 +915,7 @@ export async function downloadDrillResultPdfByTestId(
     studentFallbackName ||
     'Administrator';
 
+  const marked = arenaDisplayMarks(testTitle, subject, resolvedAttempt?.score ?? 0, resolvedAttempt?.totalQuestions || resolvedQuestions.length);
   await exportDrillResultToPdf({
     testId,
     testTitle,
@@ -922,7 +924,8 @@ export async function downloadDrillResultPdfByTestId(
     adminName,
     isAdminAnswerKey: isAnswerKey,
     date: resolvedAttempt?.date,
-    score: resolvedAttempt?.score ?? 0,
+    score: marked.score,
+    maxScore: marked.isUetEcat ? marked.maxScore : undefined,
     totalQuestions: resolvedAttempt?.totalQuestions || resolvedQuestions.length,
     percentage: resolvedAttempt?.percentage ?? 0,
     timeTakenSeconds: resolvedAttempt?.timeTakenSeconds ?? 0,

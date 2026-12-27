@@ -1,3 +1,4 @@
+import { usePKTDate, getPKTDateKey } from '@/hooks/usePKTDate';
 import { fetchCombinedPracticePool, drawCombinedPractice } from '@/services/combinedPracticeDraw';
 import type { PracticeSource } from '@/utils/combinedPractice';
 import greetingOwl from './greeting-owl.png?inline';
@@ -178,7 +179,6 @@ export function OverviewPage() {
   const { kobanBalance, balanceLoaded, inventoryLoaded, walletError } = useWallet();
   const effectivePlan = useEffectivePlan();
   const { config: plansConfig, loading: plansLoading } = usePlansConfig();
-  const isPro = effectivePlan.isUnlimited;
   const planTier = effectivePlan.plan;
 
   // Safety cleanup on mount to remove any leftover scroll lock on body/html
@@ -274,10 +274,11 @@ export function OverviewPage() {
     }
   }, []);
 
+  const invalidateUniversityRequest = useCallback(() => { universityRequestId.current++; }, []);
   useEffect(() => {
     void loadUniversitiesFromD1(Boolean(initialCachedUnis && initialCachedUnis.length > 0));
-    return () => { universityRequestId.current++; };
-  }, [loadUniversitiesFromD1, initialCachedUnis]);
+    return invalidateUniversityRequest;
+  }, [loadUniversitiesFromD1, initialCachedUnis, invalidateUniversityRequest]);
 
   useEffect(() => {
     const handleUnisUpdated = () => {
@@ -300,23 +301,25 @@ export function OverviewPage() {
     };
   }, []);
 
+  const usageDateKey = usePKTDate();
   const d1Stats = useMemo(
     () => computeD1CockpitStats(user?.uid, universities),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.uid, universities, statsVersion]
+    [user?.uid, universities, statsVersion, usageDateKey]
   );
 
   const [serverTestsStarted, setServerTestsStarted] = useState(0);
 
   useEffect(() => {
-    if (isPro || !user?.uid) {
+    setServerTestsStarted(0);
+    if (!user?.uid) {
       setServerTestsStarted(0);
       return;
     }
     let cancelled = false;
     fetchDailyUsageFromServer(user.uid)
       .then((usage) => {
-        if (!cancelled && usage && typeof usage.testsStarted === 'number') {
+        if (!cancelled && usage?.dateKey === usageDateKey && typeof usage.testsStarted === 'number') {
           setServerTestsStarted(usage.testsStarted);
         }
       })
@@ -324,11 +327,10 @@ export function OverviewPage() {
     return () => {
       cancelled = true;
     };
-  }, [isPro, user?.uid, statsVersion]);
+  }, [user?.uid, statsVersion, usageDateKey]);
 
   const dailyTestLimit = getDailyTestLimitForPlan(planTier);
   const effectiveTodayTests = Math.max(
-    d1Stats.todayTestsCount,
     serverTestsStarted,
     getLocalDailyTestsUsed(user?.uid)
   );
@@ -764,7 +766,7 @@ export function OverviewPage() {
               topic: topicFilter,
             },
           });
-          if (typeof limitRes.testsStarted === 'number') {
+          if (typeof limitRes.testsStarted === 'number' && limitRes.dateKey === getPKTDateKey()) {
             setServerTestsStarted(limitRes.testsStarted);
           }
           if (version !== requestVersion.current) return;
@@ -857,7 +859,9 @@ export function OverviewPage() {
         durationSeconds: Math.max(1, elapsed),
         markingLabel: criteria?.negativeMarking ?? spec.markingLabel,
         topicBreakdown,
-      });
+      }, { attemptId: activeSession.current?.id || String(sessionClock.current.startedAt),
+        answeredIds: testMcqs.filter(q => Boolean(answers[q.id]) && Boolean(nextVerifiedMap[q.id])).map(q => q.id),
+        startedAt: sessionClock.current.startedAt });
 
       if (gradableCount > 0) {
         void recordProfileLevelAnswers(user?.uid, 'university', testMcqs.flatMap(({id}) => {

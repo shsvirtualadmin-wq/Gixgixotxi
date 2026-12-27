@@ -1556,6 +1556,7 @@ export function parseStructuredAiMessage(rawText) {
       typeof obj.answer === 'string' && !isRawJsonArtifactLine(obj.answer) ? obj.answer.trim() : '';
     const baseVisual = {
       ...obj,
+      type: "visual",
       ...(normalizedSubject ? { subject: normalizedSubject } : {}),
       steps: safeSteps,
       answer: safeAnswer,

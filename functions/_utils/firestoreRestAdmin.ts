@@ -77,7 +77,7 @@ export interface AuthenticatedD1User {
   username: string;
   shortId?: string;
   accountType: 'guest' | 'registered';
-  plan: 'free' | 'pro';
+  plan: 'free' | 'pro' | 'plus' | 'max';
   picture: string | null;
   role: 'student' | 'captain' | 'admin' | 'superadmin';
   customRole: string | null;
@@ -1799,6 +1799,7 @@ export interface TxWriteOperation {
 export interface FirestoreTransactionContext {
   getDoc(path: string): Promise<Record<string, any> | null>;
   createDoc(path: string, data: Record<string, unknown>): void;
+  deleteDoc?(path: string): void;
   setDoc(path: string, data: Record<string, unknown>, merge?: boolean): void;
 }
 
@@ -1819,6 +1820,8 @@ export interface FirestoreHealthCheckResult {
 export interface FirestoreStoreAdapter {
   getDoc(path: string): Promise<Record<string, any> | null>;
   setDoc(path: string, data: Record<string, unknown>, merge?: boolean): Promise<void>;
+  deleteDoc?(path: string): Promise<void>;
+  listCollection?(collectionPath: string, pageSize?: number): Promise<Array<{ id: string; data: Record<string, any> }>>;
   queryByField?(
     collectionId: string,
     fieldPath: string,
@@ -2419,6 +2422,10 @@ export interface InMemoryD1Tables {
         status?: string;
         accent?: string;
         profile_layout?: string;
+        plan?: string;
+        is_premium?: boolean | number;
+        plan_expires_at?: string | number | null;
+        suspended?: boolean | number;
         created_at: number;
         updated_at: number;
       }
@@ -3261,6 +3268,12 @@ export class InMemoryD1Database implements RewardsD1Database {
     // 11. email_verification_send_logs
     if (upper.includes('FROM EMAIL_VERIFICATION_SEND_LOGS')) {
       const all = Array.from(this.tables.email_verification_send_logs.values());
+      if (upper.includes('COUNT(*)') && upper.includes('WHERE (EMAIL_HASH =') && upper.includes('OR USER_ID =')) {
+        const emailHash = String(args[0] ?? '');
+        const uid = String(args[1] ?? '');
+        const sinceMs = Number(args[2] ?? 0);
+        return [{cnt: all.filter(r => (r.email_hash === emailHash || r.user_id === uid) && r.created_at >= sinceMs).length}];
+      }
       if (upper.includes('COUNT(*)') && upper.includes('WHERE EMAIL_HASH =')) {
         const emailHash = String(args[0] ?? '');
         const sinceMs = Number(args[1] ?? 0);
@@ -4258,6 +4271,8 @@ export class InMemoryD1Database implements RewardsD1Database {
           const fallbackUser = `user_${uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12).toLowerCase() || 'student'}`;
           this.tables.user_usernames.set(fallbackUser, {
             username_lower: fallbackUser,
+            username: fallbackUser,
+            normalized_lookalike: fallbackUser,
             username_display: fallbackUser,
             uid,
             account_type: uid.startsWith('guest_') ? 'guest' : 'registered',

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import {
   admissionTracks,
+  noComparableMeritHint,
   type AdmissionRoute,
 } from '@/constants/admissionAggregates';
 import { programsFor, subjectName, interests } from '@/utils/programFit';
@@ -85,7 +86,7 @@ export function ProgramReport({
           {trackId === 'air-university'
             ? 'Your calculator uses Kamra criteria. The available percentages cover Islamabad.'
             : 'No comparable historical percentages are available for this admission route.'}{' '}
-          Set a personal target above to calculate the score you need.
+          {noComparableMeritHint(route)}
         </p>
       ) : (
         <>

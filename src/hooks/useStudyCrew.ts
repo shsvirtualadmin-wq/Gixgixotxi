@@ -220,7 +220,7 @@ export function useStudyCrew() {
 
   const crewCacheKey = user?.uid ? `crew:my:${user.uid}` : '';
   const initialCached = crewCacheKey
-    ? readSwrCache<{ hasCrew: boolean; crew: CrewDoc | null }>(crewCacheKey)?.data ?? null
+    ? readSwrCache<{ hasCrew: boolean; crew: CrewDoc | null }>(crewCacheKey, 10 * 60_000)?.data ?? null
     : null;
 
   const [crew, setCrew] = useState<CrewDoc | null>(() => initialCached?.crew ?? null);
@@ -245,7 +245,7 @@ export function useStudyCrew() {
     let isMounted = true;
     let settled = false;
     const cachedNow = crewCacheKey
-      ? readSwrCache<{ hasCrew: boolean; crew: CrewDoc | null }>(crewCacheKey)?.data ?? null
+      ? readSwrCache<{ hasCrew: boolean; crew: CrewDoc | null }>(crewCacheKey, 10 * 60_000)?.data ?? null
       : null;
     if (cachedNow && retryCount === 0) {
       setCrew(cachedNow.crew);
@@ -275,7 +275,7 @@ export function useStudyCrew() {
             writeSwrCache(
               crewCacheKey,
               { hasCrew: false, crew: null },
-              { freshTtlMs: 30_000, maxStaleMs: 10 * 60_000, persist: true }
+              true
             );
           }
         } else {
@@ -285,7 +285,7 @@ export function useStudyCrew() {
             writeSwrCache(
               crewCacheKey,
               { hasCrew: true, crew: mapped },
-              { freshTtlMs: 30_000, maxStaleMs: 10 * 60_000, persist: true }
+              true
             );
           }
         }

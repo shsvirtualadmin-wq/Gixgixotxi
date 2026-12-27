@@ -1,3 +1,5 @@
+import { requireCompleteUniversityCatalogue } from '../utils/completeUniversityCatalogue';
+import { UET_ECAT_SCORING } from '@/constants/ecatScoring';
 import { chapterStudyParams, parseChapterStudyPage, type ChapterStudyScope, type ChapterStudyPageData } from '@/utils/chapterStudy';
 import { getPKTDateKey } from '@/hooks/usePKTDate';
 import { prependUniqueAttempt } from '@/utils/practiceAttemptLifecycle';
@@ -377,7 +379,7 @@ export async function fetchUniversities(forceRefresh = false): Promise<D1Univers
 
   const p = (async () => {
     try {
-      let res: { ok?: boolean; success?: boolean; universities?: D1UniversityRow[] } | null = null;
+      let res: { ok?: boolean; success?: boolean; universities?: D1UniversityRow[]; storageComplete?: boolean; linkedCountsComplete?: boolean } | null = null;
       if (
         !forceRefresh &&
         universitiesCacheBustVersion === 0 &&
@@ -400,10 +402,11 @@ export async function fetchUniversities(forceRefresh = false): Promise<D1Univers
           forceRefresh || universitiesCacheBustVersion > 0
             ? `/api/universities?v=${universitiesCacheBustVersion || Date.now()}`
             : '/api/universities';
-        res = await apiRequest<{ ok?: boolean; success?: boolean; universities?: D1UniversityRow[] }>(
+        res = await apiRequest<{ ok?: boolean; success?: boolean; universities?: D1UniversityRow[]; storageComplete?: boolean; linkedCountsComplete?: boolean }>(
           endpoint
         );
       }
+      requireCompleteUniversityCatalogue(res);
       if (Array.isArray(res.universities) && res.universities.length > 0) {
         const normalizedRows = res.universities.map(normalizeUniversityRow);
         const satRow = normalizedRows.find(
@@ -1149,13 +1152,11 @@ export async function bulkDeleteMcqs(ids: string[], universityId?: string): Prom
   }
 }
 
-let lastVerifiedMcqBatch: { ids: string[]; ts: number } | null = null;
 
 export async function verifyMcqAnswers(
   questionIds: string[]
 ): Promise<Record<string, { correctIndex: number; correctAnswer: string; explanation: string }>> {
   if (!Array.isArray(questionIds) || !questionIds.length) return {};
-  lastVerifiedMcqBatch = { ids: questionIds.map(String), ts: Date.now() };
   try {
     // Keep each query below D1's parameter limit, including full-length tests.
     const ids = [...new Set(questionIds.map(String))];
@@ -2380,9 +2381,9 @@ const UNIVERSITY_SPEC_MAP: Record<string, D1UniversityTestSpec> = {
   },
   'uet-ecat': {
     durationMinutes: 100,
-    positiveMarks: 4,
-    negativeMarks: 1,
-    markingLabel: '+4 / -1',
+    positiveMarks: UET_ECAT_SCORING.correctMarks,
+    negativeMarks: UET_ECAT_SCORING.wrongPenalty,
+    markingLabel: '+4 / 0',
     patternLabel: 'Mathematics/Biology · Physics · Chemistry/CS · English',
   },
   mdcat: {
@@ -2518,6 +2519,7 @@ interface D1UniversityAttemptBase {
   topic: string;
   totalQuestions: number;
   createdAt: string;
+  startedAt?: string;
   durationSeconds: number;
 }
 
@@ -2581,17 +2583,21 @@ export function saveD1AbandonedUniversityAttempt(
 
 export function saveD1UniversityAttempt(
   uid: string | undefined,
-  attempt: Omit<D1CompletedUniversityAttempt, 'id' | 'createdAt'>
+  attempt: Omit<D1CompletedUniversityAttempt, 'id' | 'createdAt'>,
+  session?: { attemptId: string; answeredIds: string[]; startedAt?: number }
 ): D1CompletedUniversityAttempt {
   const record: D1CompletedUniversityAttempt = {
     ...attempt,
-    id: `d1_att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: session?.attemptId || `d1_att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     createdAt: new Date().toISOString(),
+    ...(session?.startedAt ? {startedAt:new Date(session.startedAt).toISOString()} : {}),
   };
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const existing = loadD1UniversityAttempts(uid);
-      const next = [record, ...existing].slice(0, 100);
+      const previous = existing.find((entry) => entry.id === record.id);
+      if (previous && previous.status !== 'abandoned') return previous;
+      const next = prependUniqueAttempt(existing, record);
       window.localStorage.setItem(getD1AttemptsStorageKey(uid), JSON.stringify(next));
       window.dispatchEvent(new CustomEvent('boardly-d1-attempts-updated'));
     } catch {
@@ -2599,27 +2605,16 @@ export function saveD1UniversityAttempt(
     }
   }
   recordCompletedPracticeForStreak(uid, {
-    mcqsSolved: record.answeredCount || record.totalQuestions,
+    mcqsSolved: record.answeredCount,
+    attemptId: record.id,
     completedAt: record.createdAt,
     source: 'd1',
   });
 
   // Track answered MCQs atomically in Boardly Streak (idempotent by question ID)
   try {
-    const count = Math.max(0, Number(record.answeredCount || 0));
-    if (count > 0 && auth.currentUser?.uid) {
-      const freshIds =
-        lastVerifiedMcqBatch && Date.now() - lastVerifiedMcqBatch.ts < 15_000
-          ? lastVerifiedMcqBatch.ids
-          : [];
-      const answeredIds: string[] = [];
-      for (let i = 0; i < count; i++) {
-        answeredIds.push(freshIds[i] || `${record.id}:${i}`);
-      }
-      if (answeredIds.length > 0) {
-        void trackStreakBatch('mcq', answeredIds).catch(() => {});
-      }
-    }
+    const answeredIds = [...new Set(session?.answeredIds || [])].filter(Boolean);
+    if (answeredIds.length > 0) void trackStreakBatch('mcq', answeredIds).catch(() => {});
   } catch {
     // Streak tracking must never break D1 test completion
   }
@@ -2695,7 +2690,8 @@ export function computeD1CockpitStats(
 
   for (const att of attempts) {
     const isToday = typeof att.createdAt === 'string' && getPKTDateKey(Date.parse(att.createdAt)) === todayStr;
-    if (isToday) todayTestsCount += 1;
+    const startDate = att.startedAt || att.createdAt;
+    if (typeof startDate === 'string' && getPKTDateKey(Date.parse(startDate)) === todayStr) todayTestsCount += 1;
     if (att.status === 'abandoned') continue;
     if (isToday) todayCompletedTestsCount += 1;
     questionsSolved += Number(att.answeredCount || 0);

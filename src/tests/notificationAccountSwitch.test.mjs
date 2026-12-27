@@ -70,6 +70,7 @@ test('notification sessions and historical pages stay with the active account', 
           setup(plugin) {
             const adapters = {
               '@/lib/firebase': 'export const auth = { currentUser: null }; export const db = {};',
+              '@/lib/api': 'export const getStoredGuestSessionToken = () => null;',
               '@/components/ui/BoardlyAvatar': 'export const resolveCosmeticItemId = () => null;',
               'firebase/firestore': `
                 const noop = () => {};
@@ -84,7 +85,7 @@ test('notification sessions and historical pages stay with the active account', 
                 export const onSnapshot = (_q, next) => { globalThis.notificationTestListeners.push(next); return noop; };
               `,
             };
-            plugin.onResolve({ filter: /^(firebase\/firestore|@\/lib\/firebase|@\/components\/ui\/BoardlyAvatar)$/ }, (args) => ({
+            plugin.onResolve({ filter: /^(firebase\/firestore|@\/lib\/firebase|@\/lib\/api|@\/components\/ui\/BoardlyAvatar)$/ }, (args) => ({
               path: args.path, namespace: 'notification-test',
             }));
             plugin.onLoad({ filter: /.*/, namespace: 'notification-test' }, (args) => ({

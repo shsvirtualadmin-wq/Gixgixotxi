@@ -1392,6 +1392,7 @@ export interface VerifiedWorkerUser {
   displayName?: string;
   tokenName?: string;
   picture: string;
+  emailVerified?: boolean;
   role: 'student' | 'captain' | 'admin' | 'superadmin';
   captain?: boolean;
   admin?: boolean;
@@ -1591,6 +1592,7 @@ export async function verifyFirebaseJwtZeroFirestore(
       displayName: tokenName || emailPrefix || 'Student',
       tokenName,
       picture: payload.picture || '',
+      emailVerified: payload.email_verified === true,
       role,
       captain: isCaptainClaim,
       admin: isAdminClaim,
@@ -3288,7 +3290,7 @@ ${postSitemaps}
   // 13b. POST /api/posts/:slugOrId/share (1 share per user per post)
   app.post('/api/posts/:slugOrId/share', async (req, res) => {
     try {
-      const user = await verifyFirebaseIdToken(req);
+      const user = await verifyFirebaseJwtZeroFirestore(req);
       if (!user) {
         return res.status(401).json({ success: false, error: 'Please sign in again' });
       }
@@ -3779,8 +3781,8 @@ ${postSitemaps}
             }
           }
         } catch (e: any) {
-          firebaseAuthError = e?.message || 'Failed calling Firebase Auth Admin API';
-          steps.firebaseAuth = { ok: false, detail: firebaseAuthError };
+          firebaseAuthError = String(e?.message || 'Failed calling Firebase Auth Admin API');
+          steps.firebaseAuth = { ok: false, detail: firebaseAuthError ?? "Failed calling Firebase Auth Admin API" };
         }
       } else {
         // Check if the email actually exists in Firebase Auth via createAuthUri
@@ -4044,7 +4046,7 @@ ${postSitemaps}
         email: string;
         avatar: string | null;
         shortId: string;
-        plan: 'free' | 'pro';
+        plan: 'free' | 'pro' | 'plus' | 'max';
         role: string;
         status: 'active' | 'suspended' | 'inactive' | 'orphan' | 'missing-name';
         kobans: number;
@@ -8025,7 +8027,7 @@ ${postSitemaps}
 
   const resolveD1Role = (
     store: any,
-    user: { uid: string; email: string; isGuest?: boolean; username?: string; name?: string; role?: string }
+    user: { uid: string; email?: string; isGuest?: boolean; username?: string; name?: string; role?: string; plan?: string }
   ) => {
     if (user.isGuest || String(user.uid || '').startsWith('guest_')) {
       return {
@@ -8291,6 +8293,8 @@ ${postSitemaps}
         uid: user.uid,
         email: user.email,
         name: user.name,
+        emailVerified: user.emailVerified === true,
+        isOwnerEmailMatch: user.email.toLowerCase() === String(process.env.OWNER_EMAIL || 'shsvirtualadmin@gmail.com').trim().toLowerCase(),
         captain: true,
         admin: Boolean(user.admin || user.superAdmin),
         superAdmin: Boolean(user.superAdmin),
@@ -10774,13 +10778,13 @@ ${postSitemaps}
             // Fall through to zero-firestore JWT verifier
           }
           const fallback = await verifyFirebaseJwtZeroFirestore(req);
-          if (fallback?.uid) {
+          if (fallback?.uid && !fallback.isGuest) {
             return {
               uid: fallback.uid,
               email: fallback.email || '',
               name: fallback.name || 'Student',
-              picture: fallback.picture || null,
-              emailVerified: true,
+              picture: fallback.picture || undefined,
+              emailVerified: fallback.emailVerified === true,
               role: fallback.role,
               captain: Boolean((fallback as any).captain || fallback.admin || fallback.superAdmin),
               admin: Boolean(fallback.admin || fallback.superAdmin),
@@ -11072,7 +11076,7 @@ ${postSitemaps}
           permission: 'users.role',
         });
       }
-      if (currentRole === 'super_admin' && requestedRole !== 'super_admin') {
+      if (currentRole === 'super_admin') {
         return res.status(403).json({
           error: 'Cannot demote the protected Super Admin owner account from the application.',
           code: 'LAST_SUPERADMIN_PROTECTED',
@@ -11085,6 +11089,8 @@ ${postSitemaps}
           uid: user.uid,
           email: user.email || '',
           name: user.name || 'Admin',
+          emailVerified: user.emailVerified === true,
+          isOwnerEmailMatch: user.email.toLowerCase() === String(process.env.OWNER_EMAIL || 'shsvirtualadmin@gmail.com').trim().toLowerCase(),
           captain: true,
           admin: true,
           superAdmin: callerIsSuperAdmin,

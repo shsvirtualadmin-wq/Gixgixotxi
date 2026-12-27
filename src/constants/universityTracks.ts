@@ -1,3 +1,4 @@
+import { UET_ECAT_SCORING } from './ecatScoring.ts';
 // Scope the actual Boardly MCQ bank to the selected admission paper. A source
 // confirms subjects; it does not make a Boardly practice set an official exam.
 export type PaperEvidence = 'official-subjects' | 'partial-practice' | 'unverified';
@@ -52,7 +53,7 @@ const natTracks = (source = nat) => [
 
 const ecatSource = 'https://ecat.uet.edu.pk/general/ecat';
 const ecat = (id: string, label: string, a: typeof math, b: typeof math, c: typeof math) =>
-  paper(id, label, ecatSource, [eng(10, 4, 0), a(30, 4, 0), b(30, 4, 0), c(30, 4, 0)], { minutes: 100 });
+  paper(id, label, ecatSource, [eng(10, UET_ECAT_SCORING.correctMarks, UET_ECAT_SCORING.wrongPenalty), a(30, UET_ECAT_SCORING.correctMarks, UET_ECAT_SCORING.wrongPenalty), b(30, UET_ECAT_SCORING.correctMarks, UET_ECAT_SCORING.wrongPenalty), c(30, UET_ECAT_SCORING.correctMarks, UET_ECAT_SCORING.wrongPenalty)], { minutes: 100 });
 const nedSource = 'https://www.neduet.edu.pk/sites/default/files/Admissions-2026/FAQ.pdf#page=6';
 const ned = (id: string, label: string, a: typeof math, b: typeof math, c: typeof math) =>
   paper(id, label, nedSource, [eng(25, 1, 0), a(25, 1, 0), b(25, 1, 0), c(25, 1, 0)], { note: 'Published as four equal-mark sections; Boardly uses up to 25 MCQs per section.' });

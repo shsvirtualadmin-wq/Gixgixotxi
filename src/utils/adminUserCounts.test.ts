@@ -61,6 +61,6 @@ test('Admin labels and pluralization helpers format human-readable output', () =
   assert.equal(pluralize(1, 'attempt'), '1 attempt');
   assert.equal(pluralize(2, 'attempt'), '2 attempts');
   assert.equal(pluralize(0, 'attempt'), '0 attempts');
-  assert.equal(formatAuditActionLabel('approve_captain_application'), 'Approved captain application');
+  assert.equal(formatAuditActionLabel('approve_captain_application'), 'Approved examiner application');
   assert.equal(formatAdSlotLabel('home_mid'), 'Home - middle');
 });

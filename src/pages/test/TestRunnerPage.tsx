@@ -1,3 +1,4 @@
+import { startTestSessionWithLimit } from '@/services/testLimits';
 import '@/styles/testWorkspace.css';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -225,6 +226,10 @@ export function TestRunnerPage() {
         }
 
         let testQuestions: AttemptQuestion[] = currentAttempt.questions ?? [];
+        if (currentAttempt.quotaPending && currentAttempt.status === 'in_progress' && testQuestions.length) {
+          await startTestSessionWithLimit({ uid, customAttemptId: attemptId!, skipAttemptDocWrite: true, attemptPayload: { mode: currentAttempt.mode } });
+          if (!isMounted) return;
+        }
 
         // If status is preparing or no questions attached, fetch and start
         if (currentAttempt.status === 'preparing' || testQuestions.length === 0) {
@@ -252,6 +257,11 @@ export function TestRunnerPage() {
           currentAttempt.endsAt = endsAt;
           currentAttempt.status = 'in_progress';
           currentAttempt.questions = testQuestions;
+
+          if (currentAttempt.quotaPending) {
+            await startTestSessionWithLimit({ uid, customAttemptId: attemptId!, skipAttemptDocWrite: true, attemptPayload: { mode: currentAttempt.mode } });
+            if (!isMounted) return;
+          }
 
           if (!isGuest && !uid.startsWith('guest_')) {
             notifyTestStarted({
@@ -343,7 +353,7 @@ export function TestRunnerPage() {
         updateLocalProfile({
           testsCompleted: Number(profile?.testsCompleted || 0) + 1,
           totalQuestionsSolved: Number(profile?.totalQuestionsSolved || 0) + solvedDelta,
-          streak: Math.max(1, Number(profile?.streak || 0)),
+          streak: solvedDelta > 0 ? Math.max(1, Number(profile?.streak || 0)) : Number(profile?.streak || 0),
         });
       }
       navigate(`/test/${attemptId}/result`, { replace: true });

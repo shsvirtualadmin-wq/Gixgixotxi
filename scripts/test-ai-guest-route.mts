@@ -21,5 +21,5 @@ test('guest AI prompt and auth loading stay in the dashboard instead of covering
 
 test('mobile dock and its spacing remain available for guest AI, not registered chat', () => {
   assert.match(read('components/dashboard/DashboardBottomNav.tsx'), /\(isAiScreen && !isGuest\)/);
-  assert.match(read('components/dashboard/DashboardShell.tsx'), /hideBottomNavSpace = isSettingsRoute \|\| \(isAiRoute && !isGuest\)/);
+  assert.match(read('components/dashboard/DashboardShell.tsx'), /hideBottomNavSpace = isProfileRoute \|\| isSettingsRoute \|\| \(isAiRoute && !isGuest\)/);
 });

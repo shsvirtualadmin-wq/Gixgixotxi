@@ -260,7 +260,7 @@ export function computeStreakData(
         sessionsByDay[d] = (sessionsByDay[d] || 0) + 1;
         dayDetails[d] = {
           practiceAttempts: (dayDetails[d]?.practiceAttempts || 0) + 1,
-          mcqsSolved: (dayDetails[d]?.mcqsSolved || 0) + 10,
+          mcqsSolved: dayDetails[d]?.mcqsSolved || 0,
           aiTutorTokens: dayDetails[d]?.aiTutorTokens || 0,
           arenaSessions: dayDetails[d]?.arenaSessions || 0,
         };
@@ -271,20 +271,15 @@ export function computeStreakData(
       if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
         const val = rawVal as Record<string, unknown> | undefined;
         const practiceCount = Number(val?.practiceAttempts ?? val?.testsUsed ?? val?.sessions ?? 0);
-        const mcqCount = Number(val?.mcqsSolved ?? val?.questionsSolved ?? practiceCount * 10);
+        const mcqCount = Number(val?.mcqsSolved ?? val?.questionsSolved ?? 0);
         const arenaCount = Number(val?.arenaSessions ?? 0);
         const aiCount = Number(val?.aiTutorTokens ?? 0);
-        const isCompleted = Boolean(
-          practiceCount > 0 ||
-          arenaCount > 0 ||
-          mcqCount > 0 ||
-          val?.hasActivity === true
-        );
+        const isCompleted = Boolean(arenaCount > 0 || mcqCount > 0 || (val?.hasActivity === true && val?.mcqsSolved === undefined && val?.questionsSolved === undefined));
         if (isCompleted) {
           sessionsByDay[dateStr] = Math.max(1, practiceCount || 1);
           dayDetails[dateStr] = {
             practiceAttempts: practiceCount || 1,
-            mcqsSolved: mcqCount || 10,
+            mcqsSolved: mcqCount,
             aiTutorTokens: aiCount,
             arenaSessions: arenaCount,
           };
@@ -404,7 +399,7 @@ export function computeStreakData(
       isFrozen,
       isFuture,
       sessionCount: details?.practiceAttempts || (isPracticed ? 1 : 0),
-      mcqsSolved: details?.mcqsSolved || (isPracticed ? 10 : 0),
+      mcqsSolved: details?.mcqsSolved ?? 0,
       monthLabel,
     };
 
@@ -532,7 +527,7 @@ export function mergeStreakActivityMaps(
       const aiTutorTokens = Math.max(0, Number(raw.aiTutorTokens ?? 0) || 0);
       const arenaSessions = Math.max(0, Number(raw.arenaSessions ?? 0) || 0);
       const hasActivity = Boolean(
-        practiceAttempts > 0 || mcqsSolved > 0 || arenaSessions > 0 || raw.hasActivity
+        mcqsSolved > 0 || arenaSessions > 0 || (raw.hasActivity && raw.mcqsSolved === undefined)
       );
       if (!hasActivity) continue;
 
@@ -567,7 +562,7 @@ export function getLocalStreakActivityMap(uid?: string | null): StreakActivityMa
           if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !val || typeof val !== 'object') continue;
           const practiceAttempts = Math.max(0, Number(val.practiceAttempts ?? 0) || 0);
           const mcqsSolved = Math.max(0, Number(val.mcqsSolved ?? 0) || 0);
-          if (practiceAttempts > 0 || mcqsSolved > 0) {
+          if (mcqsSolved > 0) {
             explicitMap[dateStr] = {
               practiceAttempts: Math.max(1, practiceAttempts),
               mcqsSolved,
@@ -588,17 +583,18 @@ export function getLocalStreakActivityMap(uid?: string | null): StreakActivityMa
       const parsed = JSON.parse(rawAttempts);
       if (Array.isArray(parsed)) {
         for (const att of parsed) {
-          if (!att || typeof att !== 'object') continue;
+          if (!att || typeof att !== 'object' || att.status === 'abandoned') continue;
           const pktDate = toPKTDateString(att.createdAt || att.submittedAt);
           if (!pktDate) continue;
           const solved = Math.max(
             0,
-            Number(att.answeredCount ?? att.totalQuestions ?? 0) || 0
+            Number(att.answeredCount ?? 0) || 0
           );
+          if (solved === 0) continue;
           const prev = d1AttemptsMap[pktDate];
           d1AttemptsMap[pktDate] = {
             practiceAttempts: (prev?.practiceAttempts ?? 0) + 1,
-            mcqsSolved: (prev?.mcqsSolved ?? 0) + (solved || 10),
+            mcqsSolved: (prev?.mcqsSolved ?? 0) + solved,
             hasActivity: true,
           };
         }
@@ -620,6 +616,7 @@ export function recordCompletedPracticeForStreak(
   uid: string | undefined | null,
   opts?: {
     mcqsSolved?: number;
+    attemptId?: string;
     completedAt?: string | number | Date;
     source?: 'd1' | 'practice' | 'grandline';
     skipApiRecord?: boolean;
@@ -634,16 +631,19 @@ export function recordCompletedPracticeForStreak(
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const key = `${LOCAL_STREAK_ACTIVITY_PREFIX}${effectiveUid}`;
+      const seenKey = `${key}:attempt:${opts?.attemptId || ''}`;
+      if (opts?.attemptId && window.localStorage.getItem(seenKey)) return computeStreakData(getLocalStreakActivityMap(effectiveUid));
       const existingRaw = window.localStorage.getItem(key);
       const parsed = existingRaw ? (JSON.parse(existingRaw) as StreakActivityMap) : {};
       const safeMap: StreakActivityMap = parsed && typeof parsed === 'object' ? parsed : {};
       const prev = safeMap[pktDate];
       safeMap[pktDate] = {
         practiceAttempts: (Number(prev?.practiceAttempts) || 0) + 1,
-        mcqsSolved: (Number(prev?.mcqsSolved) || 0) + (solved || 10),
-        hasActivity: true,
+        mcqsSolved: (Number(prev?.mcqsSolved) || 0) + solved,
+        hasActivity: solved > 0 || Boolean(prev?.hasActivity),
       };
       window.localStorage.setItem(key, JSON.stringify(safeMap));
+      if (opts?.attemptId) window.localStorage.setItem(seenKey, '1');
     } catch {
       // Non-fatal
     }
@@ -695,6 +695,7 @@ export function recordCompletedPracticeForStreak(
             body: JSON.stringify({
               uid,
               dateKey: pktDate,
+              attemptId: opts?.attemptId,
               practiceAttemptsDelta: 1,
               completedTestsDelta: 1,
               questionsSolvedDelta: solved,
@@ -722,7 +723,7 @@ export function recordCompletedPracticeForStreak(
         ).catch(() => {});
       }
 
-      void setDoc(
+      if (solved > 0) void setDoc(
         doc(db, 'users', uid),
         {
           streak: computed.currentStreak,
@@ -733,7 +734,7 @@ export function recordCompletedPracticeForStreak(
         { merge: true }
       ).catch(() => {});
 
-      void setDoc(
+      if (solved > 0) void setDoc(
         doc(db, 'streaks', uid),
         {
           currentStreak: computed.currentStreak,
@@ -846,10 +847,9 @@ export async function fetchUserStreakActivityMap(uid: string): Promise<StreakAct
 
     const answered =
       Number(data.correctAnswers ?? 0) + Number(data.wrongAnswers ?? 0);
-    const solved =
-      answered > 0
-        ? answered
-        : Number(data.answeredCount ?? data.totalQuestions ?? 10) || 10;
+    const solved = data.correctAnswers !== undefined || data.wrongAnswers !== undefined
+      ? answered : Number(data.answeredCount ?? 0) || 0;
+    if (solved <= 0) continue;
     const prev = attemptsMap[pktDate];
     attemptsMap[pktDate] = {
       practiceAttempts: (prev?.practiceAttempts ?? 0) + 1,

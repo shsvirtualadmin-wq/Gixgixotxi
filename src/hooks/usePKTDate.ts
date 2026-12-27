@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 /**
  * Returns the date in PKT (Asia/Karachi, UTC+5) as a 'YYYY-MM-DD' string.
  * Pakistan Standard Time (Asia/Karachi) is fixed at UTC+05:00 year-round (no DST).
@@ -13,7 +14,22 @@ export function getPKTDateKey(nowMs: number = Date.now()): string {
 }
 
 export function usePKTDate(): string {
-  return getPKTDateKey();
+  const [key, setKey] = useState(getPKTDateKey);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      clearTimeout(timer);
+      const now = Date.now();
+      setKey(getPKTDateKey(now));
+      const offset = 5 * 3600000;
+      timer = setTimeout(update, 86400000 - ((now + offset) % 86400000) + 50);
+    };
+    update();
+    window.addEventListener('focus', update);
+    document.addEventListener('visibilitychange', update);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', update); document.removeEventListener('visibilitychange', update); };
+  }, []);
+  return key;
 }
 
 /**

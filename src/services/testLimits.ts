@@ -43,7 +43,7 @@ export function syncLocalDailyTestsUsed(
 
 function storeServerDailyTestsUsed(uid: string, count: number, dateKey: string): void {
   if (typeof window === 'undefined' || !Number.isFinite(count)) return;
-  try { localStorage.setItem(`${LOCAL_DAILY_TESTS_PREFIX}${uid}:${dateKey}`, String(Math.max(0, Math.floor(count)))); } catch {}
+  try { localStorage.setItem(`${LOCAL_DAILY_TESTS_PREFIX}${uid}:${dateKey}`, String(Math.max(0, Math.floor(count)))); } catch { /* local storage is optional; the server remains authoritative */ }
 }
 
 export interface StartTestSessionResult {
@@ -181,6 +181,7 @@ export async function startTestSessionWithLimit(params: {
   attemptPayload: Record<string, unknown>;
   customAttemptId?: string;
   skipAttemptDocWrite?: boolean;
+  deferUntilReady?: boolean;
 }): Promise<StartTestSessionResult> {
   const {
     uid,
@@ -189,6 +190,7 @@ export async function startTestSessionWithLimit(params: {
     attemptPayload,
     customAttemptId,
     skipAttemptDocWrite,
+    deferUntilReady,
   } = params;
   const dateKey = getPKTDateKey();
   const isHealthcheck = Boolean(attemptPayload?.healthcheck);
@@ -210,6 +212,19 @@ export async function startTestSessionWithLimit(params: {
   const attemptId = attemptRef.id;
 
   const headers = await buildAuthHeaders();
+  if (deferUntilReady && !isHealthcheck && !skipAttemptDocWrite) {
+    const preparing = { ...attemptPayload, id: attemptId, userId: uid, uid, quotaPending: true };
+    if (auth.currentUser?.uid === uid && !uid.startsWith('guest_')) {
+      await setDoc(attemptRef, { ...preparing, createdAt: serverTimestamp() });
+    } else {
+      const response = await fetch('/api/auth/guest/attempts', {
+        method: 'POST', credentials: 'include', headers,
+        body: JSON.stringify({ action: 'start', attempt: { ...preparing, createdAt: new Date().toISOString() } }),
+      });
+      if (!response.ok) throw new Error('Unable to prepare your test. Please try again.');
+    }
+    return { attemptId, dateKey };
+  }
   const res = await fetch('/api/usage/daily/start-test', {
     method: 'POST',
     credentials: 'include',

@@ -470,7 +470,7 @@ export const FeedActionRow: React.FC<FeedActionRowProps> = React.memo(
     copiedLabel,
     saveLabel,
     savedLabel,
-    formatCount = (n) => String(n),
+    formatCount = (n: number) => String(n),
     commentHref,
     onCommentLinkClick,
     onLike,

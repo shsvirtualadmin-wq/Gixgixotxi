@@ -74,7 +74,7 @@ function FloatingArenaNotice({ children, onDismiss }: { children: ReactNode; onD
       id="db-arena-floating-alert"
       aria-labelledby="db-arena-notice-title"
       aria-hidden={exiting || undefined}
-      inert={exiting}
+      ref={element => { if (element) element.inert = exiting; }}
       data-open={hasContent && entered}
       onTransitionEnd={event => {
         if (exiting && event.target === event.currentTarget && event.propertyName === 'opacity') finishExit();

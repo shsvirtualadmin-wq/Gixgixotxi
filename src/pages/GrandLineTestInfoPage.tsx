@@ -1,3 +1,4 @@
+import { arenaScoreText } from '@/utils/arenaDisplayMarks';
 import { MockRegistrationOnDetails } from '@/components/grand-line/MockRegistration';
 import React, { useEffect, useState } from 'react';
 import { sanitizeUserErrorMessage } from '@/utils/safeErrorMessage';
@@ -238,7 +239,7 @@ function GrandLineTestDetails() {
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
                   <CheckCircle2 size={13} />
                   <span>
-                    {`Attempted · ${myAttempt.score}/${myAttempt.totalQuestions} (${computeScorePercentage(myAttempt.score, myAttempt.totalQuestions, myAttempt.percentage)}%)`}
+                    {`Attempted · ${arenaScoreText(test.title, test.subject, myAttempt.score, myAttempt.totalQuestions)} (${computeScorePercentage(myAttempt.score, myAttempt.totalQuestions, myAttempt.percentage)}%)`}
                   </span>
                 </span>
               )}
@@ -547,7 +548,7 @@ function GrandLineTestDetails() {
                     </div>
                     <div className="text-right shrink-0 tabular-nums">
                       <span className="text-xs sm:text-sm font-bold text-[var(--text)] block">
-                        {`${entry.score}/${entry.totalQuestions}`}
+                        {`${arenaScoreText(entry.testTitle, entry.subject, entry.score, entry.totalQuestions)}`}
                       </span>
                       <span className="block text-[10px] font-semibold text-accent-text">
                         {`${displayPercentage}%`}

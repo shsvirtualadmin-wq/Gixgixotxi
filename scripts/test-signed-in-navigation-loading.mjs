@@ -7,20 +7,28 @@ const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 
 test('signed-in routes handle lazy loading inside the dashboard shell', () => {
   const shell = read('components/dashboard/DashboardShell.tsx');
   const boundary = read('components/dashboard/DashboardRouteBoundary.tsx');
-  assert.match(shell, /<DashboardRouteBoundary pathname=\{pathname\} isGuest=\{isGuest\}>/);
-  assert.match(boundary, /<Suspense key=\{pathname\} fallback=\{loading\}>/);
-  assert.match(boundary, /to: '\/dashboard'/);
-  assert.match(boundary, /to: '\/dashboard\/streaks'/);
-  assert.match(boundary, /isGuest \? '\/grand-line' : '\/dashboard\/arena\?tab=mock-exams'/);
+  assert.match(shell, /<DashboardRouteBoundary>\{currentOutlet\}<RouteMotionMarker \/><\/DashboardRouteBoundary>/);
+  assert.match(boundary, /<PageRouteBoundary>\{children\}<\/PageRouteBoundary>/);
+  const pageBoundary = read('components/layout/PageRouteBoundary.tsx');
+  assert.match(pageBoundary, /<Suspense key=\{route\}/);
+  assert.match(pageBoundary, /role="status" aria-label="Opening page"/);
+  // Commons sub-tabs and Settings subpages deliberately share one revealed shell.
+  assert.ok(pageBoundary.includes("'/commons'"));
+  assert.ok(pageBoundary.includes("'/settings'"));
 });
 
-test('a touch directly opens the chosen route without route-and-data prefetch', () => {
+test('a touch directly opens the chosen route without awaiting speculative prefetch', () => {
   const dock = read('components/dashboard/DashboardBottomNav.tsx');
-  const taps = dock.slice(dock.indexOf('const commitInteractiveTab'), dock.indexOf('// Nearest interactive tab helper'));
+  const taps = dock.slice(dock.indexOf('const commitInteractiveTab'), dock.indexOf('const quickMenu ='));
   assert.match(taps, /navigate\(item\.to\)/);
-  assert.match(taps, /navigate\('\/settings'\)/);
-  assert.doesNotMatch(taps, /prefetchTabRouteAndData/);
-  assert.equal([...dock.matchAll(/if \(e\.pointerType === 'mouse'\) prefetchTabRouteAndData/g)].length, 2);
+  assert.match(taps, /item\.onClick\(\)/);
+  assert.doesNotMatch(taps, /prefetchTabRouteAndData|await /);
+  // Full home/Commons prefetch is deliberately allowed only with an online,
+  // non-save-data touch intent. Settings is a normal More-panel Link now.
+  assert.match(dock, /touchIntent && !network\?\.saveData && navigator\.onLine && \['home', 'commons'\]\.includes\(tab\)/);
+  const panel = read('components/dashboard/DashboardMorePanel.tsx');
+  assert.match(panel, /\['\/settings', t\('nav.settings'\), Settings, 'settings'\]/);
+  assert.match(panel, /<Link key=\{url\} to=\{url\} onClick=\{onNavigate\}/);
 });
 
 test('opening Settings does not import the Customize or AI services before their sections are opened', () => {
@@ -34,14 +42,14 @@ test('opening Settings does not import the Customize or AI services before their
 
 test('public, session-aware and account routes keep the shell responsive during a delayed import', () => {
   const boundary = read('components/layout/PageRouteBoundary.tsx');
-  assert.match(boundary, /<Suspense key=\{pathname\}/);
+  assert.match(boundary, /<Suspense key=\{route\}/);
   assert.match(boundary, /role="status"/);
   for (const name of ['PublicLayout', 'AppLayout', 'RouteMotion']) {
     const file = read(`components/layout/${name}.tsx`);
     assert.match(file, /<PageRouteBoundary>[\s\S]*?<Outlet\s*\/>[\s\S]*?<\/PageRouteBoundary>/);
   }
   const admin = read('components/admin/AdminLayout.tsx');
-  assert.match(admin, /<Suspense\s+key=\{location\.pathname\}\s+fallback=\{<AdminNavigationStatus/);
+  assert.match(admin, /<Suspense fallback=\{<DelayedRoutePlaceholder \/>\}>[\s\S]*?<Outlet \/>[\s\S]*?<RouteMotionMarker \/>/);
 });
 
 test('profile hover and delayed Settings sections do not block navigation', () => {

@@ -1,3 +1,4 @@
+import { UET_ECAT_SCORING } from './ecatScoring.ts';
 export interface SectionCriteria {
   subject: string;
   name: string;
@@ -237,18 +238,18 @@ export const TARGET_UNIVERSITY_CRITERIA: UniversityCriteria[] = [
     totalQuestions: 100,
     totalMarks: 400,
     durationMinutes: 100,
-    negativeMarking: '−1.0 penalty per wrong answer (+4.0 correct)',
-    hasNegativeMarking: true,
+    negativeMarking: 'No negative marking (+4 / 0)',
+    hasNegativeMarking: false,
     sections: [
-      { subject: 'mathematics', name: 'Mathematics', count: 30, correctMarks: 4.0, negativePenalty: -1.0, hasPenalty: true, badgeLabel: '+4 / -1 NEGATIVE MARKING' },
-      { subject: 'physics', name: 'Physics', count: 30, correctMarks: 4.0, negativePenalty: -1.0, hasPenalty: true, badgeLabel: '+4 / -1 NEGATIVE MARKING' },
-      { subject: 'chemistry', name: 'Chemistry / CS', count: 30, correctMarks: 4.0, negativePenalty: -1.0, hasPenalty: true, badgeLabel: '+4 / -1 NEGATIVE MARKING' },
-      { subject: 'english', name: 'English', count: 10, correctMarks: 4.0, negativePenalty: -1.0, hasPenalty: true, badgeLabel: '+4 / -1 NEGATIVE MARKING' },
+      { subject: 'mathematics', name: 'Mathematics', count: 30, correctMarks: UET_ECAT_SCORING.correctMarks, negativePenalty: UET_ECAT_SCORING.wrongPenalty, hasPenalty: false, badgeLabel: '+4 / 0 NO PENALTY' },
+      { subject: 'physics', name: 'Physics', count: 30, correctMarks: UET_ECAT_SCORING.correctMarks, negativePenalty: UET_ECAT_SCORING.wrongPenalty, hasPenalty: false, badgeLabel: '+4 / 0 NO PENALTY' },
+      { subject: 'chemistry', name: 'Chemistry / CS', count: 30, correctMarks: UET_ECAT_SCORING.correctMarks, negativePenalty: UET_ECAT_SCORING.wrongPenalty, hasPenalty: false, badgeLabel: '+4 / 0 NO PENALTY' },
+      { subject: 'english', name: 'English', count: 10, correctMarks: UET_ECAT_SCORING.correctMarks, negativePenalty: UET_ECAT_SCORING.wrongPenalty, hasPenalty: false, badgeLabel: '+4 / 0 NO PENALTY' },
     ],
     get subjectsSplit() {
       return this.sections.map((s) => ({ subject: s.subject, count: s.count, name: s.name }));
     },
-    description: '100 questions, 400 marks in 100 minutes with high-stakes negative marking (+4 correct, −1 wrong).',
+    description: '100 questions, 400 marks in 100 minutes (+4 correct, 0 wrong).',
   },
   {
     id: 'PIEAS',
@@ -490,6 +491,9 @@ export function getSectionCriteria(
 
   if (matched) return matched;
 
+  // ECAT awards four marks on every subject, including alternate streams.
+  if (criteria.id === 'ECAT') return { subject: cleanSubject, name: formatSectionSubjectName(cleanSubject), count: 10, correctMarks: UET_ECAT_SCORING.correctMarks, negativePenalty: UET_ECAT_SCORING.wrongPenalty, hasPenalty: false, badgeLabel: '+4 / 0 NO PENALTY' };
+
   // Fallback default
   return {
     subject: cleanSubject,
@@ -516,7 +520,7 @@ export function getUniversityRulesSummary(uniNameOrId?: string | null): string {
     return '120 Questions · 120 Marks · 120 Minutes | Marking: +1.0 Correct, −0.25 Penalty per wrong answer';
   }
   if (c.id === 'ECAT') {
-    return '100 Questions · 400 Marks · 100 Minutes | Marking: +4.0 Correct, −1.0 Penalty per wrong answer';
+    return '100 Questions · 400 Marks · 100 Minutes | Marking: +4 Correct, 0 Wrong (No Negative Marking)';
   }
   if (c.id === 'NUST NET') {
     return '200 Questions · 200 Marks · 180 Minutes | Standard Marking: +1.0 / 0.0 (No Negative Marking)';

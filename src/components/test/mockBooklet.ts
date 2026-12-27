@@ -21,7 +21,9 @@ export async function mockBooklet(
       cached.every((q) => q?.university_id === bank && q.id && q.question)
     )
       return cached.map(universityQuestionForRunner);
-  } catch {}
+  } catch {
+    // Invalid or unavailable session cache: draw a fresh valid booklet.
+  }
   const list = (await draw()).map(universityQuestionForRunner);
   if (list.length) {
     try {

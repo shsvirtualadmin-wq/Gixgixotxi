@@ -4,6 +4,7 @@ import { BookOpen, GraduationCap, Search } from 'lucide-react';
 import { fetchUniversities, fetchUniversityTopics } from '@/services/universityMcqService';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import { chapterStudyHref } from '@/utils/chapterStudy';
+import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
 import { MASTERY_PAGE_SIZE } from '@/utils/topicMastery';
 import { TopicMasteryGate } from './TopicMasteryGate';
 import './topicMastery.css';
@@ -23,7 +24,7 @@ function TopicCatalog() {
     let active=true;setBankLoading(true);setBankError('');
     fetchUniversities().then(rows=>{
       if(!active)return;
-      setBanks(rows.filter(b=>b.mcq_count>0).sort((a,b)=>a.name.localeCompare(b.name)));
+      setBanks(rows.filter(b=>accessiblePracticeCount(b)>0).sort((a,b)=>a.name.localeCompare(b.name)));
     }).catch(()=>{if(active)setBankError('Could not load exam banks.')}).finally(()=>{if(active)setBankLoading(false)});
     return()=>{active=false};
   },[retry]);
@@ -62,7 +63,7 @@ function TopicCatalog() {
         {visible.length===0?<p role="status">No chapters match your search.</p>:visible.map(s=><section className="mastery-group" key={s.subject}>
           <h2>{s.subject} <small>{s.topics.length} chapters · {s.topics.reduce((n,t)=>n+t.count,0).toLocaleString()} MCQs</small></h2>
           <div className="mastery-grid">{s.topics.map(t=>{
-            const scope={universityId:bank.id,subject:s.subject,topic:t.topic};
+            const scope={universityId:bank.id,subject:s.subject,topic:t.topic,linkedMastery:true};
             const reader=chapterStudyHref(scope,bank.name)+'&from=mastery';
             return <article className="mastery-card" key={t.topic}><h3>{t.topic}</h3><p>{t.count.toLocaleString()} questions</p>
               <div className="mastery-actions"><Link className="mastery-primary" to={reader+'&mode=practice'}><GraduationCap size={17}/> Practice</Link><Link className="mastery-secondary" to={reader}><BookOpen size={17}/> Browse questions</Link></div>

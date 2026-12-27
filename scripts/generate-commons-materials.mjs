@@ -890,20 +890,11 @@ export function renderPdfBuffer(topic, data, preset = LAYOUT_PRESETS[0]) {
     doc.registerFont('Regular', FONT_REGULAR_PATH);
     doc.registerFont('Bold', FONT_BOLD_PATH);
 
-    const logoSvg = fs.readFileSync(path.join(PROJECT_ROOT, 'public', 'favicon.svg'), 'utf8');
-    const logoDots = [...logoSvg.matchAll(/<circle cx="([0-9]+)" cy="([0-9]+)" r="([0-9]+)"\/>/g)];
-    if (!logoDots.length) throw new Error('Boardly print mark could not be read.');
-
+    const logoPng = fs.readFileSync(path.join(PROJECT_ROOT, 'public', 'bodi-512.png'));
     const drawMark = (x, y, width, muted) => {
-      const unit = width / 319;
       doc.save();
-      doc.lineWidth(Math.max(0.8, width / 110))
-        .roundedRect(x, y, width, 322 * unit, 76 * unit)
-        .stroke(muted ? '#f6eff1' : '#c4192c');
-      doc.fillColor(muted ? '#f4f4f6' : '#19191f');
-      for (const [, cx, cy, radius] of logoDots) {
-        doc.circle(x + (Number(cx) - 228) * unit, y + (Number(cy) - 286) * unit, Number(radius) * unit).fill();
-      }
+      if (muted) doc.opacity(0.055);
+      doc.image(logoPng, x, y, { fit: [width, width], align: 'center', valign: 'center' });
       doc.restore();
     };
     const drawTopRule = () => {

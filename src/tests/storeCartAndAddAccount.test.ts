@@ -181,7 +181,7 @@ async function callStorePurchase(params: {
   return { status: res.status, json };
 }
 
-test('BUG 1a: 11-item cart (with multi-item slots, legacy 600 docs, and active sales) matches between client and server and buys cleanly', async () => {
+test('BUG 1a: 11-item cart (with multi-item slots, legacy 600 docs, and active sales) computes legacy cart totals but retired server rejects without debit', async () => {
   const store = new InMemoryAtomicFirestoreStore();
   const uid = 'student_cart_11';
   const nowMs = Date.UTC(2026, 10, 24, 12, 0, 0);
@@ -298,17 +298,14 @@ test('BUG 1a: 11-item cart (with multi-item slots, legacy 600 docs, and active s
     nowMs,
   });
 
-  assert.equal(status, 200, `Expected 200 OK, got ${status}: ${JSON.stringify(json)}`);
-  assert.equal(json.ok, true);
-  assert.equal(json.totalDeducted, expectedSubtotal);
-  assert.equal(json.newBalance, 1770);
-  assert.equal(json.purchasedItems.length, 11);
-
-  const updatedWallet = store.read(`wallets/${uid}`);
-  assert.equal(updatedWallet?.balance, 1770);
+  assert.equal(status, 410);
+  assert.equal(json.ok, false);
+  assert.equal(json.code, 'STORE_RETIRED');
+  assert.equal(store.read(`wallets/${uid}`)?.balance, startingBalance);
+  assert.deepEqual(store.read(`users/${uid}`)?.ownedItems, []);
 });
 
-test('BUG 1b: Truly insufficient balance shows identical error on client and server, and removing items clears it immediately', async () => {
+test('BUG 1b: Legacy cart computes insufficiency accurately; retired purchases never debit', async () => {
   const store = new InMemoryAtomicFirestoreStore();
   const uid = 'student_cart_low_balance';
   const nowMs = Date.UTC(2026, 10, 24, 12, 0, 0);
@@ -342,7 +339,7 @@ test('BUG 1b: Truly insufficient balance shows identical error on client and ser
     `Insufficient Kobans. You need ${fullSubtotal.toLocaleString()} Kobans (you have ${userBalance.toLocaleString()}).`
   );
 
-  // Server must reject with 402 and the exact same required Kobans message
+  // Retired server rejects purchases irrespective of balance.
   const failRes = await callStorePurchase({
     store,
     uid,
@@ -350,9 +347,9 @@ test('BUG 1b: Truly insufficient balance shows identical error on client and ser
     idempotencyKey: 'checkout_low_balance_fail',
     nowMs,
   });
-  assert.equal(failRes.status, 402);
-  assert.equal(failRes.json.error, clientBefore.insufficientBannerMessage);
-  assert.equal(failRes.json.requiredKobans, fullSubtotal);
+  assert.equal(failRes.status, 410);
+  assert.equal(failRes.json.code, 'STORE_RETIRED');
+  assert.equal(store.read(`wallets/${uid}`)?.balance, userBalance);
 
   // Remove 2 items -> subtotal drops below balance and error clears immediately
   const trimmed = items.slice(0, 2);
@@ -365,7 +362,7 @@ test('BUG 1b: Truly insufficient balance shows identical error on client and ser
   assert.equal(clientAfterRemove.balanceAfterPurchase, 25);
   assert.equal(clientAfterRemove.insufficientBannerMessage, null);
 
-  // Server purchase now succeeds with exact remaining balance 25
+  // A now-affordable cart still cannot charge a retired store.
   const okRes = await callStorePurchase({
     store,
     uid,
@@ -373,9 +370,10 @@ test('BUG 1b: Truly insufficient balance shows identical error on client and ser
     idempotencyKey: 'checkout_after_remove_ok',
     nowMs,
   });
-  assert.equal(okRes.status, 200);
-  assert.equal(okRes.json.totalDeducted, firstTwoSubtotal);
-  assert.equal(okRes.json.newBalance, 25);
+  assert.equal(okRes.status, 410);
+  assert.equal(okRes.json.code, 'STORE_RETIRED');
+  assert.equal(store.read(`wallets/${uid}`)?.balance, userBalance);
+  assert.deepEqual(store.read(`users/${uid}`)?.ownedItems, []);
 });
 
 test('BUG 1c: Duplicate cart IDs and already-owned items are never double-counted in cart totals', () => {

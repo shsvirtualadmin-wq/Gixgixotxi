@@ -110,3 +110,27 @@ test('target-specific and invalid-expiry client grants never unlock global permi
   assert.equal(roleHasPermission('admin','users.view',[grant],'student-1'),true);
   assert.equal(roleHasPermission('admin','users.view',[{...grant,expiresAt:'invalid'}],'student-1'),false);
 });
+test('test starts are idempotent, do not count completions, and keep their original PKT day', async t => {
+  const {db}=fixture();
+  const clock=t.mock.method(Date,'now',()=>Date.parse('2026-12-27T18:59:59Z'));
+  const first=await (await daily(db,'/start-test',{uid:user.uid,customAttemptId:'stable-session'},user,1)).json();
+  assert.equal(first.dateKey,'2026-12-27');
+  assert.equal(first.testsStarted,1);
+  const before=await (await daily(db,'',undefined,user,1)).json();
+  assert.equal(before.practiceAttempts,0);
+  const retry=await (await daily(db,'/start-test',{uid:user.uid,customAttemptId:'stable-session'},user,1)).json();
+  assert.equal(retry.testsStarted,1);
+  assert.equal((await daily(db,'/start-test',{uid:user.uid,customAttemptId:'another'},user,1)).status,429);
+  clock.mock.mockImplementation(()=>Date.parse('2026-12-27T19:00:01Z'));
+  const after=await (await daily(db,'/start-test',{uid:user.uid,customAttemptId:'stable-session'},user,1)).json();
+  assert.equal(after.dateKey,'2026-12-27');
+  assert.equal((await (await daily(db,'',undefined,user,1)).json()).testsStarted,0);
+  const completion={uid:user.uid,attemptId:'stable-session',practiceAttemptsDelta:1,questionsSolvedDelta:0};
+  await daily(db,'/record',completion,user,1);
+  await daily(db,'/record',completion,user,1);
+  const completed=await (await daily(db,'',undefined,user,1)).json();
+  assert.equal(completed.practiceAttempts,1);
+  assert.equal(completed.questionsSolved,0);
+  assert.equal(completed.testsStarted,0);
+  assert.equal((await daily(db,'/start-test',{uid:user.uid,customAttemptId:'new-day'},user,1)).status,200);
+});

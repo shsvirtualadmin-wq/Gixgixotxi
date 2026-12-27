@@ -62,6 +62,8 @@ export interface UserProfile {
   crewStatus?: string;
   crewReferralCode?: string;
   shortId?: string;
+  isSuperAdmin?: boolean;
+  superAdmin?: boolean;
   isExaminer?: boolean;
   isCaptain?: boolean;
   captainStatus?: string | null;
@@ -365,6 +367,8 @@ export interface AttemptDoc {
   university?: string | null;
   subject?: string | null;
   chapter?: string | null;
+  chapters?: string[];
+  quotaPending?: boolean;
   mode?: string;
   title?: string;
   blueprintId?: string | null;

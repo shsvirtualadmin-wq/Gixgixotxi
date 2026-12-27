@@ -850,7 +850,6 @@ async function runRoleLockdownTests() {
   try {
     const pool = buildBotKeyPoolState({
       apiKeys: ['test-gemini-key-1'],
-      minDelayBetweenSameKeyCallsMs: 0,
     });
     const physicsBot = BOARDLY_BOT_ACCOUNTS.find((b) => b.uid === 'bot_physics_beta') || BOARDLY_BOT_ACCOUNTS[1];
     const postResult = await generateVerifiedBotStudyPost({

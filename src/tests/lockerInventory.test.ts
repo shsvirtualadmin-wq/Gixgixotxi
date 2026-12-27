@@ -243,7 +243,7 @@ test('Canonical inventory normalizes legacy catalog IDs, aliases, store asset pa
   assert.equal(filterLockerItemsByCategory(list, 'all').length, 6);
 });
 
-test('POST /api/store/purchase writes to canonical inventory and immediately shows up in GET /api/inventory alongside starter avatar', async () => {
+test('Retired store purchase rejects without debiting wallet; starter avatar is still visible in inventory', async () => {
   const store = new InMemoryFirestoreStore();
   const uid = 'uid_store_buyer';
   const starterKey = getStarterAvatarForUser(uid).key;
@@ -265,11 +265,12 @@ test('POST /api/store/purchase writes to canonical inventory and immediately sho
     tokenVerifierOverride: makeAuthCaller(uid),
   });
 
-  assert.equal(buyResp.status, 200);
+  assert.equal(buyResp.status, 410);
   const buyBody = (await buyResp.json()) as any;
-  assert.equal(buyBody.ok, true);
-  assert.ok(buyBody.owned.includes('frame-topper-burst'));
-  assert.ok(buyBody.owned.includes(starterKey));
+  assert.equal(buyBody.ok, false);
+  assert.equal(buyBody.code, 'STORE_RETIRED');
+  assert.equal((await store.getDoc(`wallets/${uid}`))?.balance, 5000);
+  assert.deepEqual((await store.getDoc(`wallets/${uid}`))?.owned, []);
 
   const invResp = await handleEconomyApiRequest({
     request: new Request('https://boardly.cfd/api/inventory', { method: 'GET' }),
@@ -279,7 +280,7 @@ test('POST /api/store/purchase writes to canonical inventory and immediately sho
   });
   assert.equal(invResp.status, 200);
   const invBody = (await invResp.json()) as any;
-  assert.ok(invBody.owned.includes('frame-topper-burst'));
+  assert.ok(!invBody.owned.includes('frame-topper-burst'));
   assert.ok(invBody.owned.includes(starterKey));
   assert.equal(invBody.equipped.avatar, starterKey);
   assert.equal(invBody.equippedCount, 1);

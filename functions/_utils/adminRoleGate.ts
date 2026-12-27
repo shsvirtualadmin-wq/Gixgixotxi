@@ -32,6 +32,13 @@ import {
 
 import { handleAdminAccessStore } from './adminAccessStore';
 
+export type AdminRoleEnv = RewardsEnv & { OWNER_EMAIL?: string };
+export interface AdminSdkAdapter {
+  getUser?: (uid: string) => Promise<{ uid: string; email?: string; customClaims?: Record<string, unknown> }>;
+  setCustomUserClaims: (uid: string, claims: Record<string, boolean>) => Promise<void>;
+  revokeRefreshTokens: (uid: string) => Promise<void>;
+}
+
 export type AdminDeniedReason = 'email_not_verified' | 'role_not_found' | 'superadmin_required';
 
 export interface VerifiedRoleCaller {
@@ -609,18 +616,14 @@ export async function handleMeRolesRequest(params: {
               env?.VITE_FIREBASE_DATABASE_ID ||
               DEFAULT_FIRESTORE_DATABASE_ID
           );
-          const fsAdapter = new FirestoreRestAdapter({
-            projectId,
-            databaseId,
-            sa,
-          });
-          await fsAdapter.patchDocument(
+          const fsAdapter = new FirestoreRestAdapter(sa, projectId, databaseId);
+          await fsAdapter.setDoc(
             `users/${decoded.uid}`,
             {
               claimsUpdatedAt: SERVER_TIMESTAMP_SENTINEL,
               claimsUpdatedAtMs: Date.now(),
             },
-            ['claimsUpdatedAt', 'claimsUpdatedAtMs']
+            true
           );
         } catch {
           // Non-fatal
@@ -820,19 +823,13 @@ export async function handleCaptainRoleSyncRequest(params: {
             env?.VITE_FIREBASE_DATABASE_ID ||
             DEFAULT_FIRESTORE_DATABASE_ID
         );
-        const fsAdapter = new FirestoreRestAdapter({
-          projectId,
-          databaseId,
-          sa,
-        });
-        const userDoc = await fsAdapter.getDocument(`users/${decoded.uid}`);
+        const fsAdapter = new FirestoreRestAdapter(sa, projectId, databaseId);
+        const userDoc = await fsAdapter.getDoc(`users/${decoded.uid}`);
         if (userDoc) {
           const fsRole = String(userDoc.role || '').trim().toLowerCase();
-          const fsCapStatus = String(userDoc.captainStatus || '').trim().toLowerCase();
           if (
             fsRole === 'captain' ||
             fsRole === 'nakama_captain' ||
-            fsCapStatus === 'approved' ||
             userDoc.isCaptain === true
           ) {
             captainSource = 'firestore_captain';
@@ -894,7 +891,7 @@ export async function handleCaptainRoleSyncRequest(params: {
       refreshed: mintedCaptain,
       claimMintAttempted: true,
       claimMintSucceeded: mintedCaptain,
-      ...(captainMintError ? { claimMintError } : {}),
+      ...(captainMintError ? { claimMintError: captainMintError } : {}),
       effectiveSource: captainSource,
       claims: captainClaims,
       rawCustomClaims: mintedCaptain ? captainClaims : currentCustomClaims,

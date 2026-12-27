@@ -16,7 +16,7 @@ const mobileMenuCss = source('components/layout/mobileMenu.css');
 assert.ok(mobileMenuCss.includes('body:has(> dialog.boardly-navigation[open]) .boardly-nav-shell'));
 assert.ok(mobileMenuCss.includes('header.bah-bar[data-app-header="true"]'));
 assert.doesNotMatch(layout, /PublicPageHeader/);
-assert.equal(layout.match(/<AppHeader \/>/g)?.length, 1);
+assert.match(layout, /!isHomePage \? \([\s\S]*?!ownHeader && \([\s\S]*?<AppHeader \/>[\s\S]*?\) : \([\s\S]*?authStatus === 'unauthenticated' && !user \? <Navbar \/> : <AppHeader \/>/, 'Public home and study header branches are mutually exclusive');
 assert.equal(layout.match(/<Navbar \/>/g)?.length, 1);
 assert.match(layout, /data-study-ui=\{isHomePage \? undefined/);
 for (const path of ['material/MaterialLibraryPage', 'commons/CommunityGuidelinesPage']) {

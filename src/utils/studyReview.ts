@@ -1,14 +1,16 @@
 import type { AttemptDoc } from '@/types/index';
-import type { AdmissionRoute } from '@/constants/admissionAggregates';
+import { entryTestCriterionIndex, type AdmissionRoute } from '@/constants/admissionAggregates';
+import { achievableTarget } from '@/constants/entryTestScoreScales';
 
 export function targetScore(
   route: AdmissionRoute,
   points: (number | null)[],
   target: number,
 ) {
-  const index = route.criteria.findIndex((c) => c[2]);
+  const index = entryTestCriterionIndex(route);
   if (
     index < 0 ||
+    points.length !== route.criteria.length ||
     !(target > 0 && target <= 100) ||
     points.some((p, i) => i !== index && p === null)
   )
@@ -19,15 +21,13 @@ export function targetScore(
     (sum, n, i) => sum + (i === index ? 0 : (n ?? 0)),
     0,
   );
-  const factor = ['percentage', 'percentile'].includes(scale.kind) ? 100 : 1;
-  const needed = Math.max(
-    scale.min,
-    Math.ceil((((target - other) * scale.max) / weight) * factor - 1e-8) /
-      factor,
-  );
+  const step = scale.step ?? (['percentage', 'percentile'].includes(scale.kind) ? 0.01 : 1);
+  const needed = achievableTarget(((target - other) * scale.max) / weight, { ...scale, step });
+  // Keep an impossible target above the maximum so the UI can identify it.
+  const preciseNeeded = Number(needed.toFixed(8));
   return {
     label,
-    needed,
+    needed: preciseNeeded,
     maximum: scale.max,
     kind: scale.kind,
     gap: points[index] === null ? null : target - other - points[index]!,
@@ -149,7 +149,10 @@ export function readLedger(uid: string): Ledger {
   try {
     const l = JSON.parse(localStorage.getItem('study:v1:' + uid) || 'null');
     if (l?.runs && l?.cards) return l;
-  } catch {}
+  } catch {
+    // A malformed or inaccessible local ledger must never prevent studying.
+    return { runs: [], cards: [] };
+  }
   return { runs: [], cards: [] };
 }
 export function persist(uid: string, l: Ledger) {

@@ -85,16 +85,16 @@ test('a bounded feed read does not shrink broader following lists', async () => 
     assert.deepEqual(await service.getFollowCounts('student'), { followersCount: 4, followingCount: 8 });
     // A stale public zero must not hide the member returned by D1 when Firestore stalls.
     globalThis.followCacheFixture = () => new Promise(() => {});
-    globalThis.fetch = async () => new Response(JSON.stringify({
+    globalThis.fetch = async () => new globalThis.Response(JSON.stringify({
       success: true, followingIds: ['real-member'], following: [{ uid: 'real-member', displayName: 'Real Member' }],
       hasMore: false,
     }));
-    const started = performance.now();
-    const page = await service.readMemberPage('student', 'following', { offset: 0 }, new AbortController().signal);
+    const started = globalThis.performance.now();
+    const page = await service.readMemberPage('student', 'following', { offset: 0 }, new globalThis.AbortController().signal);
     assert.deepEqual(page.ids, ['real-member']);
     assert.equal(page.partial, true);
     assert.equal(page.exactTotal, null);
-    assert.ok(performance.now() - started < 7000, 'do not hit the whole-profile timeout');
+    assert.ok(globalThis.performance.now() - started < 7000, 'do not hit the whole-profile timeout');
 
   } finally {
     if (originalWindow === undefined) delete globalThis.window;

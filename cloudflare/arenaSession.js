@@ -102,11 +102,12 @@ export async function arenaEnsureQuestionProgress(db, test, uid, session, questi
   await ensureArenaQuestionProgressTables(db);
   const perQuestionMs = arenaQuestionDurationMs(test, questionCount);
   const firstDeadline = Math.min(Number(session.deadlineAt), Number(session.startedAt) + perQuestionMs);
-  await db.prepare(`INSERT INTO arena_question_progress
+  const result = await db.prepare(`INSERT INTO arena_question_progress
     (test_id,user_uid,current_position,question_started_at,question_deadline_at,status,updated_at)
     VALUES (?1,?2,0,?3,?4,'active',?5)
     ON CONFLICT(test_id,user_uid) DO NOTHING`)
     .bind(test.id, uid, Number(session.startedAt), firstDeadline, now).run();
+  if (result.success === false) throw new Error('Arena question progress could not be saved');
   return arenaSyncQuestionProgress(db, test, uid, session, questionCount, now);
 }
 
@@ -118,12 +119,13 @@ export async function arenaReadQuestionProgress(db, testId, uid) {
       status, updated_at AS updatedAt
     FROM arena_question_progress WHERE test_id=?1 AND user_uid=?2`)
     .bind(testId, uid).first();
-  const { results } = await db.prepare(`SELECT position, question_id AS questionId,
+  const result = await db.prepare(`SELECT position, question_id AS questionId,
       selected_index AS selectedIndex, answered_at AS answeredAt, locked
     FROM arena_question_answers WHERE test_id=?1 AND user_uid=?2 ORDER BY position`)
     .bind(testId, uid).all();
+  if (result.success === false) throw new Error('Arena answers could not be read');
   const answers = {};
-  for (const row of results || []) answers[Number(row.position)] = Number(row.selectedIndex);
+  for (const row of result.results || []) answers[Number(row.position)] = Number(row.selectedIndex);
   return { ...(progress || {}), answers };
 }
 
@@ -146,6 +148,7 @@ export async function arenaSaveQuestionAnswer(db, testId, uid, questionId, posit
           AND status='active' AND question_deadline_at>?6
       )`)
     .bind(testId, uid, questionId, position, selectedIndex, now).run();
+  if (result.success === false) throw new Error('Arena answer could not be saved');
   return Number(result?.meta?.changes || 0) > 0;
 }
 
@@ -163,9 +166,13 @@ export async function arenaAdvanceQuestion(db, test, uid, session, questionCount
     .bind(test.id, Number(progress.currentPosition)).first();
   if (!currentQuestion) return false;
 
-  await db.batch([
+  const writes = await db.batch([
     db.prepare(`UPDATE arena_question_answers SET locked=1
-      WHERE test_id=?1 AND user_uid=?2 AND position=?3`)
+      WHERE test_id=?1 AND user_uid=?2 AND position=?3
+        AND EXISTS (
+          SELECT 1 FROM arena_question_progress WHERE test_id=?1 AND user_uid=?2
+            AND current_position=?3 AND status='active'
+        )`)
       .bind(test.id, uid, Number(progress.currentPosition)),
     db.prepare(`UPDATE arena_question_progress SET
         current_position=?1, question_started_at=?2, question_deadline_at=?3,
@@ -179,7 +186,9 @@ export async function arenaAdvanceQuestion(db, test, uid, session, questionCount
         test.id, uid, Number(progress.currentPosition)
       ),
   ]);
-  return true;
+  if (writes.some(result => result.success === false)) throw new Error('Arena advancement could not be saved');
+  // A competing tab may have advanced this position between the read and the batch.
+  return Number(writes[1]?.meta?.changes || 0) > 0;
 }
 
 export async function arenaSyncQuestionProgress(db, test, uid, session, questionCount, now) {
@@ -195,14 +204,16 @@ export async function arenaSyncQuestionProgress(db, test, uid, session, question
     const moved = await arenaAdvanceQuestion(
       db, test, uid, session, questionCount, Number(progress.currentPosition), now
     );
-    if (!moved) break;
-    advances++;
+    const previousPosition = Number(progress.currentPosition);
     progress = await arenaReadQuestionProgress(db, test.id, uid);
+    if (!moved && Number(progress.currentPosition) === previousPosition) break;
+    advances++;
   }
   if (Number(session.deadlineAt) <= now && progress.status === 'active') {
-    await db.prepare(`UPDATE arena_question_progress SET status='expired', updated_at=?1
+    const result = await db.prepare(`UPDATE arena_question_progress SET status='expired', updated_at=?1
       WHERE test_id=?2 AND user_uid=?3 AND status='active'`)
       .bind(now, test.id, uid).run();
+    if (result.success === false) throw new Error('Arena expiration could not be saved');
     progress = await arenaReadQuestionProgress(db, test.id, uid);
   }
   return progress;

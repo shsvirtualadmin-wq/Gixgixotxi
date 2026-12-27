@@ -56,9 +56,9 @@ export function useCommonsStories(
     [client],
   );
 
-  const [tick, setTick] = useState(0);
+  const [storyClock, setStoryClock] = useState(Date.now);
   const timeline = useMemo(() => {
-    const now = Date.now();
+    const now = Math.max(storyClock, Date.now());
     const posts = (data ?? feed)
       .filter((p) => isLiveStory(p, now))
       .sort((a, b) => storyExpiresAt(b) - storyExpiresAt(a));
@@ -69,10 +69,10 @@ export function useCommonsStories(
       if (end > now) next = Math.min(next, end);
     }
     return { posts, next, now };
-  }, [feed, data, opened, tick]);
+  }, [feed, data, opened, storyClock]);
 
   useEffect(() => {
-    const refresh = () => setTick((t) => t + 1);
+    const refresh = () => setStoryClock(Date.now());
     const timer = Number.isFinite(timeline.next)
       ? window.setTimeout(refresh, Math.max(0, timeline.next - Date.now()))
       : undefined;

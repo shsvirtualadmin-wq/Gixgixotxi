@@ -1152,6 +1152,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     pickerConfig,
     lightboxImage,
     activeStoryIndex,
+    setActiveStoryIndex,
     reportPost,
     composerOpen,
     activePostView,

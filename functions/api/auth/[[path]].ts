@@ -689,12 +689,12 @@ async function defaultResendEmailSender(
 async function syncEmailVerifiedToFirebaseAndFirestore(params: {
   uid: string;
   env?: AuthWorkerEnv;
-  storeOverride?: { setDoc: (path: string, data: Record<string, unknown>, merge?: boolean) => Promise<void> } | null;
+  storeOverride?: { setDoc?: (path: string, data: Record<string, unknown>, merge?: boolean) => Promise<void> } | null;
 }): Promise<void> {
   const { uid, env, storeOverride } = params;
   if (storeOverride) {
     try {
-      await storeOverride.setDoc(`users/${uid}`, { emailVerified: true }, true);
+      await storeOverride.setDoc?.(`users/${uid}`, { emailVerified: true }, true);
     } catch {
       // Non-fatal
     }
@@ -2696,7 +2696,7 @@ export async function handleAuthApiRequest(
       const { solvedDelta, correctDelta } = getGuestAttemptCounts(mergedAttempt, body);
       nextTests += 1;
       nextSolved += solvedDelta;
-      if (nextStreak === 0) nextStreak = 1;
+      if (nextStreak === 0 && solvedDelta > 0) nextStreak = 1;
 
       parsedStats.testsCompleted = nextTests;
       parsedStats.totalQuestionsSolved = nextSolved;
@@ -3047,6 +3047,9 @@ export async function handleAuthApiRequest(
             uid: String(gRow.uid),
             email: '',
             name: String(gRow.display_name || gRow.username),
+            displayName: String(gRow.display_name || gRow.username),
+            accountType: 'guest',
+            plan: 'free',
             username: String(gRow.username),
             picture: null,
             role: 'student',
@@ -3547,6 +3550,9 @@ export async function handleAuthApiRequest(
       name?: string;
       username?: string;
       avatar?: string | null;
+      avatarUrl?: string | null;
+      avatar_url?: string | null;
+      customAvatarUrl?: string | null;
       equippedAvatar?: string | null;
       photoURL?: string | null;
       frame?: string | null;
@@ -3570,6 +3576,10 @@ export async function handleAuthApiRequest(
       db,
       tokenVerifierOverride: opts.tokenVerifierOverride,
     }).catch(() => null);
+
+    // A supplied uid or legacy strictValidation flag is not authentication.
+    // Both registered users and guest sessions use the existing verified resolver.
+    if (!caller) return jsonResponse({ ok: false, error: 'Authentication required.' }, 401);
 
     // Resolve caller's staff authority strictly from verified auth claims and server DB (NEVER from request body)
     let callerStaffRank: StaffRank = 'none';
@@ -3623,28 +3633,14 @@ export async function handleAuthApiRequest(
 
     const isCallerAdminOrAbove =
       callerStaffRank === 'superadmin' || callerStaffRank === 'admin';
-    const hasRoleMutationInput =
-      (body.role !== undefined && body.role !== null && String(body.role).trim() !== '') ||
-      (body.customRole !== undefined &&
-        body.customRole !== null &&
-        String(body.customRole).trim() !== '');
-
     const requestedTargetUid = String(body.targetUid || body.uid || '').trim();
-    if (!caller && (hasRoleMutationInput || body.strictValidation)) {
-      return jsonResponse({ ok: false, error: 'Authentication required.' }, 401);
-    }
-
-    const targetUid = caller
-      ? requestedTargetUid && requestedTargetUid !== caller.uid
-        ? requestedTargetUid
-        : caller.uid
-      : requestedTargetUid;
+    const targetUid = requestedTargetUid || caller.uid;
 
     if (!targetUid) {
       return jsonResponse({ ok: false, error: 'Missing user uid.' }, 400);
     }
 
-    const isSelf = Boolean(!caller || targetUid === caller.uid);
+    const isSelf = targetUid === caller.uid;
     if (caller && !isSelf && !isCallerAdminOrAbove) {
       return jsonResponse(
         { ok: false, error: 'You do not have permission to edit another user’s profile.' },
@@ -4645,8 +4641,8 @@ export async function handleAuthApiRequest(
           );
           const store = new FirestoreRestAdapter(sa, projectId, databaseId);
           const userDoc = await store.getDoc(`users/${usernameRow.uid}`);
-          if (userDoc.exists && userDoc.data?.email) {
-            resolvedEmail = String(userDoc.data.email).trim().toLowerCase();
+          if (userDoc?.email) {
+            resolvedEmail = String(userDoc.email).trim().toLowerCase();
           }
         }
       } catch {
@@ -7117,8 +7113,6 @@ export async function handleAuthApiRequest(
     const updatedStatus = await getUserTwoFactorStatusFromD1(db, uid, nowMs).catch(() => null);
     return jsonResponse({
       ok: true,
-      totpEnabled: true,
-      twoFactorEnabled: true,
       backupCodes: plainBackupCodes,
       ...(updatedStatus
         ? {
@@ -7126,7 +7120,7 @@ export async function handleAuthApiRequest(
             emailCodeEnabled: Boolean(updatedStatus.email2faEnabled),
             rememberedDevices: Number(updatedStatus.trustedDevicesCount || 0),
           }
-        : { backupCodesRemaining: 10, remainingBackupCodes: 10, lastChangedAt: nowMs }),
+        : { totpEnabled: true, twoFactorEnabled: true, backupCodesRemaining: 10, remainingBackupCodes: 10, lastChangedAt: nowMs }),
     });
   }
 
@@ -7248,17 +7242,16 @@ export async function handleAuthApiRequest(
     const updatedStatus = await getUserTwoFactorStatusFromD1(db, uid, nowMs).catch(() => null);
     return jsonResponse({
       ok: true,
-      email2faEnabled: targetEnabled,
-      emailCodeEnabled: targetEnabled,
-      totpEnabled: Boolean(existing && Number(existing.totp_enabled) === 1),
-      twoFactorEnabled: targetEnabled || Boolean(existing && Number(existing.totp_enabled) === 1),
       ...(updatedStatus
         ? {
             ...updatedStatus,
             emailCodeEnabled: Boolean(updatedStatus.email2faEnabled),
             rememberedDevices: Number(updatedStatus.trustedDevicesCount || 0),
           }
-        : { lastChangedAt: nowMs }),
+        : { email2faEnabled: targetEnabled, emailCodeEnabled: targetEnabled,
+            totpEnabled: Boolean(existing && Number(existing.totp_enabled) === 1),
+            twoFactorEnabled: targetEnabled || Boolean(existing && Number(existing.totp_enabled) === 1),
+            lastChangedAt: nowMs }),
     });
   }
 
@@ -7459,17 +7452,15 @@ export async function handleAuthApiRequest(
     const updatedStatus = await getUserTwoFactorStatusFromD1(db, uid, nowMs).catch(() => null);
     return jsonResponse({
       ok: true,
-      totpEnabled: Boolean(nextTotp),
-      email2faEnabled: Boolean(nextEmail),
-      emailCodeEnabled: Boolean(nextEmail),
-      twoFactorEnabled: Boolean(nextTotp || nextEmail),
       ...(updatedStatus
         ? {
             ...updatedStatus,
             emailCodeEnabled: Boolean(updatedStatus.email2faEnabled),
             rememberedDevices: Number(updatedStatus.trustedDevicesCount || 0),
           }
-        : { lastChangedAt: nowMs }),
+        : { totpEnabled: Boolean(nextTotp), email2faEnabled: Boolean(nextEmail),
+            emailCodeEnabled: Boolean(nextEmail), twoFactorEnabled: Boolean(nextTotp || nextEmail),
+            lastChangedAt: nowMs }),
     });
   }
 
@@ -8196,7 +8187,7 @@ export async function handleAuthApiRequest(
       email: string;
       accountType: 'guest' | 'registered';
       role: string;
-      plan?: 'free' | 'pro';
+      plan?: 'free' | 'pro' | 'plus' | 'max';
       isPremium?: boolean;
       planExpiresAt?: string | null;
       suspended?: boolean;

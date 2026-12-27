@@ -1,4 +1,4 @@
-import type { AdmissionRoute } from '@/constants/admissionAggregates';
+import { entryTestCriterionIndex, type AdmissionRoute } from '@/constants/admissionAggregates';
 import records from '@/pages/meritHistory.json';
 import { targetScore } from './studyReview';
 
@@ -153,7 +153,7 @@ export function programsFor(
           minimum = 50;
         }
         const goal = targetScore(route, points, cutoff);
-        const i = route.criteria.findIndex((c) => c[2]);
+        const i = entryTestCriterionIndex(route);
         const current =
           i < 0 ? 0 : (percent(i) * route.criteria[i][2]!.max) / 100;
         if (goal) goal.needed = Math.max(goal.needed, minimum);
