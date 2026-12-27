@@ -1,3 +1,4 @@
+import { weeklyArenaRead, weeklyArenaPublish } from "./weeklyArena.js";
 import { season } from './arenaSeason.js';
 /**
  * Boardly Zero-Dependency Cloudflare Worker REST API (D1 + Web Crypto RS256 Auth)
@@ -7,7 +8,7 @@ import { season } from './arenaSeason.js';
 import { isOfficialArenaAnswerKeyAllowed } from './arenaAnswerKey.js';
 import { ARENA_GLOBAL_LEADERBOARD_SQL } from './arenaLeaderboard.js';
 import { handleDailyUsage } from './dailyUsage.js';
-import { grandLineRegistration } from './grandLineRegistration.js';
+import { grandLineRegistration, ensureRegistrationTables } from './grandLineRegistration.js';
 import { readArenaScheduleWindow } from './arenaScheduleWindow.js';
 import { readExaminerResultPage, readExaminerResults } from './examinerResults.js';
 import { arenaStatus, arenaStart, arenaGetSession, arenaSubmission, ensureArenaSessionTable, arenaEnsureQuestionProgress, arenaSaveQuestionAnswer, arenaAdvanceQuestion, arenaSyncQuestionProgress, ensureArenaQuestionProgressTables } from './arenaSession.js';
@@ -1066,12 +1067,22 @@ export default {
       }
 
       // 3. Captain Tests & Grand Line Public Tests (Edge-cached for 2 min)
+      if (path === '/api/tests/weekly' && (method === 'GET' || method === 'POST')) {
+        const user = await authenticateRequest(request, env, true);
+        if (!user.isSuperAdmin || user.isGuest) return errorResponse(request, env, 'Super admin required', 'FORBIDDEN', 403);
+        if (method === 'POST' && (url.hostname !== 'boardly.cfd' || request.headers.get('Origin') !== url.origin)) return errorResponse(request, env, 'Use the Boardly publisher.', 'FORBIDDEN', 403);
+        await ensureCaptainScheduleColumns(db);
+        try {
+          const result = method === 'GET' ? await weeklyArenaRead(db, Number(url.searchParams.get('week'))) : await weeklyArenaPublish(db, user, await request.json(), Date.now());
+          const resultResponse = jsonResponse(request, env, result); resultResponse.headers.set('Cache-Control','private, no-store'); return resultResponse;
+        } catch (e) { return errorResponse(request, env, e.status === 400 ? e.message : 'Weekly paper could not be confirmed; check existing tests before retrying.', 'WEEKLY_PAPER_FAILED', e.status === 400 ? 400 : 500); }
+      }
       if (path === '/api/tests/season' && (method==='GET'||method==='POST')) {
         const user=await authenticateRequest(request,env,true);
         if(!user.isSuperAdmin) return errorResponse(request,env,'Super admin required','FORBIDDEN',403);
         await ensureCaptainScheduleColumns(db);
-        const body=method==='POST'?await request.json():null;
-        const result=await season(db,user,body,Date.now());
+        if (method==='POST') return errorResponse(request,env,'Daily mini season is retired; use weekly full mocks.','SEASON_RETIRED',409);
+        const result=await season(db,user,null,Date.now());
         return jsonResponse(request,env,result);
       }
 
@@ -1079,7 +1090,7 @@ export default {
         if (!PUBLIC_PREVIEW) {
           await authenticateRequest(request, env, true);
         } else {
-          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'public_tests_v2');
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'public_tests_v3');
           if (edgeHit) return edgeHit;
         }
         await ensureCaptainScheduleColumns(db);
@@ -1097,7 +1108,7 @@ export default {
                       force_close_attempts_at AS forceCloseAttemptsAt,
                       created_at AS createdAt, updated_at AS updatedAt
                FROM captain_tests
-               WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) != 'draft' AND subject = ?1 COLLATE NOCASE
+               WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) NOT IN ('draft','unpublished') AND subject = ?1 COLLATE NOCASE
                ORDER BY created_at DESC LIMIT 500`
             )
             .bind(subjectFilter);
@@ -1112,7 +1123,7 @@ export default {
                     force_close_attempts_at AS forceCloseAttemptsAt,
                     created_at AS createdAt, updated_at AS updatedAt
              FROM captain_tests
-             WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) != 'draft'
+             WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) NOT IN ('draft','unpublished')
              ORDER BY created_at DESC LIMIT 500`
           );
         }
@@ -1128,7 +1139,7 @@ export default {
             env,
             ctx,
             url,
-            'public_tests_v2',
+            'public_tests_v3',
             { tests: mapped, serverTimeMs: Date.now() },
             120,
             60
@@ -1899,12 +1910,21 @@ export default {
           }
           await ensureArenaSessionTable(db);
           await ensureArenaQuestionProgressTables(db);
-          await db.batch([
-            db.prepare('DELETE FROM arena_question_answers WHERE test_id = ?1').bind(testId),
-            db.prepare('DELETE FROM arena_question_progress WHERE test_id = ?1').bind(testId),
-            db.prepare('DELETE FROM arena_attempt_sessions WHERE test_id = ?1').bind(testId),
-            db.prepare('DELETE FROM captain_tests WHERE id = ?1').bind(testId)
+          await ensureRegistrationTables(db);
+          // Never cascade away a student's completed, in-progress or registered exam.
+          // Guard the parent delete itself, so a late registration cannot race a preflight read.
+          const result = await db.batch([
+            db.prepare(`DELETE FROM captain_tests WHERE id=?1 AND COALESCE(attempts_count,0)=0
+              AND NOT EXISTS(SELECT 1 FROM test_attempts WHERE test_id=?1)
+              AND NOT EXISTS(SELECT 1 FROM attempt_answers WHERE test_id=?1)
+              AND NOT EXISTS(SELECT 1 FROM arena_attempt_sessions WHERE test_id=?1)
+              AND NOT EXISTS(SELECT 1 FROM arena_question_progress WHERE test_id=?1)
+              AND NOT EXISTS(SELECT 1 FROM arena_question_answers WHERE test_id=?1)
+              AND NOT EXISTS(SELECT 1 FROM grand_line_registrations WHERE test_id=?1)`).bind(testId),
+            db.prepare('DELETE FROM test_questions WHERE test_id=?1 AND NOT EXISTS(SELECT 1 FROM captain_tests WHERE id=?1)').bind(testId),
+            db.prepare('DELETE FROM grand_line_registration_windows WHERE test_id=?1 AND NOT EXISTS(SELECT 1 FROM captain_tests WHERE id=?1)').bind(testId)
           ]);
+          if (Number(result[0]?.meta?.changes || 0)!==1) return errorResponse(request,env,'This test has registrations or student activity, or deletion could not be confirmed. Unpublish it instead.','TEST_HISTORY_PROTECTED',409);
           return jsonResponse(request, env, { ok: true, id: testId });
         }
       }
