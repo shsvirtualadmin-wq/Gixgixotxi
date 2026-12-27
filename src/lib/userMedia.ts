@@ -28,6 +28,7 @@ export interface UserMediaSubject extends PlanLikeUser {
   isAnonymous?: boolean | null;
   isAdmin?: boolean | null;
   isSuperAdmin?: boolean | null;
+  customRole?: string | null;
   avatarUrl?: string | null;
   avatar_url?: string | null;
   customAvatarUrl?: string | null;
@@ -230,8 +231,7 @@ export function canUseCustomMedia(
     user: user && typeof user === 'object' ? user : null,
     isAdmin: options?.isAdmin,
     isGuest: options?.isGuest,
-    nowMs: options?.nowMs,
-  });
+  }, options?.nowMs);
 
   return paidTier === 'pro' || paidTier === 'plus' || paidTier === 'max';
 }
