@@ -72,4 +72,4 @@
 /superadmin/* /index.html 200
 /410 /index.html 200
 
-# Pages serves prerendered files first, then its native SPA fallback (no 404.html).
+# The build emits 404.html. Functions guard unknown routes before any SPA rewrite.

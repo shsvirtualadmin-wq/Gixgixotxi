@@ -2,7 +2,7 @@
  * Boardly Build-Time Prerender & Clean Sitemap Generator
  *
  * Runs right after `vite build`:
- * 1. Keeps Cloudflare Pages SPA fallback enabled by omitting a static 404 page.
+ * 1. Emits a real static 404 page; middleware permits only recognized SPA routes.
  * 2. Prerenders full, authentic initial HTML (header, real page body, footer with trust links
  *    and support@boardly.cfd), unique <title>, <meta name="description">, single canonical URL,
  *    and proper robots meta for all public routes.
@@ -14,6 +14,8 @@
  */
 
 import fs from 'node:fs';
+import { notFoundPage } from '../shared/notFoundPage.js';
+import { writeRouteManifest } from './app-route-manifest.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -1600,12 +1602,8 @@ function main() {
     fs.unlinkSync(legacySpaPath);
   }
 
-  // 2. Do NOT emit dist/404.html: on Cloudflare Pages, a 404.html file disables SPA fallback mode
-  // and paints static "404 — Page Not Found" HTML before React boots on client-side routes.
-  const legacyNotFoundPath = path.join(DIST_DIR, '404.html');
-  if (fs.existsSync(legacyNotFoundPath)) {
-    fs.unlinkSync(legacyNotFoundPath);
-  }
+  // Disable Pages' blanket homepage fallback; recognized client routes are served by Functions.
+  fs.writeFileSync(path.join(DIST_DIR, '404.html'), notFoundPage, 'utf8');
 
   // 3. Build static & hub pages
   const staticPages = [...publicGuides(), ...buildStaticPages(syllabus, posts, pricing)];
@@ -1791,8 +1789,10 @@ function main() {
     fs.writeFileSync(path.join(targetDir, 'llms.txt'), llmsTxt, 'utf8');
   }
 
+  writeRouteManifest(ROOT, DIST_DIR);
+
   console.log(
-    `[prerender] Done: ${prerenderCount} HTML routes prerendered (SPA fallback via /index.html). ` +
+    `[prerender] Done: ${prerenderCount} HTML routes prerendered (recognized SPA routes via Functions). ` +
       `Sitemaps written (${staticSitemapEntries.length} static + ${indexablePostCount} substantial posts = ${allCombinedEntries.length} indexable URLs; ${thinPostCount} thin posts marked noindex & excluded).`
   );
 }
