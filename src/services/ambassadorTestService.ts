@@ -1,3 +1,4 @@
+import { arenaEvent } from '../lib/arenaEvents';
 import { GRAND_LINE_NAME, formatMockCircuitCrew, formatMockCircuitDescription, formatMockCircuitTitle } from '../constants/branding';
 import { api } from '../lib/api';
 import { auth } from '../lib/firebase';
@@ -668,6 +669,7 @@ export async function submitAmbassadorTestAttempt(params: {
     invalidateAmbassadorTestCache();
     const normalized = normalizeAttemptRow(data.attempt);
 
+    arenaEvent('arena_submit');
     // Track answered MCQs atomically in Boardly Streak after submission succeeds
     try {
       const answeredIds: string[] = [];

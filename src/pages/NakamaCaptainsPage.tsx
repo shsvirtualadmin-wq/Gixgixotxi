@@ -117,7 +117,7 @@ export function NakamaCaptainsPage() {
             </h1>
 
             <p className="text-base sm:text-lg text-[var(--muted)] leading-relaxed max-w-2xl mx-auto">
-              Become a Boardly Examiner: create live quizzes and earn up to 5,000 Kobans per month.
+              Host a timed mock for your school, college, academy or study group. Publish your test, share its link with your class and compare results on the leaderboard. Approved Examiners can earn up to 5,000 Kobans per month.
             </p>
 
             <div className="pt-2 flex flex-wrap items-center justify-center gap-4">

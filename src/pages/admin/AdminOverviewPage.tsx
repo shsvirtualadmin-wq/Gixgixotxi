@@ -1,3 +1,4 @@
+import { ArenaSeries } from '@/components/admin/ArenaSeries';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -1115,6 +1116,8 @@ export function AdminOverviewPage() {
           </span>
         </GlassCard>)}
       </div>
+
+      {isSuperAdmin && <ArenaSeries />}
 
       {/* ─── SUBSCRIPTION ANALYTICS (FREE / PRO / PLUS / MAX) ────────────────── */}
       <GlassCard padding="md" className="space-y-4">

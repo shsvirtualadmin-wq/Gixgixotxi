@@ -1,3 +1,6 @@
+import { routes } from '@/utils/routes';
+import { computeGrandLineTestStatus, formatPktDateTime, getServerNowMs } from '@/utils/grandLineSchedule';
+import { getAllPublicGrandLineTests, type AmbassadorTestDoc } from '@/services/ambassadorTestService';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Trophy } from 'lucide-react';
@@ -10,11 +13,26 @@ interface TopScorer {
 }
 
 export const ArenaStrip = React.memo(function ArenaStrip() {
+  const [events,setEvents]=useState<AmbassadorTestDoc[]>([]);
+  const [clock,setClock]=useState(getServerNowMs);
   const [topScorers, setTopScorers] = useState<TopScorer[]>([]);
   const [loading, setLoading] = useState(true);
   const [isVisible, setIsVisible] = useState(false);
   const [isInView, setIsInView] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isInView) return;
+    let disposed=false;
+    getAllPublicGrandLineTests().then(rows=>{
+      if (!disposed) { setEvents(rows); setClock(getServerNowMs()); }
+    }).catch(()=>{ /* General Arena link remains available */ });
+    const timer=window.setInterval(()=>setClock(getServerNowMs()),30000);
+    return ()=>{ disposed=true; window.clearInterval(timer); };
+  },[isInView]);
+  const next=events.find(t=>computeGrandLineTestStatus(t,clock)==='live') ??
+    events.filter(t=>computeGrandLineTestStatus(t,clock)==='scheduled')
+      .sort((a,b)=>Number(a.startAt)-Number(b.startAt))[0];
 
   useEffect(() => {
     async function load() {
@@ -86,23 +104,28 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                     fontSize: 'clamp(24px, 3.4vw, 34px)',
                   }}
                 >
-                  Boardly Arena: Public Tests by Examiners
+                  {next?.title || 'Compete in Boardly Arena'}
                 </h2>
 
                 {/* Paragraph */}
                 <p className="text-sm sm:text-[15px] text-[var(--muted)] leading-relaxed max-w-xl">
-                  Take tests created by Examiners from across Pakistan. Enter your name and Gmail, take the test, and see where you rank.
+                  {next ? (computeGrandLineTestStatus(next,clock)==='live' ? 'Live now' : 'Starts '+formatPktDateTime(next.startAt))+' · '+next.questionCount+' questions' : 'Take a timed test with students across Pakistan and see your rank.'}
                 </p>
 
                 {/* Browse Grand Line Button */}
                 <div className="pt-2 w-full sm:w-auto">
                   <Link
-                    to="/grand-line"
+                    to={next ? routes.grandLineTest(next.id,next.title) : '/grand-line'}
                     className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--text-on-accent)] font-semibold text-sm tracking-wide font-heading shadow-[var(--bodi-shadow)] hover:shadow-[var(--bodi-shadow)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 group w-full sm:w-auto"
                   >
-                    <span>Browse Boardly Arena</span>
+                    <span>{next ? 'View test and registration' : 'Browse Boardly Arena'}</span>
                     <ArrowRight size={16} className="transition-transform group-hover:translate-x-1.5" />
                   </Link>
+                  <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold underline">
+                    {next && <Link to="/grand-line">All tests</Link>}
+                    <Link to="/examiners">Host a class mock</Link>
+                    <Link to="/rewards">Invite Wingmates</Link>
+                  </div>
                 </div>
               </div>
 
