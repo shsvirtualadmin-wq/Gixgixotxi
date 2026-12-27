@@ -1,3 +1,4 @@
+import { arenaDisplayMarks, arenaScoreText } from '@/utils/arenaDisplayMarks';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { sanitizeUserErrorMessage } from '@/utils/safeErrorMessage';
 import { useParams, useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
@@ -205,7 +206,7 @@ export function GrandLineTestRunnerPage() {
     } finally {
       setLoadingMyResult(false);
     }
-  }, [testId, test, resolveStudentProfileName]);
+  }, [testId, test]);
 
   useEffect(() => {
     let active = true;
@@ -470,13 +471,14 @@ export function GrandLineTestRunnerPage() {
       const wrongCount = Math.max(0, attemptedCount - correctCount);
 
       recordCompletedPracticeForStreak(user?.uid, {
-        mcqsSolved: attemptedCount || totalQ,
+        mcqsSolved: attemptedCount,
+        attemptId: attempt.id || `${test.id}:${user?.uid}`,
         completedAt: attempt.date || new Date().toISOString(),
         source: 'grandline',
       });
 
       const answeredMcqIds = test.questions
-        .map((q, idx) => ((answers[idx] ?? -1) >= 0 ? String(q.id || `${test.id}:${idx}`) : ''))
+        .map((q, idx) => ((answers[idx] ?? -1) >= 0 ? String(q.id || '') : ''))
         .filter(Boolean);
       if (answeredMcqIds.length > 0) {
         void trackStreakBatch('mcq', answeredMcqIds).catch(() => {});
@@ -575,7 +577,7 @@ export function GrandLineTestRunnerPage() {
     tick();
     const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
-  }, [test?.id, test?.questions.length, questionDeadlineAt, isResultMode, submitted, alreadyAttemptedInfo]);
+  }, [test, questionDeadlineAt, isResultMode, submitted, alreadyAttemptedInfo]);
 
   // Submit when the candidate leaves the active tab/app or the page is being closed.
   // The in-flight guard makes visibilitychange + pagehide idempotent.
@@ -593,7 +595,7 @@ export function GrandLineTestRunnerPage() {
       window.removeEventListener('pagehide', submitOnPageHide);
       window.removeEventListener('popstate', submitOnPageHide);
     };
-  }, [test?.id, isResultMode, submitted, alreadyAttemptedInfo, loading]);
+  }, [test, isResultMode, submitted, alreadyAttemptedInfo, loading]);
   if (loading) {
     return null;
   }
@@ -710,7 +712,7 @@ export function GrandLineTestRunnerPage() {
                   Previous Score
                 </span>
                 <span className="text-xl sm:text-2xl font-extrabold text-[var(--text)] tabular-nums">
-                  {prevAttempt.score} / {prevAttempt.totalQuestions}
+                  {arenaScoreText(prevAttempt.testTitle || test?.title, prevAttempt.subject || test?.subject, prevAttempt.score!, prevAttempt.totalQuestions!)}
                 </span>
               </div>
               <div className="h-8 w-px bg-[var(--border)]" />
@@ -826,6 +828,7 @@ export function GrandLineTestRunnerPage() {
       timeTakenSeconds,
       gradedQuestions,
     } = scoreResult;
+    const marked = arenaDisplayMarks(testTitle, subject, score, totalQuestions);
     const takenMins = Math.floor((timeTakenSeconds || 0) / 60);
     const takenSecs = (timeTakenSeconds || 0) % 60;
 
@@ -848,7 +851,7 @@ export function GrandLineTestRunnerPage() {
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-[var(--text)] mt-1">{testTitle}</h1>
             <p className="text-3xl sm:text-4xl font-extrabold text-[var(--accent)] mt-4 tabular-nums">
-              {score} / {totalQuestions}{' '}
+              {arenaScoreText(testTitle, subject, score, totalQuestions)}{' '}
               <span className="text-lg font-semibold text-[var(--muted)]">({percentage}%)</span>
             </p>
             <p className="text-xs text-[var(--muted)] mt-2">
@@ -871,7 +874,8 @@ export function GrandLineTestRunnerPage() {
                     subject: scoreResult.subject,
                     studentName: scoreResult.studentName || resolveStudentProfileName(),
                     date: scoreResult.date,
-                    score: scoreResult.score,
+                    score: marked.score,
+                    maxScore: marked.isUetEcat ? marked.maxScore : undefined,
                     totalQuestions: scoreResult.totalQuestions,
                     percentage: scoreResult.percentage,
                     timeTakenSeconds: scoreResult.timeTakenSeconds,
@@ -1103,7 +1107,7 @@ export function GrandLineTestRunnerPage() {
             ) : (
               <button
                 type="button"
-                onClick={handleFinish}
+                onClick={() => void handleFinish()}
                 disabled={submitting || savingAnswer}
                 className="px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold hover:opacity-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
               >
@@ -1230,7 +1234,7 @@ export function GrandLineTestRunnerPage() {
           ) : (
             <button
               type="button"
-              onClick={handleFinish}
+              onClick={() => void handleFinish()}
               disabled={submitting || savingAnswer}
               className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
