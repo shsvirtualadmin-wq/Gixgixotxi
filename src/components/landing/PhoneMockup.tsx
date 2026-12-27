@@ -67,7 +67,7 @@ function Preview({ index }: { index: number }) {
             <strong>What is sin(30°)?</strong>
             {['0', '½', '1', '√3 / 2'].map((v, i) => (
               <div className="hp-option" key={v}>
-                {'ABCD'[i]}　{v}
+                {'ABCD'[i]}{'\u3000'}{v}
                 {i === 1 && <Check />}
               </div>
             ))}
