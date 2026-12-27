@@ -1,3 +1,4 @@
+import { linkedMasteryInventory, masteryChapterScopes, validateMasteryRows, masterySeedRandom } from '../src/utils/linkedMastery';
 import { hasTopicMastery, masteryDateKey, MASTERY_PAGE_SIZE, MASTERY_REQUESTS_PER_MINUTE, MASTERY_RESERVE_SQL } from '../src/utils/topicMastery';
 import {convexPreflight} from '../functions/_utils/convexMcqStore';
 import {appwritePreflight} from '../functions/_utils/appwriteMcqStore';
@@ -5682,6 +5683,54 @@ ${[...urls]
         return normalized;
       };
 
+      /** At most one target and two compatible donor rollups, never the raw MCQ bank.
+       * The same all-provider summaries and linked policy drive the dashboard counts. */
+      const loadLinkedMasteryInventory = async (uniId: string, includeLinked = true) => {
+        const externalSummary = unified ? await unified.summary(false) : null;
+        if (externalSummary && !externalSummary.complete) throw new McqError(503, 'A question store is unavailable. Please retry.');
+        const groups = externalSummary?.groups || [];
+        const extCounts = new Map<string, number>();
+        for (const g of groups) extCounts.set(g.university_id, (extCounts.get(g.university_id) || 0) + g.question_count);
+        // Share only native metadata across nearby reads. Always check the
+        // external summary's completeness first, and verify exact chapter
+        // totals immediately before question reads. Existing import/delete
+        // paths invalidate both of these cache prefixes.
+        const bankCacheKey = 'universities:mastery-native-v1';
+        let nativeBanks = env.MCQ_CACHE ? getWorkerCached<D1UniversityRow[]>(bankCacheKey) : null;
+        if (!nativeBanks) {
+          nativeBanks = (await env.DB!.prepare('SELECT id, name, slug, logo_url, sort_order, mcq_count, is_live, created_at FROM universities ORDER BY sort_order ASC, name ASC').all<D1UniversityRow>()).results || [];
+          if (env.MCQ_CACHE) setWorkerCached(bankCacheKey,nativeBanks,30_000);
+        }
+        const banks = nativeBanks.map(row => ({
+          ...row, mcq_count: Number(row.mcq_count || 0) + (extCounts.get(row.id) || 0)
+        }));
+        const bank = banks.find(row => row.id === uniId);
+        if (!bank) throw new McqError(404, 'University bank not found.');
+        await ensureMcqRollup(env.DB!);
+        return linkedMasteryInventory(bank, banks, async id => {
+          type TopicRow = {subject:string;topic:string;cnt:number};
+          const topicCacheKey = 'mcqs:mastery-native-v1:'+id;
+          let rows = env.MCQ_CACHE ? getWorkerCached<TopicRow[]>(topicCacheKey) : null;
+          if (!rows) {
+            rows = (await env.DB!.prepare('SELECT subject, topic, SUM(question_count) as cnt FROM mcq_bank_rollup WHERE university_id = ? GROUP BY subject, topic').bind(id).all<TopicRow>()).results || [];
+            if (env.MCQ_CACHE) setWorkerCached(topicCacheKey,rows,30_000);
+          }
+          const subjects = new Map<string, {subject:string;total:number;topics:{topic:string;count:number}[]}>();
+          const add = (subject: string, topic: string, count: number) => {
+            if (!Number.isSafeInteger(count) || count <= 0) return;
+            const sub = subject || 'General', top = topic || 'General';
+            let entry = subjects.get(sub);
+            if (!entry) { entry = {subject: sub, total: 0, topics: []}; subjects.set(sub, entry); }
+            entry.total += count;
+            const existing = entry.topics.find(row => row.topic === top);
+            if (existing) existing.count += count; else entry.topics.push({topic: top, count});
+          };
+          for (const row of rows) add(row.subject, row.topic, Number(row.cnt));
+          for (const row of groups) if (row.university_id === id) add(row.subject, row.topic, row.question_count);
+          return [...subjects.values()].sort((a,b)=>b.total-a.total||a.subject.localeCompare(b.subject));
+        },includeLinked);
+      };
+
       // Metadata-only linked counts: one compact D1 rollup refresh per cache
       // interval, shared globally via KV. Never rescan MCQs or query all 49 banks
       // individually. Native totals remain exact and never include linked rows.
@@ -5743,7 +5792,7 @@ ${[...urls]
             ...(linkedCounts && Number.isSafeInteger(linkedCounts[r.id])
               ? {accessible_mcq_count: r.mcq_count+linkedCounts[r.id]} : {}),
           }));
-          return jsonResponse({ success: true, universities, storageComplete:summary?.complete??true }, 200, {
+          return jsonResponse({ success: true, universities, storageComplete:summary?.complete??true, linkedCountsComplete:linkedCounts!==null }, 200, {
             ...cors, 'Cache-Control': 'no-store',
           });
         }
@@ -6191,6 +6240,13 @@ ${[...urls]
           if (uniParam) {
             const matchedUni = await resolveUniversityIdentity(uniParam);
             if (matchedUni) resolvedUniId = matchedUni.id;
+          }
+
+          if (mastery) {
+            const inventory = await loadLinkedMasteryInventory(resolvedUniId);
+            const subjects = inventory.subjects.map(row => ({...row, count: row.total}));
+            const flat = subjects.flatMap(row => row.topics.map(t => ({subject:row.subject,topic:t.topic,count:t.count})));
+            return jsonResponse({ok:true,success:true,universityId:resolvedUniId,totalMcqs:subjects.reduce((n,row)=>n+row.total,0),subjects,flat,storageComplete:true},200,{...cors,'Cache-Control':'private, no-store'});
           }
 
           await ensureMcqRollup(env.DB);
@@ -6796,6 +6852,71 @@ ${[...urls]
           }
 
           if (mastery && offset > 100_000) throw new McqError(400, 'Invalid chapter page.');
+          const linkedMastery = url.searchParams.get('linked_mastery') === '1';
+          if (mastery && (linkedMastery || (masteryPractice && url.searchParams.has('attempt_id')))) {
+            const bank = await resolveUniversityIdentity(uniParam);
+            if (!bank) throw new McqError(404, 'University bank not found.');
+            const inventory = await loadLinkedMasteryInventory(bank.id,linkedMastery);
+            const scopes = masteryChapterScopes(inventory, subjectParam, topicParam).filter(scope => linkedMastery || (scope.universityId === bank.id && scope.subject === subjectParam && scope.topic === topicParam));
+            // Only exact aliases present in explicitly compatible banks. Never
+            // accept a client-provided donor ID or widen an absent chapter filter.
+            if (scopes.length > 16) throw new McqError(503, 'Too many chapter aliases. Please retry.');
+            const blocks: {scope:typeof scopes[number]; provider?: Parameters<UnifiedPg['rows']>[0]; total:number; where:string; binds:string[]; filter:Filter}[] = [];
+            for (const scope of scopes) {
+              const binds = [scope.universityId, scope.subject, scope.topic];
+              const where = "WHERE university_id = ? AND " + (scope.subject === 'General' ? "COALESCE(NULLIF(subject, ''), 'General') = ?" : "subject = ?") + " AND " + (scope.topic === 'General' ? "COALESCE(NULLIF(topic, ''), 'General') = ?" : "topic = ?");
+              const filter:Filter = {universityId:scope.universityId,subject:scope.subject,topic:scope.topic,exact:true};
+              const d1 = Number((await env.DB!.prepare(`SELECT COALESCE(SUM(question_count),0) AS cnt FROM mcq_bank_rollup ${where}`).bind(...binds).first<{cnt:number}>())?.cnt || 0);
+              const others = unified ? await unified.counts(filter,false) : [];
+              if (others.some(row=>!row.available)) throw new McqError(503,'A question store is unavailable. Please retry.');
+              for (const row of others) if (row.total > 0) blocks.push({scope,provider:row.provider,total:row.total,where,binds,filter});
+              if (d1 > 0) blocks.push({scope,total:d1,where,binds,filter});
+              if (d1 + others.reduce((n,row)=>n+row.total,0) !== scope.count) throw new McqError(503,'Chapter counts changed. Reload and retry.');
+            }
+            const total = blocks.reduce((n,row)=>n+row.total,0);
+            const launchId = (url.searchParams.get('attempt_id') || '').trim();
+            if (masteryPractice && !/^[a-f0-9-]{36}$/i.test(launchId)) throw new McqError(400,'A valid practice attempt ID is required.');
+            const seed = JSON.stringify([mastery.user.uid, bank.id, subjectParam, topicParam, linkedMastery, launchId]);
+            const random = masterySeedRandom(seed);
+            const sizes = masteryPractice ? weightedDraw(blocks.map(row=>row.total),limit,random) : [];
+            const slices = masteryPractice
+              ? blocks.map((row,i)=>({limit:sizes[i],offset:Math.floor(random()*Math.max(1,row.total-sizes[i]+1))}))
+              : pageSlices(blocks.map(row=>row.total),limit,offset);
+            const found = await Promise.all(blocks.map(async (row,i) => {
+              const slice = slices[i];
+              if (!slice.limit) return [];
+              if (row.provider && unified) return unified.rows(row.provider,row.filter,slice.limit,slice.offset,false);
+              return (await env.DB!.prepare(`SELECT ${MCQ_FULL_COLS} FROM mcqs ${row.where} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`).bind(...row.binds,slice.limit,slice.offset).all<D1McqRow>()).results || [];
+            }));
+            const mcqs = found.flat();
+            if (!validateMasteryRows(mcqs,scopes,Math.min(limit,Math.max(0,total-offset)),masteryPractice)) throw new McqError(503,'Could not confirm a complete chapter question set.');
+            if (masteryPractice && mcqs.length > 0) {
+              for(let i=mcqs.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[mcqs[i],mcqs[j]]=[mcqs[j],mcqs[i]];}
+              if (mastery.user.role !== 'superadmin') {
+                const hash = async (text:string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
+                const prefix = 'mastery_'+await hash(seed)+'_';
+                const upper = prefix.slice(0,-1)+'`';
+                // The ledger key binds the launch ID to exact returned content.
+                // A retry after any provider inventory/content change must not
+                // generate a new set or take an extra quota for the old launch.
+                const attempt = prefix+await hash(JSON.stringify({total,mcqs}));
+                const uid = mastery.user.uid, now = Date.now(), date = masteryDateKey(now), cap = getDailyTestLimitForPlan(mastery.plan);
+                // Reuse the same idempotent ledger as other test launches.
+                await env.DB.prepare('CREATE TABLE IF NOT EXISTS daily_test_starts (uid TEXT NOT NULL, attempt_id TEXT NOT NULL, pkt_date TEXT NOT NULL, started_at INTEGER NOT NULL, PRIMARY KEY(uid,attempt_id))').run();
+                const reservation = await env.DB.batch([
+                  env.DB.prepare('INSERT OR IGNORE INTO daily_starter_usage(uid,pkt_date,tests_started,practice_attempts,questions_solved,ai_tutor_tokens,updated_at) VALUES(?1,?2,0,0,0,0,?3)').bind(uid,date,now),
+                  env.DB.prepare('INSERT OR IGNORE INTO daily_test_starts(uid,attempt_id,pkt_date,started_at) SELECT ?1,?2,?3,?4 WHERE EXISTS(SELECT 1 FROM daily_starter_usage WHERE uid=?1 AND pkt_date=?3 AND tests_started<?5) AND NOT EXISTS(SELECT 1 FROM daily_test_starts WHERE uid=?1 AND attempt_id>=?6 AND attempt_id<?7)').bind(uid,attempt,date,now,cap,prefix,upper),
+                  env.DB.prepare('UPDATE daily_starter_usage SET tests_started=tests_started+1,updated_at=?3 WHERE uid=?1 AND pkt_date=?2 AND changes()=1').bind(uid,date,now),
+                ]);
+                if (reservation.some(row=>!row.success)) throw new McqError(503,'Could not confirm your practice limit.');
+                const prior = await env.DB.prepare('SELECT attempt_id FROM daily_test_starts WHERE uid=?1 AND attempt_id>=?2 AND attempt_id<?3 LIMIT 1').bind(uid,prefix,upper).first<{attempt_id:string}>();
+                if (!prior) throw new McqError(429,'Daily test limit reached. Try again after midnight PKT.');
+                if (prior.attempt_id !== attempt) throw new McqError(409,'This practice set changed after launch. Start a new practice only when you are ready.');
+              }
+            }
+            return jsonResponse({success:true,mcqs,total,limit,offset,hasMore:!masteryPractice&&offset+mcqs.length<total,storageComplete:true,sources:scopes},200,{...cors,'Cache-Control':'private, no-store'});
+          }
+
           if (masteryPractice && mastery && mastery.user.role !== 'superadmin') {
             const usage = await env.DB.prepare('SELECT tests_started FROM daily_starter_usage WHERE uid = ? AND pkt_date = ? LIMIT 1')
               .bind(mastery.user.uid, masteryDateKey()).first<{tests_started:number}>();
@@ -7415,7 +7536,7 @@ ${[...urls]
         );
       }
 
-      if (!adminCheck.caller.superAdmin && !await authorizeUserDirectory(env.DB, adminCheck.caller.uid, null).catch(() => false)) {
+      if (!adminCheck.caller.superAdmin && (!env.DB || !await authorizeUserDirectory(env.DB, adminCheck.caller.uid, null).catch(() => false))) {
         return jsonResponse({ success:false, code:'FORBIDDEN', error:'Permission denied: users.view is required.', users:[] },403,cors);
       }
 

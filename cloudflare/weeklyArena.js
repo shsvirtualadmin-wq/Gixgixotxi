@@ -1,3 +1,4 @@
+import { mcqOptionIdentity } from '../shared/mcqOptionIdentity.js';
 import banks from "../shared/weeklyArenaBanks.json";
 import { weeklyArenaWindow } from '../shared/weeklyArenaDates.js';
 import { ensureRegistrationTables } from './grandLineRegistration.js';
@@ -38,7 +39,7 @@ export async function weeklyArenaPublish(db,user,body,now=Date.now()) {
   const statements=[db.prepare(`INSERT INTO captain_tests (id,title,description,subject,question_count,duration_minutes,visibility,status,captain_uid,captain_name,crew_id,crew_name,attempts_count,avg_score,created_at,updated_at,start_at,end_at) VALUES (?,?,?,?,?,?,'public','published',?,'Boardly',NULL,'Boardly Arena',0,0,?,?,?,?)`).bind(id,title,description,subject,qs.length,duration,user.uid,now,now,startAt,endAt)];
   for(let i=0;i<qs.length;i++){
     const q=qs[i],text=clean(q?.question,2000),opts=Array.isArray(q?.options)?q.options.map(x=>clean(x,500)):[];
-    if(!text||!q.id||q.universityId!==b.id||ids.has(q.id)||stems.has(key(text))||opts.length!==4||opts.some(x=>!x)||new Set(opts.map(key)).size!==4||!Number.isInteger(q.correctIndex)||q.correctIndex<0||q.correctIndex>3) throw unexpected('Invalid, duplicate, or foreign-bank question.');
+    if(!text||!q.id||q.universityId!==b.id||ids.has(q.id)||stems.has(key(text))||opts.length!==4||opts.some(x=>!x)||new Set(opts.map(mcqOptionIdentity)).size!==4||!Number.isInteger(q.correctIndex)||q.correctIndex<0||q.correctIndex>3) throw unexpected('Invalid, duplicate, or foreign-bank question.');
     ids.add(q.id);stems.add(key(text));
     statements.push(db.prepare(`INSERT INTO test_questions (id,test_id,position,question_text,options_json,correct_index,explanation,topic,difficulty,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),id,i,text,JSON.stringify(opts),q.correctIndex,clean(q.explanation,2000),clean(q.topic,120)||subject,['easy','hard'].includes(q.difficulty)?q.difficulty:'medium',now));
   }

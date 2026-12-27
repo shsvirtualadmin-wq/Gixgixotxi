@@ -77,6 +77,10 @@ export async function handleDailyUsage({request, env, ctx, db, authenticateReque
     }
 
     if (path === '/api/usage/daily/start-test' && method === 'POST') {
+      await db.prepare(`CREATE TABLE IF NOT EXISTS daily_test_starts (
+        uid TEXT NOT NULL, attempt_id TEXT NOT NULL, pkt_date TEXT NOT NULL,
+        started_at INTEGER NOT NULL, PRIMARY KEY (uid, attempt_id)
+      )`).run();
       const body = await request.json().catch(() => ({}));
       const isHealthcheck = body.healthcheck === true;
       const requestedUid = String(body.uid || '').trim();
@@ -95,100 +99,42 @@ export async function handleDailyUsage({request, env, ctx, db, authenticateReque
           ? body.customAttemptId.trim()
           : `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-      const existingRow = await db
-        .prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1`)
-        .bind(effectiveUid, dateKey)
-        .first();
-      const currentTestsStarted = Number(existingRow?.tests_started || 0);
-
-      if (isUnlimited) {
-        return jsonResponse(request, env, {
-          ok: true,
-          blocked: false,
-          attemptId,
-          uid: effectiveUid,
-          dateKey,
-          timezone: 'Asia/Karachi',
-          testsStarted: currentTestsStarted,
-          limit: dailyLimit,
-        });
-      }
-
-      if (currentTestsStarted >= dailyLimit) {
-        return jsonResponse(
-          request,
-          env,
-          {
-            ok: false,
-            blocked: true,
-            code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-            error: `Daily test limit reached (${currentTestsStarted}/${dailyLimit} tests). Try again after the daily reset.`,
-            uid: effectiveUid,
-            dateKey,
-            timezone: 'Asia/Karachi',
-            testsStarted: currentTestsStarted,
-            limit: dailyLimit,
-          },
-          429
-        );
-      }
-
+      if (attemptId.length > 128) return errorResponse(request, env, 'Invalid attempt ID.', 'INVALID_USAGE', 400);
       const now = Date.now();
-      await db
-        .prepare(
-          `INSERT OR IGNORE INTO daily_starter_usage (uid, pkt_date, tests_started, practice_attempts, questions_solved, ai_tutor_tokens, updated_at)
-           VALUES (?1, ?2, 0, 0, 0, 0, ?3)`
-        )
-        .bind(effectiveUid, dateKey, now)
-        .run();
-
-      const updateRes = await db
-        .prepare(
-          `UPDATE daily_starter_usage
-           SET tests_started = tests_started + 1,
-               practice_attempts = MAX(practice_attempts + 1, tests_started + 1),
-               updated_at = ?4
-           WHERE uid = ?1 AND pkt_date = ?2 AND tests_started < ?3`
-        )
-        .bind(effectiveUid, dateKey, dailyLimit, now)
-        .run();
-
-      if (!updateRes?.success || ![0, 1].includes(updateRes?.meta?.changes)) {
-        return errorResponse(request, env, 'Could not record this test start.', 'QUOTA_UNAVAILABLE', 503);
+      // Atomic SQLite batch. The unique attempt ID is reserved on its original PKT day,
+      // so retries (including after midnight) can never consume a second test.
+      if (!isUnlimited) {
+        const results = await db.batch([
+          db.prepare(`INSERT OR IGNORE INTO daily_starter_usage
+            (uid,pkt_date,tests_started,practice_attempts,questions_solved,ai_tutor_tokens,updated_at)
+            VALUES (?1,?2,0,0,0,0,?3)`).bind(effectiveUid,dateKey,now),
+          db.prepare(`INSERT OR IGNORE INTO daily_test_starts(uid,attempt_id,pkt_date,started_at)
+            SELECT ?1,?2,?3,?4 WHERE EXISTS (
+              SELECT 1 FROM daily_starter_usage WHERE uid=?1 AND pkt_date=?3 AND tests_started<?5
+            )`).bind(effectiveUid,attemptId,dateKey,now,dailyLimit),
+          db.prepare(`UPDATE daily_starter_usage SET tests_started=tests_started+1,updated_at=?3
+            WHERE uid=?1 AND pkt_date=?2 AND changes()=1`).bind(effectiveUid,dateKey,now),
+        ]);
+        if (results.some(result => !result.success)) return errorResponse(request,env,'Could not record this test start.','QUOTA_UNAVAILABLE',503);
       }
-      const updatedRow = await db
-        .prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1`)
-        .bind(effectiveUid, dateKey)
-        .first();
-      const nextTestsStarted = Number(updatedRow?.tests_started ?? currentTestsStarted + 1);
-      const changedRows = updateRes.meta.changes;
-
-      if (changedRows === 0) {
-        const usedCount = Math.max(nextTestsStarted, dailyLimit);
-        return jsonResponse(
-          request,
-          env,
-          {
-            ok: false,
-            blocked: true,
-            code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-            error: `Daily test limit reached (${usedCount}/${dailyLimit} tests). Try again after the daily reset.`,
-            uid: effectiveUid,
-            dateKey,
-            timezone: 'Asia/Karachi',
-            testsStarted: usedCount,
-            limit: dailyLimit,
-          },
-          429
-        );
-      }
+      const start = isUnlimited ? {pkt_date:dateKey} : await db.prepare(
+        'SELECT pkt_date FROM daily_test_starts WHERE uid=?1 AND attempt_id=?2'
+      ).bind(effectiveUid,attemptId).first();
+      const effectiveDate = start?.pkt_date || dateKey;
+      const updatedRow = await db.prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid=?1 AND pkt_date=?2 LIMIT 1`).bind(effectiveUid,effectiveDate).first();
+      const nextTestsStarted = Number(updatedRow?.tests_started || 0);
+      if (!start) return jsonResponse(request,env,{
+        ok:false, blocked:true, code:'DAILY_TESTS_LIMIT_EXCEEDED',
+        error:`Daily test limit reached (${nextTestsStarted}/${dailyLimit} tests). Try again after the daily reset.`,
+        uid:effectiveUid,dateKey,timezone:'Asia/Karachi',testsStarted:nextTestsStarted,limit:dailyLimit
+      },429);
 
       return jsonResponse(request, env, {
         ok: true,
         blocked: false,
         attemptId,
         uid: effectiveUid,
-        dateKey,
+        dateKey: effectiveDate,
         timezone: 'Asia/Karachi',
         testsStarted: nextTestsStarted,
         limit: dailyLimit,
@@ -210,18 +156,32 @@ export async function handleDailyUsage({request, env, ctx, db, authenticateReque
       const [practiceDelta, solvedDelta, aiDelta] = deltas;
       const now = Date.now();
 
-      await db
-        .prepare(
-          `INSERT INTO daily_starter_usage (uid, pkt_date, tests_started, practice_attempts, questions_solved, ai_tutor_tokens, updated_at)
-           VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6)
-           ON CONFLICT(uid, pkt_date) DO UPDATE SET
-             practice_attempts = daily_starter_usage.practice_attempts + ?3,
-             questions_solved = daily_starter_usage.questions_solved + ?4,
-             ai_tutor_tokens = daily_starter_usage.ai_tutor_tokens + ?5,
-             updated_at = ?6`
-        )
-        .bind(effectiveUid, dateKey, practiceDelta, solvedDelta, aiDelta, now)
-        .run();
+      const attemptId = typeof body.attemptId === 'string' ? body.attemptId.trim() : '';
+      if (attemptId.length > 128) return errorResponse(request,env,'Invalid attempt ID.','INVALID_USAGE',400);
+      if (attemptId && (practiceDelta || solvedDelta)) {
+        await db.prepare(`CREATE TABLE IF NOT EXISTS daily_practice_completions (
+          uid TEXT NOT NULL, attempt_id TEXT NOT NULL, pkt_date TEXT NOT NULL,
+          completed_at INTEGER NOT NULL, PRIMARY KEY (uid,attempt_id)
+        )`).run();
+        await db.batch([
+          db.prepare(`INSERT OR IGNORE INTO daily_practice_completions(uid,attempt_id,pkt_date,completed_at)
+            VALUES (?1,?2,?3,?4)`).bind(effectiveUid,attemptId,dateKey,now),
+          db.prepare(`INSERT INTO daily_starter_usage(uid,pkt_date,tests_started,practice_attempts,questions_solved,ai_tutor_tokens,updated_at)
+            SELECT ?1,?2,0,?3,?4,0,?5 WHERE changes()=1
+            ON CONFLICT(uid,pkt_date) DO UPDATE SET
+              practice_attempts=daily_starter_usage.practice_attempts+excluded.practice_attempts,
+              questions_solved=daily_starter_usage.questions_solved+excluded.questions_solved,
+              updated_at=excluded.updated_at`).bind(effectiveUid,dateKey,practiceDelta,solvedDelta,now),
+        ]);
+      } else if (practiceDelta || solvedDelta || aiDelta) {
+        await db.prepare(`INSERT INTO daily_starter_usage(uid,pkt_date,tests_started,practice_attempts,questions_solved,ai_tutor_tokens,updated_at)
+          VALUES (?1,?2,0,?3,?4,?5,?6)
+          ON CONFLICT(uid,pkt_date) DO UPDATE SET
+            practice_attempts=daily_starter_usage.practice_attempts+excluded.practice_attempts,
+            questions_solved=daily_starter_usage.questions_solved+excluded.questions_solved,
+            ai_tutor_tokens=daily_starter_usage.ai_tutor_tokens+excluded.ai_tutor_tokens,
+            updated_at=excluded.updated_at`).bind(effectiveUid,dateKey,practiceDelta,solvedDelta,aiDelta,now).run();
+      }
 
       const updatedRow = await db
         .prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1`)
@@ -247,6 +207,8 @@ export async function handleDailyUsage({request, env, ctx, db, authenticateReque
       if (!targetUid || !targetUid.startsWith('hc_dummy_')) {
         return errorResponse(request, env, 'Only hc_dummy_* test UIDs can be cleaned up.', 'INVALID_UID', 400);
       }
+      await db.prepare(`CREATE TABLE IF NOT EXISTS daily_test_starts (uid TEXT NOT NULL, attempt_id TEXT NOT NULL, pkt_date TEXT NOT NULL, started_at INTEGER NOT NULL, PRIMARY KEY(uid,attempt_id))`).run();
+      await db.prepare('DELETE FROM daily_test_starts WHERE uid=?1').bind(targetUid).run();
       await db
         .prepare('DELETE FROM daily_starter_usage WHERE uid = ?1')
         .bind(targetUid)
