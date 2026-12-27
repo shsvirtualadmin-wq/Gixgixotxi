@@ -34,7 +34,10 @@ function restore(key: string, level: number): Look {
       )
     )
       return level < 2 && v.Hats === 5 ? { ...v, Hats: 0 } : v;
-  } catch {}
+  } catch {
+    // A malformed or unavailable local cosmetic cache must not prevent rendering.
+    return start;
+  }
   return start;
 }
 export function BodiStudio({
@@ -141,7 +144,10 @@ export function BodiStudio({
       }
       try {
         localStorage.setItem(wide ? key + ":cover" : key, JSON.stringify(look));
-      } catch {}
+      } catch (cacheError) {
+        // The remote upload succeeded; only the optional local preset could not be cached.
+        console.warn("Could not cache Bodi preset", cacheError);
+      }
       if (!wide) setBase(look);
       setNotice(wide ? "Cover saved" : "Avatar saved");
       close();

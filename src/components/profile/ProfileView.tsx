@@ -321,6 +321,7 @@ interface EnrichedProfile extends Pick<PublicProfile,
   status?: string;
   accent?: string;
   shortId?: string;
+  avatar?: string | null;
   avatarUrl?: string | null;
   customAvatarUrl?: string | null;
   bannerUrl?: string | null;
