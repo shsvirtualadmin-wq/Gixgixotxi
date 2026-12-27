@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Calendar, CalendarCheck, CheckCircle2, Clock, Eye, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, Calendar, CalendarCheck, CheckCircle2, Clock, Eye } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { GRAND_LINE_NAME, formatMockCircuitTitle } from '@/constants/branding';
+import { formatMockCircuitTitle } from '@/constants/branding';
 import { routes } from '@/utils/routes';
 import { formatPktDateTime, msToPktDatetimeLocal, pktDatetimeLocalToMs } from '@/utils/grandLineSchedule';
 import {
   getMockRegistration, getMockRegistrationSettings, listOpenMockRegistrations,
   registerForMock, saveMockRegistrationSettings, type MockRegistration,
 } from '@/services/grandLineRegistration';
+import '../dashboard/home/dashboardNextPractice.css';
 import './MockRegistration.css';
 
 const dismissalKey = (uid: string, id: string) => `boardly:mock-registration:dismissed:${uid}:${id}`;
@@ -39,56 +41,84 @@ function useMockRegistrationAction(id?: string, onRegistered?: () => void) {
   return { busy, error, registered, register };
 }
 
-function RegistrationSheet({ mock, onClose, onRegistered }: {
+// Use the existing Boardly top Arena notification, not a modal or bottom sheet.
+// Registration and server-side eligibility are unchanged.
+function RegistrationNotice({ mock, onClose, onRegistered }: {
   mock: MockRegistration; onClose: () => void; onRegistered: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const { busy, error, registered, register } = useMockRegistrationAction(mock.id, onRegistered);
+  const [entered, setEntered] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  const closeTimer = useRef<number | undefined>();
+  const focusReturn = useRef<HTMLElement | null>(null);
+  const noticeRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog?.showModal) { onClose(); return; }
-    const previous = document.activeElement;
-    dialog.showModal();
+    focusReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => setEntered(true));
+    });
     return () => {
-      dialog.close();
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+      window.clearTimeout(closeTimer.current);
     };
-  }, [onClose]);
-  return (
-    <dialog
-      className="mock-registration-dialog"
-      ref={dialogRef}
-      aria-labelledby="mock-registration-title"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+  }, []);
+
+  useLayoutEffect(() => { if (noticeRef.current) noticeRef.current.inert = exiting; }, [exiting]);
+
+  const dismiss = () => {
+    if (exiting) return;
+    const restoreFocus = noticeRef.current?.contains(document.activeElement);
+    setExiting(true);
+    setEntered(false);
+    if (restoreFocus && focusReturn.current?.isConnected) focusReturn.current.focus({ preventScroll: true });
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      document.documentElement.matches('.smooth-mode, .low-fx, [data-smooth-mode="true"], [data-low-fx="true"]');
+    closeTimer.current = window.setTimeout(onClose, reduced ? 0 : 800);
+  };
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <section
+      ref={noticeRef}
+      className="db-arena-spotlight mock-registration-top-notice"
+      id="db-mock-registration-notice"
+      aria-labelledby="db-mock-registration-title"
+      aria-hidden={exiting || undefined}
+      data-open={entered && !exiting}
+      onKeyDown={event => { if (event.key === 'Escape' && !exiting) { event.stopPropagation(); dismiss(); } }}
     >
-      <div className="mock-registration-inner">
-        <div className="mock-registration-handle" aria-hidden="true" />
-        <div className="mock-registration-header">
-          <span className="mock-registration-symbol"><CalendarCheck size={21} aria-hidden="true" /></span>
-          <span className="mock-registration-chip" role="status">{registered ? 'Registered' : 'Registration open'}</span>
-          <button type="button" className="mock-registration-close" aria-label="Dismiss mock registration" onClick={onClose}>
-            <span className="boardly-close-word" aria-hidden="true">Hide</span>
-          </button>
+      <div className="db-arena-toast-primary">
+        <span className="db-arena-toast-icon" aria-hidden="true"><CalendarCheck size={19} /></span>
+        <div className="db-arena-toast-copy">
+          <div className="db-arena-toast-eyebrow">
+            <span>Arena</span>
+            <span className="db-arena-toast-live" role="status"><span className="db-arena-toast-dot" />{registered ? 'Registered' : 'Registration open'}</span>
+          </div>
+          <h2 id="db-mock-registration-title">
+            <Link to={routes.grandLineTest(mock.id, mock.title)} className="db-arena-toast-link" title={mock.title} onClick={onClose}>
+              <span>{formatMockCircuitTitle(mock.title, mock.id)}</span><ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </h2>
         </div>
-        <h2 id="mock-registration-title">{formatMockCircuitTitle(mock.title, mock.id)}</h2>
-        <p className="mock-registration-muted">{GRAND_LINE_NAME} · {mock.subject}</p>
-        <div className="mock-registration-date">
-          <span>{registered ? 'You’re on the list' : 'Registration closes'}</span>
-          <strong>{formatPktDateTime(registered ? mock.startsAt : mock.closesAt)}</strong>
-        </div>
-        {!registered && <p className="mock-registration-muted">Mock starts {formatPktDateTime(mock.startsAt)}</p>}
-        {error && <p role="alert" className="mock-registration-error">{error}</p>}
-        {registered ? (
-          <Link to={routes.grandLineTest(mock.id, mock.title)} className="mock-registration-button">View mock</Link>
-        ) : (
-          <button type="button" className="mock-registration-button" disabled={busy} onClick={() => void register()}>
-            {busy ? 'Registering…' : 'Register for mock'}
-          </button>
-        )}
-        {!registered && <Link className="mock-registration-details" to={routes.grandLineTest(mock.id, mock.title)} onClick={onClose}>View mock details</Link>}
+        <button type="button" className="db-arena-spotlight-close" aria-label="Dismiss mock registration" onClick={dismiss}>
+          <span>Hide</span>
+        </button>
       </div>
-    </dialog>
+      <footer className="db-arena-spotlight-footer">
+        <div className="db-arena-spotlight-time">
+          <Clock size={15} aria-hidden="true" />
+          <div className="db-arena-toast-timing mock-registration-top-timing">
+            <span>{registered ? 'Starts' : 'Register by'}</span>
+            <time dateTime={new Date(registered ? mock.startsAt : mock.closesAt).toISOString()}>{formatPktDateTime(registered ? mock.startsAt : mock.closesAt)}</time>
+          </div>
+        </div>
+        {registered ? <Link to={routes.grandLineTest(mock.id, mock.title)} className="mock-registration-top-action" onClick={onClose}>View mock</Link> :
+          <button type="button" className="mock-registration-top-action" disabled={busy} onClick={() => void register()}>{busy ? 'Registering…' : 'Register'}</button>}
+      </footer>
+      {error && <p role="alert" className="mock-registration-top-error">{error}</p>}
+    </section>, document.body
   );
 }
 
@@ -136,14 +166,15 @@ function StudentMockRegistrationNudge({ uid }: { uid: string }) {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [uid, stopped]);
+  const mockId = mock?.id;
   const close = useCallback(() => {
-    if (mock) {
-      try { localStorage.setItem(dismissalKey(uid, mock.id), '1'); } catch { /* optional */ }
+    if (mockId) {
+      try { localStorage.setItem(dismissalKey(uid, mockId), '1'); } catch { /* optional */ }
     }
     setStopped(true);
     setMock(null);
-  }, [uid, mock?.id]);
-  return mock ? <RegistrationSheet key={mock.id} mock={mock} onClose={close} onRegistered={retainConfirmation} /> : null;
+  }, [uid, mockId]);
+  return mock ? <RegistrationNotice key={mock.id} mock={mock} onClose={close} onRegistered={retainConfirmation} /> : null;
 }
 
 export function MockRegistrationOnDetails({ testId }: { testId: string }) {
