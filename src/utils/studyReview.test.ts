@@ -79,3 +79,37 @@ test('booklet repeats within a slot and isolates accounts and slots', async () =
     else Reflect.deleteProperty(globalThis, 'sessionStorage');
   }
 });
+
+test('COMSATS target is NTS NAT, not academic PAS or a creative assessment', () => {
+  const routes = admissionTracks.comsats.routes!;
+  assert.equal(targetScore(routes[0], [9, 32, null], 86)?.needed, 90);
+  assert.equal(targetScore(routes[1], [9, 32, null], 86)?.needed, 90);
+  assert.equal(targetScore(routes[2], [40, null], 85)?.needed, 90);
+  const creative = routes[3];
+  const goal = targetScore(creative, [12, null, 20, 8, 24, 4], 80);
+  assert.equal(goal?.label, 'NTS NAT');
+  assert.equal(goal?.needed, 80);
+  assert.equal(targetScore(creative, [12, 12, 20, 8, 24, 4], 80)?.gap, 0);
+  assert.equal(targetScore(creative, [null, 12, 20, 8, 24, 4], 80), undefined);
+  assert.ok(targetScore(creative, [12, 12, 20, 8, 24, 4], 84)!.needed > 100);
+});
+
+test('SAT goals round upwards in ten point increments and retain unreachable status', () => {
+  const routes = admissionTracks['nust-net'].routes!;
+  const international = routes.find(r => r.label === 'SAT · international seat')!;
+  assert.equal(targetScore(international, [null], 90)?.needed, 1440);
+  assert.equal(targetScore(international, [null], 90.01)?.needed, 1450);
+  assert.equal(targetScore(international, [null], 20)?.needed, 400);
+  const national = routes.find(r => r.label === 'SAT · national seat')!;
+  assert.equal(targetScore(national, [9, 12, null], 88.51)?.needed, 1450);
+  assert.equal(targetScore(national, [9, 12, null], 97)?.needed, 1630);
+});
+
+test('target math uses MDCAT 180 scale and skips routes without entrance tests', () => {
+  const mdcat = admissionTracks.mdcat.routes![0];
+  assert.equal(targetScore(mdcat, [9, 36, null], 92)?.needed, 170);
+  assert.equal(targetScore(mdcat, [9, 36, 50], 95)?.needed, 180);
+  for (const route of [admissionTracks['uet-ecat'].routes![3], admissionTracks.tcat.routes![1]]) {
+    assert.equal(targetScore(route, [20, 70], 95), undefined);
+  }
+});

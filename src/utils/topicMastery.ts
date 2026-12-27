@@ -13,9 +13,8 @@ export function masteryDateKey(now = Date.now()): string {
 // The conflict predicate atomically prevents concurrent starts crossing the cap.
 export const MASTERY_RESERVE_SQL = `INSERT INTO daily_starter_usage
  (uid,pkt_date,tests_started,practice_attempts,questions_solved,ai_tutor_tokens,updated_at)
- VALUES (?1,?2,1,1,0,0,?4)
+ VALUES (?1,?2,1,0,0,0,?4)
  ON CONFLICT(uid,pkt_date) DO UPDATE SET
  tests_started = daily_starter_usage.tests_started + 1,
- practice_attempts = MAX(daily_starter_usage.practice_attempts + 1, daily_starter_usage.tests_started + 1),
  updated_at = excluded.updated_at
  WHERE daily_starter_usage.tests_started < ?3`;

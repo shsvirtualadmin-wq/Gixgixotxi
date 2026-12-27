@@ -1,5 +1,10 @@
 import type { AuthStatus, OtpVerificationState } from '@/contexts/AuthContext';
 
+const hasControlCharacter = (value: string): boolean => Array.from(value).some(character => {
+  const code = character.charCodeAt(0);
+  return code <= 31 || code === 127;
+});
+
 export const POST_LOGIN_REDIRECT_KEY = 'boardly_post_login_redirect';
 
 const AUTH_LOOP_PREFIXES = ['/login', '/signup', '/forgot-password', '/verify-email'];
@@ -13,14 +18,14 @@ export function sanitizeRedirectTarget(raw?: string | null): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (!trimmed.startsWith('/') || /[\u0000-\u001f\u007f]/.test(raw)) return null;
+  if (!trimmed.startsWith('/') || hasControlCharacter(raw)) return null;
   const rawPath = trimmed.split(/[?#]/)[0];
   let pathOnly: string;
   try {
     const decodedPath = decodeURIComponent(rawPath);
     // Keep a legitimately encoded query/hash unchanged; reject ambiguous path separators.
     if (decodedPath.startsWith('//') || decodedPath.includes('\\') ||
-        /%(?:2f|5c)/i.test(rawPath) || /[\u0000-\u001f\u007f]/.test(decodedPath)) return null;
+        /%(?:2f|5c)/i.test(rawPath) || hasControlCharacter(decodedPath)) return null;
     const normalized = new URL(rawPath, 'https://boardly.cfd');
     const decoded = new URL(decodedPath, 'https://boardly.cfd');
     if (normalized.origin !== 'https://boardly.cfd' || decoded.origin !== normalized.origin ||

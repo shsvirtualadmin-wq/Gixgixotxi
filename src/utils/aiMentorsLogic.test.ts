@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import katex from 'katex';
+import { BOARDLY_PLANS } from '../lib/planTier';
 import {
   AI_DEPTHS,
   AI_MENTORS,
@@ -22,6 +23,9 @@ import {
   resolveAiDepthExecution,
   trimContentsForDepth,
   validatePhysicsScene,
+  FREE_AI_CREDITS_PER_MONTH,
+  PRO_AI_CREDITS_PER_MONTH,
+  PLUS_AI_CREDITS_PER_MONTH,
   FREE_AI_CREDITS_PER_DAY,
   PRO_AI_CREDITS_PER_DAY,
   PLUS_AI_CREDITS_PER_DAY,
@@ -43,9 +47,15 @@ import {
 } from './voiceInput';
 
 test('shared ai-config limits and 6-mentor registry (protecting Aisha identity/position/avatar) match spec', () => {
-  assert.equal(FREE_AI_CREDITS_PER_DAY, 5);
-  assert.equal(PRO_AI_CREDITS_PER_DAY, 50);
-  assert.equal(PLUS_AI_CREDITS_PER_DAY, 100);
+  assert.equal(FREE_AI_CREDITS_PER_MONTH, 30);
+  assert.equal(PRO_AI_CREDITS_PER_MONTH, 300);
+  assert.equal(PLUS_AI_CREDITS_PER_MONTH, 800);
+  assert.equal(FREE_AI_CREDITS_PER_MONTH, BOARDLY_PLANS.free.limits.aiCreditsPerMonth);
+  assert.equal(PRO_AI_CREDITS_PER_MONTH, BOARDLY_PLANS.pro.limits.aiCreditsPerMonth);
+  assert.equal(PLUS_AI_CREDITS_PER_MONTH, BOARDLY_PLANS.plus.limits.aiCreditsPerMonth);
+  assert.equal(FREE_AI_CREDITS_PER_DAY, FREE_AI_CREDITS_PER_MONTH, 'Old export is a compatibility alias');
+  assert.equal(PRO_AI_CREDITS_PER_DAY, PRO_AI_CREDITS_PER_MONTH);
+  assert.equal(PLUS_AI_CREDITS_PER_DAY, PLUS_AI_CREDITS_PER_MONTH);
 
   assert.equal(AI_MENTORS.length, 6);
   const expectedAvatars = [
@@ -75,7 +85,7 @@ test('shared ai-config limits and 6-mentor registry (protecting Aisha identity/p
   assert.ok(!(aisha.systemPrompt || '').includes('My primary objective as Boardly AI Mentor'));
 });
 
-test('all 6 AI mentors honor all 4 answer depths through one shared router with monotonic speed/budget ordering', () => {
+test('all 6 AI mentors honor all 4 answer depths with monotonic output budgets and provider-specific timeout policy', () => {
   assert.equal(AI_MENTORS.length, 6);
   assert.equal(AI_DEPTHS.length, 4);
 
@@ -103,13 +113,14 @@ test('all 6 AI mentors honor all 4 answer depths through one shared router with 
       );
     });
 
-    // Strict monotonic token & timeout budgets: Quick <= Balanced <= Deep <= Max
+    // Strict monotonic output budgets: Quick <= Balanced <= Deep <= Max
     assert.ok(quick.maxOutputTokens <= balanced.maxOutputTokens);
     assert.ok(balanced.maxOutputTokens <= deep.maxOutputTokens);
     assert.ok(deep.maxOutputTokens <= max.maxOutputTokens);
-    assert.ok(quick.firstAttemptTimeoutMs <= balanced.firstAttemptTimeoutMs);
-    assert.ok(balanced.firstAttemptTimeoutMs <= deep.firstAttemptTimeoutMs);
-    assert.ok(deep.firstAttemptTimeoutMs <= max.firstAttemptTimeoutMs);
+    // Balanced text routes via FAST_MODEL and uses a shorter first-attempt deadline.
+    // Aisha's visual path needs a longer balanced timeout. Both have explicit bounded deadlines.
+    assert.deepEqual(plans.map(p => p.firstAttemptTimeoutMs),
+      isAisha ? [14_000, 18_000, 24_000, 30_000] : [14_000, 9_000, 24_000, 30_000]);
 
     if (!isAisha) {
       // Mentors 0..4 honor role-locked JSON output, speed, credits, and depth logic
@@ -125,7 +136,7 @@ test('all 6 AI mentors honor all 4 answer depths through one shared router with 
 
       assert.equal(quick.model, 'gemini-3.1-flash-lite');
       assert.equal(quick.thinkingLevel, 'MINIMAL');
-      assert.equal(balanced.model, 'gemini-4-hydrogen');
+      assert.equal(balanced.model, 'gemini-3.1-flash-lite');
       assert.equal(balanced.thinkingLevel, 'LOW');
       assert.equal(deep.model, 'gemini-4-hydrogen');
       assert.equal(deep.thinkingLevel, 'MEDIUM');
@@ -134,25 +145,25 @@ test('all 6 AI mentors honor all 4 answer depths through one shared router with 
       assert.ok(quick.maxHistoryMessages < balanced.maxHistoryMessages);
       assert.ok(balanced.maxHistoryMessages < deep.maxHistoryMessages);
     } else {
-      // Aisha visual depth budgets: Quick 3/2048/2cr, Balanced 5/2600/4cr, Deep 8/3500/8cr, Max 12/5000/12cr
+      // Aisha visual depth budgets: Quick 3/4096/2cr, Balanced 5/6144/4cr, Deep 8/8192/8cr, Max 12/10240/12cr
       assert.equal(quick.maxSteps, 3);
-      assert.ok(quick.maxOutputTokens >= 1200);
+      assert.equal(quick.maxOutputTokens, 4096);
       assert.equal(quick.baseCost, 2);
       assert.equal(quick.model, 'gemini-3.1-flash-lite');
-      assert.equal(quick.thinkingLevel, 'NONE');
-      assert.equal(quick.generationConfig.thinkingConfig, undefined);
+      assert.equal(quick.thinkingLevel, 'MINIMAL');
+      assert.equal(quick.generationConfig.thinkingConfig?.thinkingLevel, 'MINIMAL');
 
       assert.equal(balanced.maxSteps, 5);
-      assert.ok(balanced.maxOutputTokens >= 2000);
+      assert.equal(balanced.maxOutputTokens, 6144);
       assert.equal(balanced.baseCost, 4);
       assert.equal(balanced.model, 'gemini-3.1-flash-lite');
 
       assert.equal(deep.maxSteps, 8);
-      assert.equal(deep.maxOutputTokens, 3500);
+      assert.equal(deep.maxOutputTokens, 8192);
       assert.equal(deep.baseCost, 8);
 
       assert.equal(max.maxSteps, 12);
-      assert.equal(max.maxOutputTokens, 5000);
+      assert.equal(max.maxOutputTokens, 10240);
       assert.equal(max.baseCost, 12);
 
       // Aisha always keeps last 10 messages across all 4 depths
@@ -720,9 +731,11 @@ test('BUG 2 regression: 3 sample diagrams (flowchart, labeled biology diagram, g
     { mentorId: 5, latestUserText: 'Draw a velocity time graph' }
   );
   assert.equal(graphWrap.valid, true);
-  assert.ok(graphWrap.payload?.svg?.includes('transform="rotate(-90 18 140)"'));
-  assert.ok(graphWrap.payload?.svg?.includes('fill:none;stroke:#d71921;stroke-width:3;stroke-linecap:round'));
-  assert.ok(graphWrap.payload?.svg?.includes('--d:0.24s;font-size:13px;font-weight:700;fill:var(--ink)'));
+  assert.ok(graphWrap.payload && 'svg' in graphWrap.payload && typeof graphWrap.payload.svg === 'string');
+  const svgGraph = graphWrap.payload.svg;
+  assert.ok(svgGraph.includes('transform="rotate(-90 18 140)"'));
+  assert.ok(svgGraph.includes('fill:none;stroke:#d71921;stroke-width:3;stroke-linecap:round'));
+  assert.ok(svgGraph.includes('--d:0.24s;font-size:13px;font-weight:700;fill:var(--ink)'));
 
   // Verify boardlyAi.css @keyframes bai-dfi never animates CSS transform (which overrides SVG transform attributes)
   const cssPath = path.resolve(process.cwd(), 'src/components/ai/boardlyAi.css');
