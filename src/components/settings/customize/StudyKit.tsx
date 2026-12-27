@@ -25,11 +25,12 @@ export function StudyKit({prefs}:{prefs:StudentCustomizePrefs}){
  const cards=prefs.savedQuestions;
  const card=cards[index%Math.max(1,cards.length)];
  const left=Math.max(0,Math.ceil((end-now)/1000));
+ const timerRunning=left>0;
  useEffect(()=>{
-   if(!end || !left)return;
+   if(!end || !timerRunning)return;
    const id=setInterval(()=>tick(Date.now()),500);
    return ()=>clearInterval(id);
- },[end,left>0]);
+ },[end,timerRunning]);
  const x=Number(a),y=Number(b);
  const operations:Record<string,number>={'+':x+y,'−':x-y,'×':x*y,'÷':x/y,'xʸ':x**y,'√':Math.sqrt(x),'sin°':Math.sin(x*Math.PI/180),'cos°':Math.cos(x*Math.PI/180),'tan°':Math.tan(x*Math.PI/180),log:Math.log10(x)};
  const pair=['+','−','×','÷','xʸ'].includes(op);

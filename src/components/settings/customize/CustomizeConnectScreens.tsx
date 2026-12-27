@@ -1,4 +1,5 @@
 import { studyDay } from '@/services/customizePreferencesService';
+import { boundedTarget } from '@/constants/entryTestScoreScales';
 import { noteStore } from './noteStore';
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -34,6 +35,8 @@ import {
   PAKISTAN_BOARDS,
   PAKISTAN_CITIES,
   TARGET_TEST_OPTIONS,
+  normalizeTargetTest,
+  targetTestBounds,
   type MentorLanguage,
   type RevisionFrequency,
   type StudentCustomizePrefs,
@@ -932,22 +935,26 @@ export const TargetTestScreen: React.FC<ConnectScreenProps> = ({
   onBack,
   scrollContainer,
 }) => {
-  const tt = prefs.targetTest;
+  const tt = normalizeTargetTest(prefs.targetTest);
+  const bounds = targetTestBounds(tt.primaryTest, tt.maxScore);
+  const sliderMin = tt.primaryTest === 'SAT' ? bounds.min : Math.round(bounds.max * 0.4);
   const [customUni, setCustomUni] = useState('');
+  const [draftScore, setDraftScore] = useState<string | null>(null);
 
   const patchTarget = (patch: Partial<typeof tt>) => {
     onUpdate((prev) => ({
       ...prev,
-      targetTest: {
-        ...prev.targetTest,
+      targetTest: normalizeTargetTest({
+        ...normalizeTargetTest(prev.targetTest),
         ...patch,
-      },
+      }),
     }));
   };
 
   const selectTest = (testId: string) => {
     const meta = TARGET_TEST_OPTIONS.find((o) => o.id === testId);
     if (!meta) return;
+    setDraftScore(null);
     patchTarget({
       primaryTest: meta.id,
       maxScore: meta.maxScore,
@@ -1050,10 +1057,14 @@ export const TargetTestScreen: React.FC<ConnectScreenProps> = ({
           <input
             type="range"
             aria-label="Target score slider"
-            min={Math.round(tt.maxScore * 0.4)}
-            max={tt.maxScore}
-            value={Math.min(tt.maxScore, Math.max(Math.round(tt.maxScore * 0.4), tt.targetScore))}
-            onChange={(e) => patchTarget({ targetScore: Number(e.target.value) })}
+            min={sliderMin}
+            max={bounds.max}
+            step={bounds.step}
+            value={Math.min(bounds.max, Math.max(sliderMin, tt.targetScore))}
+            onChange={(e) => {
+              setDraftScore(null);
+              patchTarget({ targetScore: Number(e.target.value) });
+            }}
             className="mt-4 w-full accent-[var(--accent)] cursor-pointer"
           />
 
@@ -1064,14 +1075,26 @@ export const TargetTestScreen: React.FC<ConnectScreenProps> = ({
             <input
               type="number"
               aria-label="Exact target score"
-              min={1}
-              max={tt.maxScore}
-              value={tt.targetScore}
+              min={bounds.min}
+              max={bounds.max}
+              step={bounds.step}
+              value={draftScore ?? tt.targetScore}
               onChange={(e) => {
-                const v = Number(e.target.value);
-                if (!Number.isNaN(v)) {
-                  patchTarget({ targetScore: Math.max(1, Math.min(tt.maxScore, v)) });
+                const value = e.target.value;
+                setDraftScore(value);
+                if (value !== '' && e.target.validity.valid) {
+                  patchTarget({ targetScore: Number(value) });
                 }
+              }}
+              onBlur={() => {
+                if (draftScore !== null && draftScore.trim() !== '') {
+                  const value = Number(draftScore);
+                  if (Number.isFinite(value)) patchTarget({ targetScore: boundedTarget(value, bounds, tt.targetScore) });
+                }
+                setDraftScore(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
               }}
               className="h-[38px] w-24 rounded-xl px-3 text-end text-[14px] font-semibold tabular-nums outline-none"
               style={{
