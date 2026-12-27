@@ -310,7 +310,19 @@ const CURATED_SUBJECT_QUESTION_IDS: Partial<Record<string, string[]>> = {
   'eng12-04': ['sample-eng-3'],
 };
 
-const CHAPTER_PREVIEWS = workedChapters as Partial<Record<string, SampleMcqItem[]>>;
+const CHAPTER_PREVIEWS: Partial<Record<string, SampleMcqItem[]>> = Object.fromEntries(
+  Object.entries(workedChapters).map(([chapter, questions]) => [
+    chapter,
+    questions.map((item): SampleMcqItem => {
+      const { options, difficulty, correctIndex } = item;
+      if (options.length !== 4 || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3 ||
+          (difficulty !== 'Easy' && difficulty !== 'Medium' && difficulty !== 'Hard')) {
+        throw new Error(`Invalid curated question: ${item.id}`);
+      }
+      return {...item, options: [options[0], options[1], options[2], options[3]], difficulty};
+    }),
+  ])
+);
 
 // The public question-bank endpoint intentionally omits answer keys. Curated questions
 // provide self-contained previews without exposing keyed bank data or guessing the chapter.
