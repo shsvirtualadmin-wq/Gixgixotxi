@@ -2,7 +2,9 @@ import { chapterStudyHref } from '@/utils/chapterStudy';
 import { Link } from 'react-router-dom';
 import {PracticeKit} from '@/components/settings/customize/StudyKit';
 import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
-import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
+import { fetchCombinedPracticePool, drawCombinedPractice } from '@/services/combinedPracticeDraw';
+import { combinedPracticeSubjects, type PracticeSource } from '@/utils/combinedPractice';
+import { paperKey, getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import { UniversityPaperPicker } from '@/components/test/UniversityPaperPicker';
 import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
@@ -217,8 +219,9 @@ export function PracticePage() {
 
   // ── Cloudflare D1 University Subject & Topic Browser State (Zero Firebase) ──
   const [d1Universities, setD1Universities] = useState<D1UniversityRow[]>(DEFAULT_D1_UNIVERSITIES);
-  const [topicsSnapshot, setTopicsSnapshot] = useState<{ bankId: string; subjects: PaperBankSubject[] }>();
+  const [topicsSnapshot, setTopicsSnapshot] = useState<{ bankId: string; subjects: PaperBankSubject[]; pool: PracticeSource[]; full: boolean }>();
   const [subjectFilter, setSubjectFilter] = useState<{ scope: string; subject: string }>();
+  const [separateBankId, setSeparateBankId] = useState<string>();
   const [allBanksOpen, setAllBanksOpen] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(() => searchParams.get('browse') === '1');
   const openBank = (slug: string) => {
@@ -253,7 +256,27 @@ export function PracticePage() {
   // Bank totals include all imported subjects, even those outside a timed paper.
   // The stream view uses its own count, and the full bank remains one tap away.
   const paperTopics = selectedPaper !== null && (topicScope === 'paper' || (topicScope !== 'bank' && Boolean(requestedPaper)));
-  const scopedBankSubjects = paperTopics ? restrictPaperTopics(selectedPaper, d1SubjectsTree) : d1SubjectsTree;
+  const fullPractice = practiceMode === 'quick' && !paperTopics;
+  const inventoryReady = !!topicsSnapshot && topicsSnapshot.bankId === activeD1Uni?.id && topicsSnapshot.full === fullPractice;
+  const practicePool = inventoryReady && fullPractice ? topicsSnapshot.pool : undefined;
+  const scopedBankSubjects = useMemo(() => {
+    if (paperTopics) return restrictPaperTopics(selectedPaper, d1SubjectsTree);
+    return practicePool?.length ? combinedPracticeSubjects(practicePool) : d1SubjectsTree;
+  }, [paperTopics, selectedPaper, d1SubjectsTree, practicePool]);
+
+  // Study Mode reads a single bank. Keep its exact subject and chapter spelling.
+  const studyLinks = useMemo(() => {
+    const links = new Map<string, string>();
+    for (const source of practicePool ?? []) {
+      for (const row of source.subjects) for (const chapter of row.topics) {
+        const key = JSON.stringify([paperKey(row.subject), paperKey(chapter.topic)]);
+        if (!links.has(key)) links.set(key, chapterStudyHref({
+          universityId: source.bank.id, subject: row.subject, topic: chapter.topic,
+        }, source.bank.name, undefined, 'bank', activeD1Uni?.id));
+      }
+    }
+    return links;
+  }, [practicePool, activeD1Uni?.id]);
   const visibleTopicTotal = scopedBankSubjects.reduce((sum, row) => sum + row.total, 0);
   const topicFilterKey = JSON.stringify([activeD1Uni?.id, paperTopics ? selectedPaperId : 'bank']);
   const fromStudy = searchParams.get('studySubject');
@@ -330,10 +353,17 @@ export function PracticePage() {
     setD1LoadingTopics(true);
     setBankTopicError(false);
     fetchUniversityTopics(activeD1Uni.id)
-      .then((res) => {
+      .then(async (res) => {
         if (res.storageComplete === false || (activeD1Uni.mcq_count > 0 && !res.subjects.some(s => s.total > 0))) throw new Error("Question inventory unavailable");
+        if (!mounted) return;
+        const pool = fullPractice
+          ? await fetchCombinedPracticePool(activeD1Uni, res.subjects, d1Universities)
+          : [];
+        if (fullPractice && accessiblePracticeCount(activeD1Uni) > activeD1Uni.mcq_count && pool.length < 2) {
+          throw new Error('Linked question inventory unavailable');
+        }
         if (mounted) {
-          setTopicsSnapshot({ bankId: activeD1Uni.id, subjects: Array.isArray(res?.subjects) ? res.subjects : [] });
+          setTopicsSnapshot({ bankId: activeD1Uni.id, subjects: res.subjects, pool, full: fullPractice });
           setD1LoadingTopics(false);
         }
       })
@@ -347,24 +377,28 @@ export function PracticePage() {
     return () => {
       mounted = false;
     };
-  }, [activeD1Uni, bankTopicRetry]);
+  }, [activeD1Uni, bankTopicRetry, d1Universities, fullPractice]);
 
   const focusTopic=searchParams.get('topic')?.trim();
   const focusSubject=searchParams.get('focusSubject')?.trim();
-  const focusBank=d1SubjectsTree.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
+  const focusBank=scopedBankSubjects.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
   const matchTopic=focusBank?.topics?.find(t=>t.topic.toLowerCase()===focusTopic?.toLowerCase() && t.count>0);
   const startD1UniversityPractice = async (opts: { subject?: string; topic?: string; label: string }) => {
-    if (!activeD1Uni || d1LoadingTopics || bankTopicError || (!opts.subject && bankPapers.length && !selectedPaper)) return;
+    if (!activeD1Uni || d1LoadingTopics || bankTopicError || d1LoadingPractice || !inventoryReady || (!fullPractice && !opts.subject && bankPapers.length && !selectedPaper)) return;
     setD1LoadingPractice(true);
     setLaunchError(null);
     try {
-      const list = await drawUniversityPaper(activeD1Uni.id, opts.subject ? null : selectedPaper, {
+      const filters = {
         subject: opts.subject,
         topic: opts.topic,
         cap: 50,
         includeAnswers: true,
-        allowNativeMixed: bankPapers.length === 0,
-      });
+      };
+      const list = practicePool?.length
+        ? await drawCombinedPractice(practicePool, filters)
+        : await drawUniversityPaper(activeD1Uni.id, opts.subject ? null : selectedPaper, {
+            ...filters, allowNativeMixed: bankPapers.length === 0,
+          });
       if (list.length === 0) {
         setLaunchError(t('dashboard.noMcqsForFilter'));
         return;
@@ -714,15 +748,27 @@ export function PracticePage() {
                       <strong className="ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(accessiblePracticeCount(activeD1Uni)) })}</strong>
                       <span>{t('dashboard.browseBySubject')}</span>
                     </div>
-                    <UniversityPaperPicker bank={activeD1Uni} value={selectedPaperId} onChange={selectPaper}
-                      inventory={d1SubjectsTree} checking={d1LoadingTopics} />
+                    {bankPapers.length > 0 && <UniversityPaperPicker bank={activeD1Uni} value={selectedPaperId} onChange={selectPaper}
+                      inventory={d1SubjectsTree} checking={d1LoadingTopics} />}
+                    {selectedPaper && (
+                      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Topic scope">
+                        <button type="button" className="practice-outline" aria-pressed={!paperTopics}
+                          onClick={() => changeTopicScope('bank')}>Full bank</button>
+                        <button type="button" className="practice-outline" aria-pressed={paperTopics}
+                          onClick={() => changeTopicScope('paper')}>Selected stream / paper</button>
+                      </div>
+                    )}
+                    {fullPractice && accessiblePracticeCount(activeD1Uni) > activeD1Uni.mcq_count &&
+                      <p className="practice-muted">Full bank practice includes matching questions from linked banks.</p>}
                     {bankTopicError && <p role="alert" className="text-sm">Question inventory unavailable. <button type="button" className="underline" onClick={() => setBankTopicRetry(v => v + 1)}>Retry</button></p>}
                     <div className="practice-bank-controls" data-practice-bank-actions>
                       <button
                         type="button"
-                        disabled={d1LoadingPractice || d1LoadingTopics || bankTopicError || !d1SubjectsTree.length || (bankPapers.length > 0 && !selectedPaper)}
+                        disabled={d1LoadingPractice || d1LoadingTopics || bankTopicError || !inventoryReady || !scopedBankSubjects.length}
                         aria-busy={d1LoadingPractice}
-                        onClick={() => startD1UniversityPractice({ label: t('dashboard.diffMixed') })}
+                        onClick={() => startD1UniversityPractice(topicsOpen && d1SelectedSubject !== 'all'
+                          ? { subject: d1SelectedSubject, label: d1SelectedSubject }
+                          : { label: t('dashboard.diffMixed') })}
                         className="practice-bank-action"
                       >
                         <span>{d1LoadingPractice ? t('dashboard.preparingTest') : t('dashboard.practiceNow')}</span>
@@ -743,21 +789,17 @@ export function PracticePage() {
                 ) : (
                   <p className="practice-muted">{t('dashboard.noMcqsForFilter')}</p>
                 )}
-                <LinkedPracticePanel key={activeD1Uni.id} target={activeD1Uni} banks={d1Universities}
+                {accessiblePracticeCount(activeD1Uni) > activeD1Uni.mcq_count && (
+                <details key={activeD1Uni.id} onToggle={event => setSeparateBankId(event.currentTarget.open ? activeD1Uni.id : undefined)}>
+                  <summary className="practice-outline">Practice a linked bank separately</summary>
+                  {separateBankId === activeD1Uni.id && <LinkedPracticePanel key={activeD1Uni.id} target={activeD1Uni} banks={d1Universities}
                   inventory={d1SubjectsTree} inventoryReady={!d1LoadingTopics && topicsSnapshot?.bankId === activeD1Uni.id}
                   disabled={d1LoadingPractice || launching}
                   onPractice={(rows,title)=>{setD1PracticeTitle(title);setD1PracticeMcqs(rows);setD1PracticeIndex(0);setD1SelectedAnswers({});setD1PracticeOpen(true);}}
-                />
+                  />}
+                </details>)}
                 <div id="practice-bank-topics" className="practice-bank-topics" hidden={!topicsOpen || activeD1Uni.mcq_count <= 0}>
-          {topicsOpen && selectedPaper && (
-            <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Topic scope">
-              <button type="button" className="practice-outline" aria-pressed={!paperTopics}
-                onClick={() => changeTopicScope('bank')}>Full bank</button>
-              <button type="button" className="practice-outline" aria-pressed={paperTopics}
-                onClick={() => changeTopicScope('paper')}>Selected stream / paper</button>
-            </div>
-          )}
-          {topicsOpen && (d1LoadingTopics ? (
+          {topicsOpen && !bankTopicError && (d1LoadingTopics || !inventoryReady ? (
             <LineLoader context="universities" variant="section" />
           ) : !activeD1Uni || activeD1Uni.mcq_count === 0 || scopedBankSubjects.length === 0 ? (
             <div className="p-4 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -836,7 +878,7 @@ export function PracticePage() {
                                   <Layers size={14} aria-hidden="true" /> Practice
                                 </button>
                                 <Link className="practice-topic practice-topic-study"
-                                  to={chapterStudyHref({ universityId: activeD1Uni.id, subject: s.subject, topic: topicItem.topic }, activeD1Uni.name, requestedPaper, paperTopics ? 'paper' : 'bank')}
+                                  to={studyLinks.get(JSON.stringify([paperKey(s.subject), paperKey(topicItem.topic)])) ?? chapterStudyHref({ universityId: activeD1Uni.id, subject: s.subject, topic: topicItem.topic }, activeD1Uni.name, requestedPaper, paperTopics ? 'paper' : 'bank')}
                                   aria-label={`Study ${topicItem.topic}`}>
                                   <BookOpen size={14} aria-hidden="true" /> Study
                                 </Link>
