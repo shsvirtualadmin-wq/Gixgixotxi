@@ -1,3 +1,4 @@
+import { r2ResponseBody } from '../../_utils/r2ResponseBody';
 import { STORY_LIFETIME } from '../../../src/lib/storyLifetime';
 import { isStudyMaterialPost, STUDY_MATERIAL_FEED_TAB } from '../../../src/lib/studyMaterialFeed';
 import worker, {
@@ -207,7 +208,7 @@ export async function onRequest(context: {
       const obj = await env.R2_BUCKET.get(rawKey);
       if (obj) {
         const fileName = rawKey.split('/').pop() || 'resource';
-        return new Response(obj.body, {
+        return new Response(r2ResponseBody(obj.body), {
           status: 200,
           headers: {
             ...cors,
@@ -271,7 +272,7 @@ export async function onRequest(context: {
     if (env?.R2_BUCKET && rawKey) {
       const obj = await env.R2_BUCKET.get(rawKey);
       if (obj) {
-        return new Response(obj.body, {
+        return new Response(r2ResponseBody(obj.body), {
           status: 200,
           headers: {
             ...cors,
