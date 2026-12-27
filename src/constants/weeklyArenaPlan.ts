@@ -14,11 +14,11 @@ export function fullPaperSpec(bank:WeeklyBank,week:number) {
   const paper=weeklyPaper(bank,week);
   const total=paper?.sections.reduce((n,s)=>n+(s.count??0),0)??0;
   const completeCounts=!!paper&&paper.sections.every(s=>typeof s.count==='number'&&s.count>0);
-  const verifiedFull=paper?.evidence==='official-subjects'&&completeCounts;
+  const verifiedFull=paper?.evidence==='official-subjects'&&completeCounts&&(bank.slug==='mdcat'||!/(practice target|practice default|not an official question count|uses up to|uses the published percentages)/i.test(paper.note??''));
   const expected=completeCounts?total:100;
   const scope=bank.slug==='nust-net'&&paper?`NUST ${paper.label}`:paper&&paper.label.toLowerCase().includes(bank.name.toLowerCase())?paper.label:paper?`${bank.name} · ${paper.label}`:bank.name;
   const title=`${scope} · ${!paper||paper.evidence==='partial-practice'||paper.evidence==='unverified'?'Practice Mock':'Full Mock'} ${String(week).padStart(2,'0')} · ${win.date}`;
-  return {paper,expected,title,minutes:paper?.minutes??(bank.slug==='iba-karachi'?120:90),verifiedFull,win};
+  return {paper,expected,title,minutes:paper?.minutes??(['iba-karachi','fast-nuces'].includes(bank.slug)?120:90),verifiedFull,win};
 }
 export function topicTheme(bank:WeeklyBank,week:number) {
   const paper=weeklyPaper(bank,week);
