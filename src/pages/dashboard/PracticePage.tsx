@@ -1,10 +1,11 @@
+import { trackStreakBatch } from '@/services/boardlyStreakService';
 import { chapterStudyHref } from '@/utils/chapterStudy';
 import { Link } from 'react-router-dom';
 import {PracticeKit} from '@/components/settings/customize/StudyKit';
 import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
 import { fetchCombinedPracticePool, drawCombinedPractice } from '@/services/combinedPracticeDraw';
 import { combinedPracticeSubjects, type PracticeSource } from '@/utils/combinedPractice';
-import { paperKey, getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
+import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics, type PaperBankSubject } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import { UniversityPaperPicker } from '@/components/test/UniversityPaperPicker';
 import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
@@ -46,7 +47,7 @@ import {
 import { UniversityLogoBox } from '@/components/ui/UniversityLogoBox';
 import { MathText } from '@/components/ui/MathText';
 import { repairSplitOrGarbledMcqOptions } from '@/lib/math';
-import { getPKTDateKey } from '@/hooks/usePKTDate';
+import { getPKTDateKey, usePKTDate } from '@/hooks/usePKTDate';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { getDailyTestLimitForPlan } from '@/constants/limits';
 import {
@@ -119,7 +120,7 @@ export function PracticePage() {
   const allTaxonomySubjects = useMemo(() => getAllSubjects(), []);
   const urlUniversity = searchParams.get('university');
   const urlSubject = searchParams.get('subject');
-  const initialChapterSlug = searchParams.get('chapter') || 'integration-by-parts';
+  const initialChapterSlug = searchParams.get('chapter') || searchParams.get('topic') || '';
 
   const [selectedUniversity, setSelectedUniversityState] = useState(
     urlUniversity || university || 'FAST-NUCES'
@@ -136,7 +137,7 @@ export function PracticePage() {
   const [drillModalOpen, setDrillModalOpen] = useState(openLegacyDrill);
   const [drillStep, setDrillStep] = useState<1 | 2 | 3 | 4>(urlSubject ? 2 : 1);
   const [drillSubject, setDrillSubject] = useState(urlSubject || 'mathematics');
-  const [drillChapters, setDrillChapters] = useState<string[]>([initialChapterSlug]);
+  const [drillChapters, setDrillChapters] = useState<string[]>(initialChapterSlug ? [initialChapterSlug] : []);
   const [drillCount, setDrillCount] = useState<number>(20);
   const [drillDifficulty, setDrillDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('medium');
 
@@ -184,32 +185,25 @@ export function PracticePage() {
   const dailyTestLimit = getDailyTestLimitForPlan(effectivePlan.plan);
   const testsLeft = formatNumber(Math.max(0, dailyTestLimit - todayAttempts));
 
+  const usageDateKey = usePKTDate();
   // Fetch today's usage from Server + read-only Firestore usage doc (request.auth.uid == user.uid)
   useEffect(() => {
     if (!user) return;
-    const dateKey = getPKTDateKey();
+    let cancelled = false;
+    const dateKey = usageDateKey;
     const localCount = getLocalDailyTestsUsed(user.uid, dateKey);
-    if (localCount > 0) {
-      setTodayAttempts((prev) => Math.max(prev, localCount));
-    }
-    Promise.all([
-      getDoc(doc(db, 'users', user.uid, 'usage', dateKey)).catch(() => null),
-      fetchDailyUsageFromServer(user.uid),
-    ])
-      .then(([snap, serverUsage]) => {
-        const fsData = snap && snap.exists() ? snap.data() : null;
-        const fsCount = Number(fsData?.testsStarted ?? fsData?.practiceAttempts ?? 0);
-        const srvCount = Number(
-          serverUsage?.testsStarted ?? serverUsage?.practiceAttempts ?? 0
-        );
-        setTodayAttempts(Math.max(fsCount, srvCount, getLocalDailyTestsUsed(user.uid, dateKey)));
+    setTodayAttempts(localCount);
+    fetchDailyUsageFromServer(user.uid)
+      .then((serverUsage) => {
+        if (!cancelled && dateKey === getPKTDateKey() && serverUsage?.dateKey === dateKey) setTodayAttempts(serverUsage.testsStarted);
       })
       .catch((err) => {
         if (import.meta.env.DEV) {
           console.warn('[PracticePage] Practice usage fetch notice:', err);
         }
       });
-  }, [user]);
+    return () => { cancelled = true; };
+  }, [user, usageDateKey]);
 
   // Selected University Criteria
 
@@ -251,7 +245,7 @@ export function PracticePage() {
   const requestedPaper = urlUniversity ? searchParams.get('paper') : null;
   const selectedPaper = resolveUniversityPaper(activeD1Uni, requestedPaper);
   const selectedPaperId = selectedPaper?.id ?? '';
-  const d1SubjectsTree = topicsSnapshot && topicsSnapshot.bankId === activeD1Uni?.id ? topicsSnapshot.subjects : [];
+  const d1SubjectsTree = useMemo(() => topicsSnapshot && topicsSnapshot.bankId === activeD1Uni?.id ? topicsSnapshot.subjects : [], [topicsSnapshot, activeD1Uni?.id]);
   const topicScope = searchParams.get('topicScope');
   // Bank totals include all imported subjects, even those outside a timed paper.
   // The stream view uses its own count, and the full bank remains one tap away.
@@ -264,19 +258,6 @@ export function PracticePage() {
     return practicePool?.length ? combinedPracticeSubjects(practicePool) : d1SubjectsTree;
   }, [paperTopics, selectedPaper, d1SubjectsTree, practicePool]);
 
-  // Study Mode reads a single bank. Keep its exact subject and chapter spelling.
-  const studyLinks = useMemo(() => {
-    const links = new Map<string, string>();
-    for (const source of practicePool ?? []) {
-      for (const row of source.subjects) for (const chapter of row.topics) {
-        const key = JSON.stringify([paperKey(row.subject), paperKey(chapter.topic)]);
-        if (!links.has(key)) links.set(key, chapterStudyHref({
-          universityId: source.bank.id, subject: row.subject, topic: chapter.topic,
-        }, source.bank.name, undefined, 'bank', activeD1Uni?.id));
-      }
-    }
-    return links;
-  }, [practicePool, activeD1Uni?.id]);
   const visibleTopicTotal = scopedBankSubjects.reduce((sum, row) => sum + row.total, 0);
   const topicFilterKey = JSON.stringify([activeD1Uni?.id, paperTopics ? selectedPaperId : 'bank']);
   const fromStudy = searchParams.get('studySubject');
@@ -379,6 +360,7 @@ export function PracticePage() {
     };
   }, [activeD1Uni, bankTopicRetry, d1Universities, fullPractice]);
 
+  const drillTopics = d1SubjectsTree.find(s => s.subject.toLowerCase().replace(/[-_]/g, ' ') === drillSubject.toLowerCase().replace(/[-_]/g, ' '))?.topics || [];
   const focusTopic=searchParams.get('topic')?.trim();
   const focusSubject=searchParams.get('focusSubject')?.trim();
   const focusBank=scopedBankSubjects.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
@@ -456,8 +438,11 @@ export function PracticePage() {
 
     if (type === 'drill') {
       subjectSlugToUse = customConfig?.subject || drillSubject;
-      targetChapterSlug = 'general';
+      targetChapterSlug = customConfig?.chapters?.[0] || drillChapters[0] || 'all';
       count = customConfig?.count || drillCount || 20;
+      if ((customConfig?.chapters ?? drillChapters).length > count) {
+        clearTimeout(launchTimeoutRef.current!); setLaunching(false); setLaunchingType(null); setLaunchStatus(null); setLaunchError('Select fewer chapters or more questions.'); return;
+      }
       duration = count * 60; // 1 min per MCQ
       title = `${formatSubjectName(subjectSlugToUse)} Drill`;
     }
@@ -465,6 +450,8 @@ export function PracticePage() {
     const newAttemptRef = doc(collection(db, 'attempts'));
     const attemptId = newAttemptRef.id;
 
+    const topicKey = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const savedChapters = type === 'drill' ? (customConfig?.chapters ?? drillChapters).map(chapter => drillTopics.find(row=>topicKey(row.topic)===topicKey(chapter))?.topic ?? chapter) : [];
     const attemptPayload = {
       id: attemptId,
       userId: user.uid,
@@ -474,12 +461,14 @@ export function PracticePage() {
       title,
       university: targetUni,
       subject: subjectSlugToUse,
-      chapter: targetChapterSlug,
+      chapter: savedChapters[0] || targetChapterSlug,
+      chapters: savedChapters,
       totalQuestions: count,
       durationSeconds: duration,
       timed: true,
-      difficulty: customConfig?.difficulty || drillDifficulty,
+      difficulty: type === 'drill' ? customConfig?.difficulty || drillDifficulty : 'mixed',
       createdAt: serverTimestamp(),
+      quotaPending: true,
     };
 
     try {
@@ -490,6 +479,7 @@ export function PracticePage() {
         isSuperAdmin: effectivePlan.isSuperAdmin,
         attemptPayload,
         customAttemptId: attemptId,
+        deferUntilReady: true,
       });
 
       if (typeof limitRes.testsStarted === 'number') {
@@ -878,7 +868,7 @@ export function PracticePage() {
                                   <Layers size={14} aria-hidden="true" /> Practice
                                 </button>
                                 <Link className="practice-topic practice-topic-study"
-                                  to={studyLinks.get(JSON.stringify([paperKey(s.subject), paperKey(topicItem.topic)])) ?? chapterStudyHref({ universityId: activeD1Uni.id, subject: s.subject, topic: topicItem.topic }, activeD1Uni.name, requestedPaper, paperTopics ? 'paper' : 'bank')}
+                                  to={chapterStudyHref({ universityId: activeD1Uni.id, subject: s.subject, topic: topicItem.topic, linkedMastery: fullPractice }, activeD1Uni.name, requestedPaper, paperTopics ? 'paper' : 'bank')}
                                   aria-label={`Study ${topicItem.topic}`}>
                                   <BookOpen size={14} aria-hidden="true" /> Study
                                 </Link>
@@ -1110,7 +1100,7 @@ export function PracticePage() {
                           type="button"
                           onClick={() => {
                             setDrillSubject(sub.slug);
-                            setDrillChapters([sub.slug]);
+                            if (drillSubject !== sub.slug) setDrillChapters([]);
                             setDrillStep(2);
                           }}
                           className={`p-4 rounded-2xl border text-start flex flex-col justify-between gap-3 transition-all cursor-pointer ${
@@ -1151,6 +1141,16 @@ export function PracticePage() {
                       {t('common.edit')}
                     </button>
                   </div>
+
+                  {drillTopics.length > 0 && (
+                    <div>
+                      <div id="boardly-drill-chapters-label" className="block text-xs font-bold text-[var(--text)] uppercase tracking-wider mb-2">Chapters</div>
+                      <div role="group" aria-labelledby="boardly-drill-chapters-label" className="flex flex-wrap gap-2">
+                        <button type="button" aria-pressed={drillChapters.length === 0} onClick={() => setDrillChapters([])} className={`rounded-xl border px-3 py-2 text-xs ${drillChapters.length === 0 ? 'border-[var(--accent)] font-bold' : 'border-[var(--border)]'}`}>All chapters</button>
+                        {drillTopics.map(({topic}) => <button type="button" key={topic} aria-pressed={drillChapters.includes(topic)} onClick={() => setDrillChapters(previous => previous.includes(topic) ? previous.filter(x => x !== topic) : [...previous, topic])} className={`rounded-xl border px-3 py-2 text-xs ${drillChapters.includes(topic) ? 'border-[var(--accent)] font-bold' : 'border-[var(--border)]'}`}>{topic}</button>)}
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <div id="boardly-drill-count-label" className="block text-xs font-bold text-[var(--text)] uppercase tracking-wider mb-2">
@@ -1220,6 +1220,7 @@ export function PracticePage() {
                         setDrillModalOpen(false);
                         launchTest('drill', {
                           subject: drillSubject,
+                          chapters: drillChapters,
                           count: drillCount,
                           difficulty: drillDifficulty,
                         });
@@ -1363,6 +1364,7 @@ export function PracticePage() {
                             type="button"
                             onClick={() => {
                               if (isAnswered) return;
+                              if (currentQ.id && /^[ABCD]$/.test(currentQ.correct_answer || '')) void trackStreakBatch('mcq', [currentQ.id]).catch(() => {});
                               setD1SelectedAnswers((prev) => ({
                                 ...prev,
                                 [currentQ.id]: letter,
@@ -1456,3 +1458,4 @@ export function PracticePage() {
 }
 
 export default PracticePage;
+

@@ -1,3 +1,4 @@
+import { usePKTDate } from '@/hooks/usePKTDate';
 import { PlanPicker } from '@/components/plans/PlanPicker';
 import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -32,7 +33,6 @@ import {
 import {
   fetchDailyUsageFromServer,
   getLocalDailyTestsUsed,
-  syncLocalDailyTestsUsed,
 } from '@/services/testLimits';
 import {
   fetchFormulaPdfQuota,
@@ -142,6 +142,7 @@ export function PlansBillingPage() {
   const aiCredits = useAiCredits();
   const { quota: postQuota, quotaReady: postQuotaReady } = useDailyPostQuota(!isGuest && Boolean(user?.uid));
 
+  const usageDateKey = usePKTDate();
   const [testsUsedToday, setTestsUsedToday] = useState<number>(() =>
     getLocalDailyTestsUsed(user?.uid)
   );
@@ -304,14 +305,13 @@ export function PlansBillingPage() {
   useEffect(() => {
     if (!user?.uid || isGuest) return;
     let active = true;
-    setTestsUsedToday(getLocalDailyTestsUsed(user.uid));
+    setTestsUsedToday(getLocalDailyTestsUsed(user.uid, usageDateKey));
     setPdfsUsedThisHour(getLocalPdfDownloadTimestamps(user.uid).length);
 
     void fetchDailyUsageFromServer(user.uid)
       .then((usage) => {
-        if (!active || !usage) return;
-        const merged = syncLocalDailyTestsUsed(user.uid, usage.testsStarted, usage.dateKey);
-        setTestsUsedToday(merged);
+        if (!active || !usage || usage.dateKey !== usageDateKey) return;
+        setTestsUsedToday(usage.testsStarted);
       })
       .catch(() => {});
 
@@ -326,7 +326,7 @@ export function PlansBillingPage() {
     return () => {
       active = false;
     };
-  }, [user?.uid, isGuest, currentPersonalTier]);
+  }, [user?.uid, isGuest, currentPersonalTier, usageDateKey]);
 
   const handleBack = () => {
     navigateToParentRoute(navigate, location.pathname);

@@ -1,3 +1,8 @@
+import { useAuth } from '@/contexts/AuthContext';
+import { recordCompletedPracticeForStreak } from '@/services/streakEngine';
+import { trackStreakBatch } from '@/services/boardlyStreakService';
+import { findUniversityCriteria } from '@/constants/universityCriteria';
+import { UET_ECAT_SCORING } from '@/constants/ecatScoring';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Flag, Lightbulb } from 'lucide-react';
@@ -68,7 +73,7 @@ function StudyQuestion({ question, number, revealed, toggle }: {
 }
 
 function ChapterReader({ scope, name, back }: { scope: ChapterStudyScope; name: string; back: string }) {
-  const { universityId, subject, topic } = scope;
+  const { universityId, subject, topic, linkedMastery } = scope;
   const [offset, setOffset] = useState(0);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<ChapterStudyPageData | null>(null);
@@ -83,7 +88,7 @@ function ChapterReader({ scope, name, back }: { scope: ChapterStudyScope; name: 
     const controller = new AbortController();
     setResult(null);
     setError(null);
-    fetchChapterStudyPage({ universityId, subject, topic }, offset, controller.signal).then(data => {
+    fetchChapterStudyPage({ universityId, subject, topic, linkedMastery }, offset, controller.signal).then(data => {
       if (controller.signal.aborted) return;
       const changed = countRef.current !== null && countRef.current !== data.total;
       countRef.current = data.total;
@@ -96,7 +101,7 @@ function ChapterReader({ scope, name, back }: { scope: ChapterStudyScope; name: 
       if (!controller.signal.aborted) setError('Unable to load this chapter. Please try again.');
     });
     return () => controller.abort();
-  }, [universityId, subject, topic, offset, retry]);
+  }, [universityId, subject, topic, linkedMastery, offset, retry]);
 
   const goToPage = (next: number) => {
     setResult(null);
@@ -173,7 +178,7 @@ function ChapterReader({ scope, name, back }: { scope: ChapterStudyScope; name: 
 
 function ChapterStudyContent() {
   const [params] = useSearchParams();
-  const scope = { universityId: params.get('bank')?.trim() || '', subject: params.get('subject')?.trim() || '', topic: params.get('topic')?.trim() || '' };
+  const scope = { universityId: params.get('bank')?.trim() || '', subject: params.get('subject')?.trim() || '', topic: params.get('topic')?.trim() || '', linkedMastery: params.get('from') === 'mastery' || params.get('linkedMastery') === '1' };
   const name = params.get('name')?.trim() || 'University bank';
   const linkedFrom = params.get('linkedFrom')?.trim();
   const backParams = new URLSearchParams({ university: linkedFrom || scope.universityId, practiceMode: 'quick', browse: '1', studySubject: scope.subject });
@@ -200,18 +205,30 @@ function ChapterPractice({scope,name,back}:{scope:ChapterStudyScope;name:string;
   const [answers,setAnswers]=useState<Record<string,string>>({});
   const [finished,setFinished]=useState(false);
   const inFlight=useRef(false);
+  const launchId=useRef('');
+  const completed=useRef(false);
+  const pendingLaunch=useRef('');
+  const {user}=useAuth();
   const start=async()=>{
     if(inFlight.current)return;
     inFlight.current=true;setBusy(true);setError('');
     try{
-      const page=await startTopicMasteryPractice(scope);
+      if (!pendingLaunch.current) pendingLaunch.current=crypto.randomUUID();
+      const page=await startTopicMasteryPractice({...scope, attemptId:pendingLaunch.current});
       if(!page.mcqs.length){setError('No questions are available for this chapter.');return;}
-      setResult(page);setAnswers({});setIndex(0);setFinished(false);
-    }catch(err){setError(err instanceof Error?err.message:'Could not start practice.');}
+      launchId.current=pendingLaunch.current;pendingLaunch.current='';completed.current=false;setResult(page);setAnswers({});setIndex(0);setFinished(false);
+    }catch(err){
+      // A changed-set conflict cannot replay the exact original result. The
+      // explicit next click can start a fresh test; timeouts retain the same ID.
+      if (err instanceof Error && 'status' in err && err.status===409) pendingLaunch.current='';
+      setError(err instanceof Error?err.message:'Could not start practice.');
+    }
     finally{inFlight.current=false;setBusy(false);}
   };
   const q=result?.mcqs[index];
   const correct=q?studyAnswerLetter(q):null;
+  const isEcat = findUniversityCriteria(scope.universityId)?.id === 'ECAT';
+  const marksPerCorrect = isEcat ? UET_ECAT_SCORING.correctMarks : 1;
   const score=result?.mcqs.reduce((n,row)=>n+(answers[row.id]===studyAnswerLetter(row)?1:0),0)||0;
   return <main className="chapter-study mastery-page">
     <Link to={back} className="chapter-study-back">Back to Topic Mastery</Link>
@@ -224,7 +241,7 @@ function ChapterPractice({scope,name,back}:{scope:ChapterStudyScope;name:string;
       <h2>Ready to practise?</h2><p>Choose the best answer. See the correct answer and working immediately after each selection.</p>
       <button className="mastery-primary" disabled={busy} onClick={()=>void start()}>{busy?'Preparing…':'Start practice'}</button>
     </section>:finished?<section className="mastery-card">
-      <h2>Practice complete</h2><p>{score} of {result.mcqs.length} correct</p>
+      <h2>Practice complete</h2><p>{score} of {result.mcqs.length} correct{isEcat ? ` · ${score * marksPerCorrect}/${result.mcqs.length * marksPerCorrect} marks` : ''}</p>
       <div className="mastery-actions"><Link className="mastery-secondary" to={back}>Choose another chapter</Link><button className="mastery-primary" disabled={busy} onClick={()=>void start()}>{busy?'Preparing…':'New practice set'}</button></div>
     </section>:q&&<section className="chapter-study-reader">
       <div className="chapter-study-toolbar"><strong>Question {index+1} of {result.mcqs.length}</strong><span role="status">{score} correct</span></div>
@@ -233,7 +250,7 @@ function ChapterPractice({scope,name,back}:{scope:ChapterStudyScope;name:string;
         <div className="chapter-study-options">
           {[q.option_a,q.option_b,q.option_c,q.option_d].map((option,i)=><button key={LETTERS[i]} type="button"
             className={'chapter-study-option mastery-answer'+(answers[q.id]&&correct===LETTERS[i]?' is-correct':'')}
-            disabled={Boolean(answers[q.id])} onClick={()=>setAnswers(prev=>({...prev,[q.id]:LETTERS[i]}))}>
+            disabled={Boolean(answers[q.id])} onClick={()=>{if (correct && q.id) void trackStreakBatch('mcq',[q.id]).catch(()=>{});setAnswers(prev=>({...prev,[q.id]:LETTERS[i]}));}}>
             <span className="chapter-study-letter">{LETTERS[i]}</span><MathText text={option}/>
             {answers[q.id]&&correct===LETTERS[i]&&<span className="chapter-study-correct-label">Correct answer</span>}
           </button>)}
@@ -241,7 +258,7 @@ function ChapterPractice({scope,name,back}:{scope:ChapterStudyScope;name:string;
         {answers[q.id]&&<div className="chapter-study-working" role="status"><h3><Lightbulb size={18}/>{!correct?'Answer not set':answers[q.id]===correct?'Correct':'Not quite'}</h3>
           {q.explanation?<MathText text={q.explanation} block/>:<p>No worked explanation has been added yet.</p>}</div>}
       </article>
-      <div className="chapter-study-pagination"><button className="mastery-primary" disabled={!answers[q.id]} onClick={()=>index+1===result.mcqs.length?setFinished(true):setIndex(i=>i+1)}>{index+1===result.mcqs.length?'Finish':'Next question'}</button></div>
+      <div className="chapter-study-pagination"><button className="mastery-primary" disabled={!answers[q.id]} onClick={()=>{if (index+1!==result.mcqs.length) {setIndex(i=>i+1);return;} if (!completed.current) {completed.current=true;recordCompletedPracticeForStreak(user?.uid,{attemptId:launchId.current,mcqsSolved:result.mcqs.filter(row=>Boolean(answers[row.id])).length});}setFinished(true);}}>{index+1===result.mcqs.length?'Finish':'Next question'}</button></div>
     </section>}
   </main>;
 }

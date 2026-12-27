@@ -1,3 +1,4 @@
+import { arenaDisplayMarks, arenaScoreText } from '@/utils/arenaDisplayMarks';
 import { readArenaScheduleWindow } from '../../../cloudflare/arenaScheduleWindow.js';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { MockRegistrationEditor } from '@/components/grand-line/MockRegistration';
@@ -465,9 +466,13 @@ export function AmbassadorDashboardPage() {
     const selectedTest = myTests.find((test) => test.id === selectedResultTestId);
     if (!selectedTest || filteredTestResults.length === 0) return;
     const filename = 'boardly-' + selectedTest.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-results.csv';
+    const hasEcatMarks = arenaDisplayMarks(selectedTest.title, selectedTest.subject, 0, 0).isUetEcat;
     downloadCsv(filename, [
-      ['Rank', 'Student', 'Score', 'Total Questions', 'Accuracy (%)', 'Time Taken (seconds)', 'Submission Date'],
-      ...filteredTestResults.map((row, index) => [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '']),
+      ['Rank', 'Student', 'Score', 'Total Questions', 'Accuracy (%)', 'Time Taken (seconds)', 'Submission Date', ...(hasEcatMarks ? ['ECAT Marks', 'ECAT Maximum Marks'] : [])],
+      ...filteredTestResults.map((row, index) => {
+        const marked = arenaDisplayMarks(selectedTest.title, selectedTest.subject, row.score, row.totalQuestions);
+        return [row.rank ?? index + 1, row.userName || row.studentName || 'Student', row.score, row.totalQuestions, row.percentage, row.timeTakenSeconds, row.date || '', ...(hasEcatMarks ? [marked.score, marked.maxScore] : [])];
+      }),
     ]);
   };
 
@@ -1492,7 +1497,7 @@ export function AmbassadorDashboardPage() {
                               className="font-heading text-sm sm:text-base whitespace-nowrap"
                               style={{ color: 'var(--cw-text)' }}
                             >
-                              {r.score}/{r.totalQuestions}
+                              {arenaScoreText(r.testTitle, r.subject, r.score, r.totalQuestions)}
                             </p>
                             <p
                               className="text-[11px] font-bold whitespace-nowrap mt-0.5"
