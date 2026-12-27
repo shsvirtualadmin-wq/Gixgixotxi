@@ -1,0 +1,232 @@
+[
+  {
+    "id": "uni_fast_nuces",
+    "name": "FAST-NUCES",
+    "slug": "fast-nuces"
+  },
+  {
+    "id": "uni_nust_net",
+    "name": "NUST (NET)",
+    "slug": "nust-net"
+  },
+  {
+    "id": "uni_giki",
+    "name": "GIKI",
+    "slug": "giki"
+  },
+  {
+    "id": "uni_comsats",
+    "name": "COMSATS",
+    "slug": "comsats"
+  },
+  {
+    "id": "uni_lums_lcat",
+    "name": "LUMS (LCAT)",
+    "slug": "lums-lcat"
+  },
+  {
+    "id": "uni_iba_karachi",
+    "name": "IBA Karachi",
+    "slug": "iba-karachi"
+  },
+  {
+    "id": "uni_uet_ecat",
+    "name": "UET (ECAT)",
+    "slug": "uet-ecat"
+  },
+  {
+    "id": "uni_pieas",
+    "name": "PIEAS",
+    "slug": "pieas"
+  },
+  {
+    "id": "uni_air_university",
+    "name": "Air University",
+    "slug": "air-university"
+  },
+  {
+    "id": "uni_bahria_university",
+    "name": "Bahria University",
+    "slug": "bahria-university"
+  },
+  {
+    "id": "uni_ned_university",
+    "name": "NED University",
+    "slug": "ned-university"
+  },
+  {
+    "id": "uni_ecat",
+    "name": "TCAT",
+    "slug": "tcat"
+  },
+  {
+    "id": "uni_mdcat",
+    "name": "MDCAT",
+    "slug": "mdcat"
+  },
+  {
+    "id": "uni_nums",
+    "name": "NUMS",
+    "slug": "nums"
+  },
+  {
+    "id": "uni_etea",
+    "name": "ETEA",
+    "slug": "etea"
+  },
+  {
+    "id": "uni_nts_nat",
+    "name": "NTS NAT",
+    "slug": "nts-nat"
+  },
+  {
+    "id": "uni_usat_hec",
+    "name": "USAT (HEC)",
+    "slug": "usat-hec"
+  },
+  {
+    "id": "uni_aku",
+    "name": "AKU",
+    "slug": "aku"
+  },
+  {
+    "id": "uni_sat_43e22d",
+    "name": "SAT",
+    "slug": "sat"
+  },
+  {
+    "id": "uni_university_of_turbat_7ef322",
+    "name": "University of Turbat",
+    "slug": "university-of-turbat"
+  },
+  {
+    "id": "uni_bahauddin_zakariya_university_c65db4",
+    "name": "Bahauddin Zakariya University",
+    "slug": "bahauddin-zakariya-university"
+  },
+  {
+    "id": "uni_university_of_management_and_technology_b68be9",
+    "name": "University of Management and Technology",
+    "slug": "university-of-management-and-technology"
+  },
+  {
+    "id": "uni_sir_syed_university_8ce4d3",
+    "name": "Sir Syed University of Engineering and Technology",
+    "slug": "sir-syed-university"
+  },
+  {
+    "id": "uni_university_of_karachi_2cfd38",
+    "name": "University of Karachi",
+    "slug": "university-of-karachi"
+  },
+  {
+    "id": "uni_habib_university_fa4c14",
+    "name": "Habib University",
+    "slug": "habib-university"
+  },
+  {
+    "id": "uni_university_of_the_punjab_7d25f5",
+    "name": "University of the Punjab",
+    "slug": "university-of-the-punjab"
+  },
+  {
+    "id": "uni_sukkur_iba_7df290",
+    "name": "Sukkur IBA",
+    "slug": "sukkur-iba"
+  },
+  {
+    "id": "uni_muet_faddd7",
+    "name": "MUET",
+    "slug": "muet"
+  },
+  {
+    "id": "uni_kiet_d16342",
+    "name": "KIET",
+    "slug": "kiet"
+  },
+  {
+    "id": "uni_university_of_lahore_bd6206",
+    "name": "University of Lahore",
+    "slug": "university-of-lahore"
+  },
+  {
+    "id": "uni_iqra_university_bd28f9",
+    "name": "Iqra University",
+    "slug": "iqra-university"
+  },
+  {
+    "id": "uni_bnu_501547",
+    "name": "BNU",
+    "slug": "bnu"
+  },
+  {
+    "id": "uni_szabist_982281",
+    "name": "SZABIST",
+    "slug": "szabist"
+  },
+  {
+    "id": "uni_act_644b55",
+    "name": "ACT",
+    "slug": "act"
+  },
+  {
+    "id": "uni_ntu_91cba2",
+    "name": "NTU",
+    "slug": "ntu"
+  },
+  {
+    "id": "uni_sabs_university_3093e1",
+    "name": "SABS University",
+    "slug": "sabs-university"
+  },
+  {
+    "id": "uni_aror_university_b2be85",
+    "name": "Aror University",
+    "slug": "aror-university"
+  },
+  {
+    "id": "uni_gu_tech_dc9b62",
+    "name": "GU Tech",
+    "slug": "gu-tech"
+  },
+  {
+    "id": "uni_university_of_sindh_c3a38a",
+    "name": "University of Sindh",
+    "slug": "university-of-sindh"
+  },
+  {
+    "id": "uni_uajk_7705a0",
+    "name": "UAJK",
+    "slug": "uajk"
+  },
+  {
+    "id": "uni_sir_syed_case_1620ad",
+    "name": "Sir Syed CASE",
+    "slug": "sir-syed-case"
+  },
+  {
+    "id": "uni_ksbl_73da02",
+    "name": "KSBL",
+    "slug": "ksbl"
+  },
+  {
+    "id": "uni_iobm_ff2cdb",
+    "name": "IoBM",
+    "slug": "iobm"
+  },
+  {
+    "id": "uni_itu_96895d",
+    "name": "ITU",
+    "slug": "itu"
+  },
+  {
+    "id": "uni_cust_77b5d9",
+    "name": "CUST",
+    "slug": "cust"
+  },
+  {
+    "id": "uni_numl_5a1efa",
+    "name": "NUML",
+    "slug": "numl"
+  }
+]

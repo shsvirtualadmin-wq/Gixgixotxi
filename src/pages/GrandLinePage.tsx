@@ -1,3 +1,4 @@
+import { WeeklyArenaCalendar } from '@/components/arena/WeeklyArenaCalendar';
 import { arenaEvent } from '@/lib/arenaEvents';
 import { ArenaPodium } from '@/components/arena/ArenaPodium';
 import React, { useState, useEffect } from 'react';
@@ -285,6 +286,7 @@ export function GrandLinePage() {
             </div>
           </div>
         </section>
+        <WeeklyArenaCalendar tests={tests} now={nowMs} unavailable={loading || !!loadError} />
         <section className="sticky top-[calc(var(--nav-h,64px)+8px)] z-20 max-w-6xl mx-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xl p-3 sm:p-4">
           <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
             <div className="relative flex-1 min-w-0">
