@@ -1,3 +1,6 @@
+import { practiceQuestionQueries, drawDistinctPools } from '@/utils/practiceQuestionFilters';
+import { normalizeCorrectAnswer, gradeSelectedIndex, answeredQuestionIds } from '@/utils/practiceGrading';
+import { UET_ECAT_SCORING } from '@/constants/ecatScoring';
 import { resolveUniversityPaper } from '@/constants/universityTracks';
 import { fetchUniversities } from '@/services/universityMcqService';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
@@ -23,6 +26,8 @@ import { robustSaveDoc } from '@/lib/robustSave';
 import {
   findSubjectSlug,
   formatSubjectName,
+  findChapterSlug,
+  formatChapterName,
   getSubjectPoolCollection,
   isSubjectPoolSupported,
 } from '@/constants/taxonomy';
@@ -63,7 +68,7 @@ export const UNIVERSITY_MARKING_SCHEMES: Record<string, UniversityMarkingScheme>
   'lums': { id: 'lums', name: 'LUMS (SSE)', correctMarks: 1.0, negativeMarks: 0.0 },
   'ned': { id: 'ned', name: 'NED UET', correctMarks: 1.0, negativeMarks: 0.0 },
   'mdcat': { id: 'mdcat', name: 'MDCAT (PMDC)', correctMarks: 1.0, negativeMarks: 0.0 },
-  'ecat': { id: 'ecat', name: 'UET ECAT', correctMarks: 4.0, negativeMarks: -1.0 },
+  'ecat': { id: 'ecat', name: 'UET ECAT', correctMarks: UET_ECAT_SCORING.correctMarks, negativeMarks: UET_ECAT_SCORING.wrongPenalty },
   'default': { id: 'default', name: 'Standard Drill', correctMarks: 1.0, negativeMarks: 0.0 },
 };
 
@@ -115,71 +120,7 @@ export function shuffleOptions(options: string[]): {
   };
 }
 
-/**
- * Normalizes any format of correct answer (index 0..3, letter 'A'..'D', or exact option text)
- * to a standardized zero-based index and trimmed option text.
- */
-export function normalizeCorrectAnswer(
-  rawCorrect: unknown,
-  options: string[]
-): { correctIndex: number; correctText: string } | null {
-  if (!Array.isArray(options) || options.length < 2) return null;
-
-  // 1. Direct number index (0 <= idx < options.length)
-  if (typeof rawCorrect === 'number' && Number.isInteger(rawCorrect)) {
-    if (rawCorrect >= 0 && rawCorrect < options.length) {
-      return {
-        correctIndex: rawCorrect,
-        correctText: String(options[rawCorrect] || '').trim(),
-      };
-    }
-  }
-
-  // 2. String representation
-  if (typeof rawCorrect === 'string') {
-    const trimmed = rawCorrect.trim();
-    if (!trimmed) return null;
-
-    // Check if it's a numeric string e.g. "0", "1", "2", "3" that isn't one of the options
-    const asNum = Number(trimmed);
-    if (
-      !isNaN(asNum) &&
-      Number.isInteger(asNum) &&
-      asNum >= 0 &&
-      asNum < options.length &&
-      !options.includes(trimmed)
-    ) {
-      return {
-        correctIndex: asNum,
-        correctText: String(options[asNum] || '').trim(),
-      };
-    }
-
-    // Check letter e.g. "A", "B", "C", "D"
-    const upper = trimmed.toUpperCase();
-    const letterMap: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
-    if (letterMap[upper] !== undefined && letterMap[upper] < options.length && !options.includes(trimmed)) {
-      const idx = letterMap[upper];
-      return {
-        correctIndex: idx,
-        correctText: String(options[idx] || '').trim(),
-      };
-    }
-
-    // Check exact text matching one of the options
-    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-    const targetNorm = norm(trimmed);
-    const textIdx = options.findIndex((opt) => norm(String(opt || '')) === targetNorm);
-    if (textIdx !== -1) {
-      return {
-        correctIndex: textIdx,
-        correctText: String(options[textIdx] || '').trim(),
-      };
-    }
-  }
-
-  return null;
-}
+export { normalizeCorrectAnswer } from '@/utils/practiceGrading';
 
 function buildGuestAttemptHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
@@ -490,52 +431,25 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
   }
 
   // ─── 0. CLOUDFLARE D1 UNIVERSITY MCQ BANK (LAZY FETCH) ──────────────────────
-  const isAllLikeFilter = (val?: string | null): boolean => {
-    const v = String(val || '').trim().toLowerCase();
-    return (
-      !v ||
-      v === 'all' ||
-      v === 'all subjects' ||
-      v === 'all topics' ||
-      v === 'any' ||
-      v === 'general' ||
-      v === 'mixed' ||
-      v === 'standard sprint'
-    );
-  };
   let d1ApiError: Error | null = null;
   try {
-    // Sample across the whole matching bank, not just the newest upload.
-    const qs = new URLSearchParams({ sampling: 'fresh' });
-    if (attempt.university && !isAllLikeFilter(attempt.university)) {
-      qs.set('university', attempt.university);
-    }
-    if (attempt.subject && !isAllLikeFilter(attempt.subject)) {
-      qs.set('subject', attempt.subject);
-    }
-    if (attempt.chapter && !isAllLikeFilter(attempt.chapter)) {
-      qs.set('topic', attempt.chapter);
-    }
-    qs.set('limit', String(Math.max(needed * 2, 50)));
-
-    const d1Resp = await fetch(`/api/mcqs?${qs.toString()}`, { cache: 'no-store' });
-    if (!d1Resp.ok) {
-      const errBody = await d1Resp.json().catch(() => ({}));
-      d1ApiError = new Error(
-        String(errBody?.error || `Question bank returned HTTP ${d1Resp.status}. Please retry.`)
-      );
-    } else {
-      const d1Data = await d1Resp.json();
-      let d1Rows: any[] = Array.isArray(d1Data?.mcqs) ? d1Data.mcqs : [];
-
-      const distinct = [...new Map(d1Rows.map(row => [String(row.id || ''),row])).values()].filter(row => row.id);
-      if (distinct.length >= needed) {
-        return mapD1AttemptRows(shuffleArray(distinct).slice(0, needed), attempt);
-      }
-      if (!import.meta.env.DEV || qs.has('university') || qs.has('topic')) {
-        throw new Error(`Only ${distinct.length} of ${needed} requested questions are available in the selected bank. Choose fewer questions or another topic.`);
-      }
-    }
+    // Exact chapter filters are resolved only from this attempt; never from a later UI selection.
+    const queries = practiceQuestionQueries(attempt, needed, formatSubjectName, chapter => {
+      const canonical = findChapterSlug(attempt.subject || '', chapter);
+      return !attempt.chapters?.length && canonical === chapter ? formatChapterName(attempt.subject || '', chapter) : chapter;
+    });
+    const pools = await Promise.all(queries.map(async scoped => {
+      const response = await fetch(`/api/mcqs?${scoped.toString()}`, { cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (data.storageComplete === false) throw new Error('A connected question store is unavailable. Please retry.');
+      if (!response.ok) throw new Error(String(data?.error || `Question bank returned HTTP ${response.status}. Please retry.`));
+      const rows: any[] = Array.isArray(data?.mcqs) ? data.mcqs : [];
+      if (scoped.has('topic') && rows.length === 0) throw new Error(`No questions available for ${scoped.get('topic')} with this filter.`);
+      return shuffleArray(rows);
+    }));
+    const distinct = drawDistinctPools(pools, needed);
+    if (distinct.length >= needed) return mapD1AttemptRows(shuffleArray(distinct), attempt);
+    throw new Error(`Only ${distinct.length} of ${needed} requested questions are available in the selected bank. Choose fewer questions or another topic.`);
   } catch (d1FetchErr: any) {
     d1ApiError =
       d1FetchErr instanceof Error
@@ -543,7 +457,7 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
         : new Error('Unable to reach the question bank. Please retry.');
     console.warn('[testEngine] D1 /api/mcqs fetch note:', d1FetchErr);
   }
-  if (d1ApiError && !import.meta.env.DEV) {
+  if (d1ApiError && (!import.meta.env.DEV || attempt.mode === 'drill')) {
     throw d1ApiError;
   }
 
@@ -994,26 +908,14 @@ export async function submitAttempt(
     }
 
     let isCorrect = false;
+    const graded = gradeSelectedIndex(selectedShuffledIndex, correctOriginalIndex, currentOptions.length, q.optionMapping);
 
-    if (selectedShuffledIndex === undefined || selectedShuffledIndex === null) {
+    if (graded === null) {
       unansweredCount += 1;
     } else {
       chapterAcc[chSlug].total += 1;
 
-      const studentChosenText = currentOptions[selectedShuffledIndex];
-      const origChoice = Array.isArray(q.optionMapping)
-        ? q.optionMapping[selectedShuffledIndex]
-        : selectedShuffledIndex;
-
-      // Triple verification: by shuffled index, by original index, and by exact option text
-      const isIndexMatch = selectedShuffledIndex === correctInShuffledOrder;
-      const isOrigIndexMatch = origChoice === correctOriginalIndex;
-      const isTextMatch =
-        Boolean(studentChosenText) &&
-        Boolean(correctOptionText) &&
-        studentChosenText.trim().toLowerCase() === correctOptionText.trim().toLowerCase();
-
-      if (isIndexMatch || isOrigIndexMatch || isTextMatch) {
+      if (graded) {
         correctCount += 1;
         chapterAcc[chSlug].correct += 1;
         isCorrect = true;
@@ -1045,6 +947,7 @@ export async function submitAttempt(
 
   const pktDateKey = getPKTDateKey();
   const answeredCount = correctCount + wrongCount;
+  const answeredIds = answeredQuestionIds(questions, userAnswers);
 
   if (isGuestSession) {
     // Guest accounts persist attempts, chapterStats, streak, and progress in D1 via `/api/auth/guest/attempts`
@@ -1095,6 +998,7 @@ export async function submitAttempt(
       body: JSON.stringify({
         uid,
         dateKey: pktDateKey,
+        attemptId,
         practiceAttemptsDelta: 1,
         completedTestsDelta: 1,
         questionsSolvedDelta: answeredCount,
@@ -1102,12 +1006,14 @@ export async function submitAttempt(
     }).catch(() => {});
 
     recordCompletedPracticeForStreak(uid, {
-      mcqsSolved: answeredCount || totalQuestions,
+      mcqsSolved: answeredCount,
+      attemptId,
       completedAt: new Date().toISOString(),
       source: 'practice',
       skipApiRecord: true,
       skipFirestoreActivity: true,
     });
+    if (answeredIds.length > 0) void trackStreakBatch('mcq', answeredIds).catch(() => {});
 
     return {
       score,
@@ -1186,6 +1092,7 @@ export async function submitAttempt(
       body: JSON.stringify({
         uid,
         dateKey: pktDateKey,
+        attemptId,
         practiceAttemptsDelta: 1,
         completedTestsDelta: 1,
         questionsSolvedDelta: answeredCount,
@@ -1210,7 +1117,8 @@ export async function submitAttempt(
   }
 
   recordCompletedPracticeForStreak(uid, {
-    mcqsSolved: answeredCount || totalQuestions,
+    mcqsSolved: answeredCount,
+      attemptId,
     completedAt: new Date().toISOString(),
     source: 'practice',
     skipApiRecord: true,
@@ -1219,13 +1127,6 @@ export async function submitAttempt(
 
   // Track answered MCQs atomically in Boardly Streak (idempotent by question ID, capped at 5/day)
   try {
-    const answeredIds: string[] = [];
-    for (let idx = 0; idx < questions.length; idx++) {
-      const sel = userAnswers[String(idx)];
-      if (sel !== undefined && sel !== null) {
-        answeredIds.push(String(questions[idx]?.id || `${attemptId}:${idx}`));
-      }
-    }
     if (answeredIds.length > 0) {
       void trackStreakBatch('mcq', answeredIds).catch(() => {});
     }
@@ -1233,29 +1134,10 @@ export async function submitAttempt(
     // Streak tracking must never break test submission
   }
 
-  // 4. Update user streak
-  try {
-    const userDocRef = doc(db, 'users', uid);
-    const userSnap = await getDoc(userDocRef);
-    if (userSnap.exists()) {
-      const udata = userSnap.data();
-      const lastActive = udata.lastActiveDate as string | undefined;
-      const prevStreak = Number(udata.streak ?? 0);
-
-      let newStreak = prevStreak;
-      if (lastActive !== pktDateKey) {
-        newStreak = prevStreak + 1;
-      }
-
-      await updateDoc(userDocRef, {
-        streak: newStreak,
-        lastActiveDate: pktDateKey,
-        ...(answeredCount > 0 ? { totalQuestionsSolved: increment(answeredCount) } : {}),
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (streakErr) {
-    console.warn('[testEngine] Streak update notice:', streakErr);
+  // The streak engine owns streak state. Only increment actual solved profile count.
+  if (answeredCount > 0) {
+    await updateDoc(doc(db, 'users', uid), { totalQuestionsSolved: increment(answeredCount), updatedAt: serverTimestamp() })
+      .catch(err => console.warn('[testEngine] Failed to update solved count:', err));
   }
 
   // 5. Compact write for seen questions to Firestore at test completion
@@ -1500,22 +1382,11 @@ export async function regradeAttempt(attemptId: string): Promise<AttemptDoc> {
     }
 
     let isCorrect = false;
-    if (selectedShuffledIndex === undefined || selectedShuffledIndex === null) {
+    const graded = gradeSelectedIndex(selectedShuffledIndex, correctOriginalIndex, currentOptions.length, q.optionMapping);
+    if (graded === null) {
       unansweredCount += 1;
     } else {
-      const studentChosenText = currentOptions[selectedShuffledIndex];
-      const origChoice = Array.isArray(q.optionMapping)
-        ? q.optionMapping[selectedShuffledIndex]
-        : selectedShuffledIndex;
-
-      const isIndexMatch = selectedShuffledIndex === correctInShuffledOrder;
-      const isOrigIndexMatch = origChoice === correctOriginalIndex;
-      const isTextMatch =
-        Boolean(studentChosenText) &&
-        Boolean(correctOptionText) &&
-        studentChosenText.trim().toLowerCase() === correctOptionText.trim().toLowerCase();
-
-      if (isIndexMatch || isOrigIndexMatch || isTextMatch) {
+      if (graded) {
         correctCount += 1;
         isCorrect = true;
         earnedMarks += sectionConfig.correctMarks;

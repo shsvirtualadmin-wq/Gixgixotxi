@@ -1,5 +1,6 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { MDCAT_SCORE, SAT_SCORE, boundedTarget, type ScoreBounds } from '@/constants/entryTestScoreScales';
 
 export type StudyToolId =
   | 'formula_sheet'
@@ -131,10 +132,12 @@ export interface TargetTestOption {
   fullName: string;
   maxScore: number;
   defaultTarget: number;
+  minScore?: number;
+  scoreStep?: number;
 }
 
 export const TARGET_TEST_OPTIONS: readonly TargetTestOption[] = [
-  { id: 'MDCAT', label: 'MDCAT', fullName: 'Medical & Dental College Admission Test', maxScore: 200, defaultTarget: 185 },
+  { id: 'MDCAT', label: 'MDCAT', fullName: 'Medical & Dental College Admission Test', maxScore: MDCAT_SCORE.max, defaultTarget: Math.ceil(185 * MDCAT_SCORE.max / 200) },
   { id: 'ECAT', label: 'ECAT', fullName: 'Engineering College Admission Test (UET)', maxScore: 400, defaultTarget: 320 },
   { id: 'NUST NET', label: 'NUST NET', fullName: 'NUST Entry Test (Engineering / CS / Business)', maxScore: 200, defaultTarget: 165 },
   { id: 'FAST-NUCES', label: 'FAST-NUCES', fullName: 'FAST National University Admission Test', maxScore: 100, defaultTarget: 82 },
@@ -144,8 +147,24 @@ export const TARGET_TEST_OPTIONS: readonly TargetTestOption[] = [
   { id: 'NUMS', label: 'NUMS', fullName: 'National University of Medical Sciences', maxScore: 150, defaultTarget: 138 },
   { id: 'ETEA', label: 'ETEA', fullName: 'Educational Testing & Evaluation Agency (KPK)', maxScore: 200, defaultTarget: 175 },
   { id: 'FBISE', label: 'FBISE', fullName: 'Federal Board (Matric / HSSC)', maxScore: 1100, defaultTarget: 990 },
-  { id: 'SAT', label: 'SAT', fullName: 'Digital SAT (LUMS / IBA / Abroad)', maxScore: 1600, defaultTarget: 1450 },
+  { id: 'SAT', label: 'SAT', fullName: 'Digital SAT (LUMS / IBA / Abroad)', maxScore: SAT_SCORE.max, defaultTarget: 1450, minScore: SAT_SCORE.min, scoreStep: SAT_SCORE.step },
 ] as const;
+
+export function targetTestBounds(primaryTest: string, maxScore: number): ScoreBounds {
+  const option = TARGET_TEST_OPTIONS.find((test) => test.id === primaryTest);
+  return { min: option?.minScore ?? 1, max: option?.maxScore ?? maxScore, step: option?.scoreStep ?? 1 };
+}
+
+/** Keep each user's goal valid under the canonical scale. Legacy MDCAT 200-mark
+ * goals retain their percentage ambition when read (no bulk data migration). */
+export function normalizeTargetTest(prefs: TargetTestPrefs): TargetTestPrefs {
+  const option = TARGET_TEST_OPTIONS.find((test) => test.id === prefs.primaryTest);
+  if (!option) return prefs;
+  const bounds = targetTestBounds(option.id, option.maxScore);
+  const target = option.id === 'MDCAT' && prefs.maxScore === 200 && Number.isFinite(prefs.targetScore)
+    ? prefs.targetScore / 200 * bounds.max : prefs.targetScore;
+  return { ...prefs, maxScore: bounds.max, targetScore: boundedTarget(target, bounds, option.defaultTarget) };
+}
 
 export const PAKISTAN_BOARDS: readonly string[] = [
   'FBISE (Federal Board)',
@@ -368,13 +387,13 @@ export function mergeWithDefaults(raw: Partial<StudentCustomizePrefs> | null | u
       ...(raw.notesFiles || {}),
       files: Array.isArray(raw.notesFiles?.files) ? raw.notesFiles.files : base.notesFiles.files,
     },
-    targetTest: {
+    targetTest: normalizeTargetTest({
       ...base.targetTest,
       ...(raw.targetTest || {}),
       universities: Array.isArray(raw.targetTest?.universities)
         ? raw.targetTest.universities
         : base.targetTest.universities,
-    },
+    }),
     regionBoard: {
       ...base.regionBoard,
       ...(raw.regionBoard || {}),
@@ -452,6 +471,7 @@ export async function saveCustomizePrefs(
 ): Promise<boolean> {
   const stamped: StudentCustomizePrefs = {
     ...prefs,
+    targetTest: normalizeTargetTest(prefs.targetTest),
     updatedAt: new Date().toISOString(),
   };
   const local = writeLocalCustomizePrefs(uid, stamped);

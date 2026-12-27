@@ -2277,7 +2277,7 @@ export async function fetchUsersPaginated(options?: {
       const guests: any[] = [];
       let offset: number | null = 0;
       do {
-        const res = await fetchAdminJsonWithRetry<{ok?:boolean;guests?:any[];nextOffset?:number|null}>(`/api/auth/guests?offset=${offset}`);
+        const res: Awaited<ReturnType<typeof fetchAdminJsonWithRetry<{ok?:boolean;guests?:any[];nextOffset?:number|null}>>> = await fetchAdminJsonWithRetry<{ok?:boolean;guests?:any[];nextOffset?:number|null}>(`/api/auth/guests?offset=${offset}`);
         if (!res.ok || !Array.isArray(res.data?.guests)) throw new Error(res.errorMessage || 'Guest directory could not be loaded.');
         guests.push(...res.data.guests);
         const next: number | null = res.data.nextOffset ?? null;
@@ -3380,7 +3380,7 @@ export async function previewResetUsers(): Promise<UserResetPreview> {
 
     const role = String(data.role || '').toLowerCase().replace(/[ _-]/g, '');
     if ((currentUid && d.id === currentUid) || role === 'superadmin' ||
-        data.isSuperAdmin === true || (data as any).superAdmin === true) {
+        data.isSuperAdmin === true || data.superAdmin === true) {
       superadminsKept.push(item);
     } else {
       usersToDelete.push(item);
@@ -3653,8 +3653,8 @@ async function fetchAllAdminDocs(collectionName: string, filters: QueryConstrain
   let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
   const pageSize = 200;
   for (;;) {
-    const constraints = [...filters, orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
-    const page = await getDocsWithTimeoutAndRetry(query(collection(db, collectionName), ...constraints), label, 8000);
+    const constraints: QueryConstraint[] = [...filters, orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
+    const page: QuerySnapshot<DocumentData> = await getDocsWithTimeoutAndRetry(query(collection(db, collectionName), ...constraints), label, 8000);
     docs.push(...page.docs);
     if (page.size < pageSize) return {docs};
     cursor = page.docs[page.docs.length - 1];

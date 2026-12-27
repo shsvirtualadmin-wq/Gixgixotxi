@@ -1074,7 +1074,7 @@ export async function fetchRankedPublicCrews(
     if (b.score !== a.score) return b.score - a.score;
     if (b.weeklyMcqs !== a.weeklyMcqs) return b.weeklyMcqs - a.weeklyMcqs;
     if (b.streak !== a.streak) return b.streak - a.streak;
-    return b.createdAtMs - a.createdAtMs;
+    return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
   });
 
   return list.map((c, idx) => ({
@@ -1762,7 +1762,7 @@ export async function sendCrewChatMessage(params: {
   );
 
   const mediaKind: MediaPreviewKind | null = media
-    ? ((media.kind === 'photo' ? 'image' : media.kind) as MediaPreviewKind)
+    ? media.kind
     : gif
     ? 'gif'
     : null;
@@ -2023,7 +2023,7 @@ export function subscribeUserCrewGifs(
     q,
     (snap) => {
       const list: CrewGifPayload[] = snap.docs
-        .map((d) => {
+        .map((d): CrewGifPayload | null => {
           const data = d.data() as Record<string, any>;
           if (data.kind === 'file' && typeof data.url === 'string') {
             return {

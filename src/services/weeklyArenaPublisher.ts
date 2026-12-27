@@ -1,3 +1,4 @@
+import { mcqOptionIdentity } from '../../shared/mcqOptionIdentity.js';
 import { api } from '@/lib/api';
 import { fetchUniversityTopics, fetchMcqs } from '@/services/universityMcqService';
 import { buildPaperDraws, paperKey, findPaperSection, type PaperBankSubject } from '@/constants/universityTracks';
@@ -15,7 +16,7 @@ function convert(items:D1McqRow[],bank:WeeklyBank) {
     const choices=[q.option_a,q.option_b,q.option_c,q.option_d].map(x=>String(x??'').trim());
     const key='ABCD'.indexOf(String(q.correct_answer??'').trim().toUpperCase());
     const stem=canonical(String(q.question??''));
-    if(q.university_id!==bank.id||!q.id||!stem||q.question.length>2000||unique.has(stem)||ids.has(q.id)||choices.some(x=>!x||x.length>500)||new Set(choices.map(canonical)).size!==4||key<0)return [];
+    if(q.university_id!==bank.id||!q.id||!stem||q.question.length>2000||unique.has(stem)||ids.has(q.id)||choices.some(x=>!x||x.length>500)||new Set(choices.map(mcqOptionIdentity)).size!==4||key<0)return [];
     unique.add(stem);ids.add(q.id);
     return [{id:q.id,universityId:bank.id,question:q.question,options:choices,correctIndex:key,explanation:(q.explanation??'').slice(0,2000),topic:`${q.subject} · ${q.topic}`.slice(0,120),difficulty:q.difficulty}];
   });

@@ -12,6 +12,8 @@ import {
   limit,
   runTransaction,
   serverTimestamp,
+  type DocumentData,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import type { KobanRequest, WalletLedgerEntry } from '@/types';
@@ -105,7 +107,7 @@ export async function fetchKobanRequests(statusFilter = 'all'): Promise<KobanReq
         ? query(colRef, where('status', '==', statusFilter), limit(100))
         : query(colRef, limit(100));
 
-    const snap = await new Promise<Awaited<ReturnType<typeof getDocs>>>((resolve, reject) => {
+    const snap = await new Promise<QuerySnapshot<DocumentData>>((resolve, reject) => {
       const timer = setTimeout(() => {
         const err: any = new Error('Timed out loading Koban requests after 10 seconds');
         err.code = 'DEADLINE_EXCEEDED';
