@@ -1,4 +1,4 @@
-import banks from "../shared/weeklyArenaBanks.json" with { type: "json" };
+import banks from "../shared/weeklyArenaBanks.json";
 import { weeklyArenaWindow } from '../shared/weeklyArenaDates.js';
 import { ensureRegistrationTables } from './grandLineRegistration.js';
 const min = 60_000;
