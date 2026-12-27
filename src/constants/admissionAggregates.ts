@@ -1,8 +1,13 @@
+import { MDCAT_SCORE, SAT_SCORE, isValidDiscreteScore } from './entryTestScoreScales.ts';
+
 export type ScoreScale = Readonly<{
   max: number;
   min: number;
   kind: 'marks' | 'percentage' | 'percentile' | 'scaled';
   source: string;
+  /** False for assessed components such as creative portfolios and academic PAS. */
+  isEntryTest: boolean;
+  step?: number;
 }>;
 export type Criterion = [label: string, weight: number, scale?: ScoreScale];
 export interface AdmissionRoute {
@@ -21,13 +26,13 @@ const ssc = 'Matric / SSC or equivalent';
 const hssc = 'HSSC or equivalent';
 const first = 'HSSC Part I';
 const oLevel = 'O Level IBCC equivalence';
-const scoreScale = (max: number, kind: ScoreScale['kind'], source: string, min = 0): ScoreScale => ({ max, min, kind, source });
+const scoreScale = (max: number, kind: ScoreScale['kind'], source: string, min = 0, step?: number, isEntryTest = true): ScoreScale => ({ max, min, kind, source, step, isEntryTest });
 
 // Use the scale of the result used for merit, not merely the number of questions.
 const net = scoreScale(200, 'marks', 'https://nust.edu.pk/faq-category/ug-admission');
 const ecat = scoreScale(400, 'marks', 'https://admission.uet.edu.pk/faqs/');
 const act = scoreScale(36, 'scaled', 'https://www.act.org/content/act/en/products-and-services/the-act/scores/understanding-your-scores.html', 1);
-const sat = scoreScale(1600, 'scaled', 'https://satsuite.collegeboard.org/sat/scores/understanding-scores', 400);
+const sat = scoreScale(SAT_SCORE.max, 'scaled', 'https://satsuite.collegeboard.org/sat/scores/understanding-scores', SAT_SCORE.min, SAT_SCORE.step);
 const fast = scoreScale(100, 'percentage', 'https://nu.edu.pk/Admissions/TestPattern');
 const giki = scoreScale(100, 'percentage', 'https://giki.edu.pk/admissions/admissions-undergraduates/admission-selection/');
 const nat = scoreScale(100, 'percentage', 'https://lahore.comsats.edu.pk/new/frequently-asked-questions');
@@ -36,9 +41,9 @@ const pieas = scoreScale(100, 'percentile', 'https://admissions.pieas.edu.pk/Adm
 const air = scoreScale(100, 'percentage', 'https://aack.au.edu.pk/pages/Admission/adm_faq.aspx');
 const buet = scoreScale(100, 'marks', 'https://www.bahria.edu.pk/page/PageTemplate4?WebsiteID=1&pageContentId=4663');
 const ned = scoreScale(100, 'percentage', 'https://www.neduet.edu.pk/admission');
-const mdcat = scoreScale(180, 'marks', 'https://pmdc.pk/Documents/Others/Public%20Notice%20Regarding%20Opening%20of%20Online%20Registration%20Portal%20for%20MDCAT-2026.pdf#page=3');
+const mdcat = scoreScale(MDCAT_SCORE.max, 'marks', 'https://pmdc.pk/Documents/Others/Public%20Notice%20Regarding%20Opening%20of%20Online%20Registration%20Portal%20for%20MDCAT-2026.pdf#page=3', MDCAT_SCORE.min, MDCAT_SCORE.step);
 const nums = scoreScale(100, 'percentage', 'https://numspak.edu.pk/news-detail/centralized-admissions-mbbs-bds-session-2026-27');
-const assessedPercent = (source: string) => scoreScale(100, 'percentage', source);
+const assessedPercent = (source: string) => scoreScale(100, 'percentage', source, 0, undefined, false);
 const cuiNotice = 'https://ww2.comsats.edu.pk/QEC/downloads/Notification%202323%20CUI%20UG%20Admission%20Merit%20Criteria.pdf';
 const route = (label: string, ...criteria: Criterion[]): AdmissionRoute => ({ label, criteria });
 
@@ -112,7 +117,7 @@ export const admissionTracks: Record<string, AdmissionTrack> = {
     name: 'Bahria University', source: 'https://www.bahria.edu.pk/content/Downloads/424a2350-5ce2-4933-843e-7753af99b17e.pdf',
     routes: [
       route('General undergraduate · BUET', [ssc, 10], [hssc, 30], ['BUET', 60, buet]),
-      route('General undergraduate · approved ETS score', [ssc, 10], [hssc, 30], ['Approved ETS result', 60, assessedPercent('https://www.bahria.edu.pk/content/Downloads/424a2350-5ce2-4933-843e-7753af99b17e.pdf')]),
+      route('General undergraduate · approved ETS score', [ssc, 10], [hssc, 30], ['Approved ETS result', 60, scoreScale(100, 'percentage', 'https://www.bahria.edu.pk/content/Downloads/424a2350-5ce2-4933-843e-7753af99b17e.pdf')]),
     ],
   },
   'ned-university': {
@@ -170,6 +175,16 @@ export const admissionTracks: Record<string, AdmissionTrack> = {
   },
 };
 
+export function entryTestCriterionIndex(route: AdmissionRoute): number {
+  return route.criteria.findIndex(([, , scale]) => scale?.isEntryTest === true);
+}
+
+export function noComparableMeritHint(route: AdmissionRoute): string {
+  return entryTestCriterionIndex(route) >= 0
+    ? 'Set a personal target above to calculate the score you need.'
+    : 'This route uses academic marks only; check the official requirements for selection.';
+}
+
 export function weightedPoints(score: string, total: string, weight: number): number | null {
   if (!score.trim() || !total.trim()) return null;
   const earned = Number(score);
@@ -182,5 +197,6 @@ export function weightedPoints(score: string, total: string, weight: number): nu
 export function criterionPoints(criterion: Criterion, score: string, schoolTotal: string): number | null {
   const [, weight, scale] = criterion;
   if (scale && Number(score) < scale.min) return null;
+  if (scale?.step !== undefined && !isValidDiscreteScore(Number(score), { min: scale.min, max: scale.max, step: scale.step })) return null;
   return weightedPoints(score, scale ? String(scale.max) : schoolTotal, weight);
 }

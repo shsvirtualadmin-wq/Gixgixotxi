@@ -366,7 +366,7 @@ export function normalizeCorrectLetter(
     const optObj = Array.isArray(options)
       ? { a: options[0], b: options[1], c: options[2], d: options[3] }
       : options;
-    const norm = (s?: string) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const norm = (s?: string) => String(s || '').trim().replace(/\s+/g, ' ');
     const target = norm(str);
     if (target) {
       if (norm(optObj.a) === target) return 'A';
