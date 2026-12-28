@@ -25,23 +25,32 @@ const control =
 const panel =
   'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7';
 
-function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }) {
-  const [scores, setScores] = useState(() =>
-    route.criteria.map(() => ({ earned: '', total: '' })),
-  );
+type ScoreDraft = {
+  scores: { earned: string; total: string }[];
+  target: string;
+};
+
+function ScoreForm({ route, trackId, draft, onChange }: {
+  route: AdmissionRoute;
+  trackId: string;
+  draft?: ScoreDraft;
+  onChange: (next: ScoreDraft) => void;
+}) {
+  const { scores, target } = draft ?? {
+    scores: route.criteria.map(() => ({ earned: '', total: '' })),
+    target: '',
+  };
   const points = scores.map(({ earned, total }, i) =>
     criterionPoints(route.criteria[i], earned, total),
   );
-  const [target, setTarget] = useState('');
   const goal = targetScore(route, points, Number(target));
   const hasEntryTest = entryTestCriterionIndex(route) >= 0;
   const complete = points.every((p) => p !== null);
   function update(index: number, field: 'earned' | 'total', value: string) {
-    setScores((previous) =>
-      previous.map((row, i) =>
-        i === index ? { ...row, [field]: value } : row,
-      ),
-    );
+    onChange({
+      target,
+      scores: scores.map((row, i) => i === index ? { ...row, [field]: value } : row),
+    });
   }
   return (
     <div className="grid gap-4 md:grid-cols-[3fr_2fr] md:items-start">
@@ -50,8 +59,7 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
         <div className="flex items-center justify-between gap-3 text-sm">
           <span role="status">{points.filter(p => p !== null).length} of {points.length} scores complete</span>
           <button type="button" className="min-h-11 font-semibold underline" onClick={() => {
-            setScores(route.criteria.map(() => ({ earned: '', total: '' })));
-            setTarget('');
+            onChange({ scores: route.criteria.map(() => ({ earned: '', total: '' })), target: '' });
           }}>Clear scores</button>
         </div>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
@@ -200,7 +208,7 @@ function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }
                 step="any"
                 placeholder="Optional"
                 value={target}
-                onChange={(e) => setTarget(e.target.value)}
+                onChange={(e) => onChange({ scores, target: e.target.value })}
               />
             </label>
             <p className="mt-2 text-[var(--text-muted)]">
@@ -350,6 +358,8 @@ const subtitles: Record<string, string> = {
 };
 export default function AggregateCalculatorPage() {
   const [params, setParams] = useSearchParams();
+  // Keep marks in memory only, isolated by university and admission route.
+  const [drafts, setDrafts] = useState<Record<string, ScoreDraft>>({});
   const [query, setQuery] = useState('');
   const id = params.get('track') || '';
   const trackId = Object.hasOwn(admissionTracks, id) ? id : '';
@@ -460,6 +470,7 @@ export default function AggregateCalculatorPage() {
       (entry) => slugifySegment(entry.label) === params.get('route'),
     ) ?? 0,
   );
+  const draftKey = trackId + ':' + routeIndex;
   const route = track.routes?.[routeIndex];
   function setRouteIndex(index: number) {
     const option = track.routes?.[index];
@@ -556,7 +567,13 @@ export default function AggregateCalculatorPage() {
               </a>
             </section>
             {route && (
-              <ScoreForm trackId={trackId} key={trackId + ':' + routeIndex} route={route} />
+              <ScoreForm
+                key={draftKey}
+                trackId={trackId}
+                route={route}
+                draft={drafts[draftKey]}
+                onChange={(next) => setDrafts((prev) => ({ ...prev, [draftKey]: next }))}
+              />
             )}
             <p className="pb-4 text-sm text-[var(--text-muted)]">
               Free, no account required. Your marks stay in this browser tab.

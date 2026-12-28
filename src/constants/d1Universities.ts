@@ -1,6 +1,6 @@
 export const AKU_CREST_URL = '/pdf-bank-logos/aku.png';
 
-export type UniversityBankCategory = 'Engineering & CS' | 'Medical' | 'Business & General' | 'National Test' | 'English Proficiency';
+export type UniversityBankCategory = 'Engineering & CS' | 'Medical' | 'Business & General' | 'National Test' | 'English Proficiency' | 'General';
 
 export interface D1UniversitySeed {
   id: string;
@@ -306,6 +306,34 @@ const universityBankCategories = new Map<string, UniversityBankCategory>([
   ...PRE_SEEDED_UNIVERSITIES.map(({ slug, category }) => [slug, category] as const),
   ['tcat', 'Engineering & CS'],
   ['ielts', 'English Proficiency'],
+  ['muet', 'Engineering & CS'],
+  ['sir-syed-university', 'Engineering & CS'],
+  ['sir-syed-case', 'Engineering & CS'],
+  ['uajk', 'Engineering & CS'],
+  ['cust', 'Engineering & CS'],
+  ['itu', 'Engineering & CS'],
+  ['ntu', 'Engineering & CS'],
+  ['gu-tech', 'Engineering & CS'],
+  ['kiet', 'Engineering & CS'],
+  ['iobm', 'Business & General'],
+  ['szabist', 'Business & General'],
+  ['sukkur-iba', 'Business & General'],
+  ['ksbl', 'Business & General'],
+  ['act', 'National Test'],
+  ['university-of-turbat', 'General'],
+  ['university-of-sindh', 'General'],
+  ['university-of-lahore', 'General'],
+  ['aror-university', 'General'],
+  ['university-of-management-and-technology', 'General'],
+  ['habib-university', 'General'],
+  ['university-of-karachi', 'General'],
+  ['university-of-the-punjab', 'General'],
+  ['bahauddin-zakariya-university', 'General'],
+  ['iqra-university', 'General'],
+  ['bnu', 'General'],
+  ['numl', 'General'],
+  ['sabs-university', 'General'],
+  ['sir-syed-university-of-engineering-and-technology', 'Engineering & CS'],
 ]);
 
 export function getUniversityBankCategory(slug: string): UniversityBankCategory | undefined {

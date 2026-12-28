@@ -5,9 +5,14 @@ import { findUniversityCriteria } from '../src/constants/universityCriteria.ts';
 import { resolveUniversityPaper, restrictPaperTopics } from '../src/constants/universityTracks.ts';
 import { computeLiveTestStats, gradeUniversityQuestions, resolveUniversityFullName } from '../src/components/test/configureTestHelpers.ts';
 
-test('all live bank identities have a category, including TCAT and IELTS', () => {
-  const currentSlugs = [...PRE_SEEDED_UNIVERSITIES.map(({ slug }) => slug === 'ecat' ? 'tcat' : slug), 'ielts'];
-  assert.equal(new Set(currentSlugs).size, 22);
+test('all 49 dashboard banks have a category', () => {
+  const currentSlugs = [...PRE_SEEDED_UNIVERSITIES.map(({ slug }) => slug === 'ecat' ? 'tcat' : slug), 'ielts',
+    'muet', 'sir-syed-university', 'sir-syed-case', 'uajk', 'cust', 'itu', 'ntu', 'gu-tech', 'kiet',
+    'iobm', 'szabist', 'sukkur-iba', 'ksbl',
+    'act',
+    'university-of-turbat', 'university-of-sindh', 'university-of-lahore', 'aror-university', 'university-of-management-and-technology', 'habib-university', 'university-of-karachi', 'university-of-the-punjab', 'bahauddin-zakariya-university', 'iqra-university', 'bnu', 'numl', 'sabs-university',
+  ];
+  assert.equal(new Set(currentSlugs).size, 49);
   assert.ok(currentSlugs.every((slug) => getUniversityBankCategory(slug)));
   assert.equal(getUniversityBankCategory('tcat'), 'Engineering & CS');
   assert.equal(getUniversityBankCategory('ielts'), 'English Proficiency');

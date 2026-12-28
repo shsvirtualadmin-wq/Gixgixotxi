@@ -186,7 +186,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
       <span className="db-lg">
         {(!cleanLogoUrl || logoFailed) && (
           <b className="db-d" aria-hidden="true">
-            {getTwoLetterInitials(uni.name)}
+            {uni.slug === 'university-of-lahore' || uni.name === 'University of Lahore' ? 'UOL' : getTwoLetterInitials(uni.name)}
           </b>
         )}
         {shouldAttemptImg && !logoLoaded && (
@@ -305,7 +305,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
   const filteredUniversities = useMemo(
     () => selectedCategory === 'All'
       ? universities
-      : universities.filter((uni) => getUniversityBankCategory(uni.slug) === selectedCategory),
+      : universities.filter((uni) => (getUniversityBankCategory(uni.slug) ?? 'General') === selectedCategory),
     [universities, selectedCategory]
   );
   const hasCards = filteredUniversities.length > 0;
@@ -461,12 +461,13 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
         <span>{filteredUniversities.length} {filteredUniversities.length === 1 ? 'bank' : 'banks'}</span>
       </div>
       <p className="db-sub">Pick your target university to start practicing MCQs.</p>
-      <div className="grid grid-cols-2 sm:grid-cols-6 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 mb-4" role="group" aria-label="Filter university banks by category">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 mb-4" role="group" aria-label="Filter university banks by category">
         {([
           ['All', 'All'],
           ['Medical', 'Medical'],
           ['Engineering & CS', 'Engineering'],
           ['Business & General', 'Business'],
+          ['General', 'General'],
           ['National Test', 'National Tests'],
           ['English Proficiency', 'English Proficiency'],
         ] as const).map(([value, label]) => (
