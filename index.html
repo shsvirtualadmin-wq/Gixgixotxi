@@ -260,12 +260,12 @@ html.frost27{--ice:#68e8fa;--gold:#ffdc86;--night:#100f3e;--glow:#6240a4;--dawn:
 @keyframes drift27{0%{transform:translate3d(-22px,0,0);opacity:0}10%{opacity:.9}50%{transform:translate3d(18px,53vh,0)}100%{transform:translate3d(-8px,106vh,0);opacity:.15}}
 #quiet27{position:fixed;right:8px;bottom:calc(98px + env(safe-area-inset-bottom,0px));background:#111d4eec;color:white;box-shadow:0 3px 16px #13265a35;border:1px solid #a5eaff99;border-radius:50%;padding:0;width:36px;height:36px;font:18px/1 system-ui;cursor:pointer;z-index:28}
 #quiet27:hover,#quiet27:focus-visible{background:#304e92}
-html.paused27 #blizzard27,html.paused27 .ny-boom{display:none}html.paused27 .ny-star{animation:none}
+html.paused27 #blizzard27{display:none}html.paused27 .ny-boom{animation:none;opacity:.7}html.paused27 .ny-star{animation:none}
 @media(prefers-reduced-motion:reduce){#blizzard27,#quiet27{display:none}.frost27 .ny-boom,.frost27 .ny-star{animation:none}.frost27 #root .bs-grid article{transition:none;translate:none}}
 @media print{#blizzard27,#quiet27,.ny-scene{display:none!important}.frost27 #root .polar27{background:white!important;padding:0!important}.frost27 #root .polar27 *{color:black!important}}
 .frost27 #root .polar27 .ny-scene svg{max-width:100%;height:auto}
 #quiet27[hidden],#blizzard27[hidden]{display:none!important}
-@media(max-width:900px){.frost27 #root .polar27{background-size:325px 41px,auto 90px,320px auto,cover!important;padding-bottom:105px!important}.frost27 .ny-scene{max-width:365px}}
+@media(max-width:900px){.frost27 #root .polar27{background-size:325px 41px,auto 90px,320px auto,cover,cover,cover!important;padding-bottom:105px!important}.frost27 .ny-scene{max-width:365px}}
 @media(max-width:500px){.frost27 .ny-scene .ny-link{font-size:13px;padding:10px 14px}}
 
 html.frost27{--night:#141342;--glow:#4b2ca6;--dawn:#1b6cb2}
@@ -276,7 +276,7 @@ html.frost27{--night:#141342;--glow:#4b2ca6;--dawn:#1b6cb2}
 .frost27 #root .bl-intro [data-actions] a:first-child{background:var(--gold);border-color:var(--gold)}
 .frost27 #root .bl-intro .section-chip{background:#ffffffed;color:#36246b}
 .frost27 #root .bl-intro nav>p,.frost27 #root .bl-intro nav>h2{color:white}
-.frost27 #root .pricing-intro.polar27{max-width:1180px;background-size:400px 51px,auto 74px,340px auto,cover!important;display:grid;grid-template-columns:1.3fr 1fr;align-items:center;padding:58px 5% 88px!important;border-radius:28px;margin-inline:auto;gap:6px 8px;box-shadow:0 14px 32px #11115d26}
+.frost27 #root .pricing-intro.polar27{max-width:1180px;background-size:400px 51px,auto 74px,340px auto,cover,cover,cover!important;display:grid;grid-template-columns:1.3fr 1fr;align-items:center;padding:58px 5% 88px!important;border-radius:28px;margin-inline:auto;gap:6px 8px;box-shadow:0 14px 32px #11115d26}
 .frost27 #root .pricing-intro.polar27>.ny-scene{grid-column:2;grid-row:1/span 4;max-width:340px;margin:auto}
 .frost27 #root .pricing-intro.polar27>h1{color:#fff!important;align-self:end;font-size:clamp(26px,3.5vw,48px)}
 .frost27 #root .pricing-intro.polar27>p{color:#d8eeff!important;margin:0}
@@ -292,7 +292,7 @@ html.frost27{--night:#141342;--glow:#4b2ca6;--dawn:#1b6cb2}
 .frost27 #root .db-ch,.frost27 #root .db-c,.frost27 #root .cm-c{box-shadow:0 6px 24px #3459af11,inset 0 2px #83d4ff45}
 .frost27 #root .study-home .db-h1:after{content:' ✦';color:#e69d39}
 .frost27 #root .bah-bar{box-shadow:0 4px 24px #2a54b214}
-@media(max-width:760px){.frost27 #root .pricing-intro.polar27{display:flex;flex-direction:column;padding:40px 10px 74px!important;background-size:320px 40px,auto 56px,340px auto,cover!important}.frost27 #root .pricing-intro.polar27>.ny-scene{order:-1;max-width:230px}.frost27 #root .pricing-intro.polar27>h1{align-self:center}.frost27 #root .ny-hub{margin:6px 0 12px;padding:26px 6px 36px;background-size:240px 30px,auto 34px,280px auto,cover}.frost27 #root .ny-hub .ny-promo a{font-size:12px}}
+@media(max-width:760px){.frost27 #root .pricing-intro.polar27{display:flex;flex-direction:column;padding:40px 10px 74px!important;background-size:320px 40px,auto 56px,340px auto,cover,cover,cover!important}.frost27 #root .pricing-intro.polar27>.ny-scene{order:-1;max-width:230px}.frost27 #root .pricing-intro.polar27>h1{align-self:center}.frost27 #root .ny-hub{margin:6px 0 12px;padding:26px 6px 36px;background-size:240px 30px,auto 34px,280px auto,cover,cover,cover}.frost27 #root .ny-hub .ny-promo a{font-size:12px}}
 </style>
     <div id="root"></div>
     <script data-cfasync="false">
@@ -422,7 +422,7 @@ html.frost27{--night:#141342;--glow:#4b2ca6;--dawn:#1b6cb2}
   const mobile=matchMedia('(max-width:1023px)');
   function decorate(){
     const $=s=>document.querySelector(s);
-    const busy=/\/(admin|exam|test|attempt|quiz|checkout|payment|assessment|live)(\/|$)/i.test(location.pathname)||!!$('dialog[open],[role="dialog"][aria-modal=true]');
+    const busy=/\/(admin|exam|test|attempt|quiz|checkout|payment|assessment|live)(\/|$)/i.test(location.pathname)||Array.from(document.querySelectorAll('dialog[open],[role="dialog"][aria-modal=true]')).some(d=>d.offsetHeight>0 && getComputedStyle(d).visibility==='visible');
     toggle.hidden=snow.hidden=busy;
     const hero=$('[data-motion-hero]:has(.bl-intro)');
     if(hero){
