@@ -1,3 +1,4 @@
+import { executeCombinedPractice } from './practiceSampler.ts';
 import type { D1McqRow, D1UniversityRow } from '../constants/d1Universities';
 import { paperKey, type PaperBankSubject } from '../constants/universityTracks';
 
@@ -126,10 +127,6 @@ export function buildLinkedDraws(source: LinkedSourceInventory, opts: {subject?:
   return eligible.filter(row=>row.limit>0).map(({subject,topic,limit})=>({subject,topic,limit}));
 }
 
-function stemKey(row: D1McqRow): string {
-  return row.question.trim().toLowerCase().replace(/\s+/g,' ');
-}
-
 /** Reject wrong-bank/wrong-subject rows even if a backend ever falls back. */
 export async function executeLinkedDraws(
   source: LinkedSourceInventory,
@@ -138,20 +135,18 @@ export async function executeLinkedDraws(
 ): Promise<D1McqRow[]> {
   if (!source.subjects.length) return []; // source has already been restricted
   const safeDraws = draws.filter(d=>source.subjects.some(s=>s.subject===d.subject&&(!d.topic||s.topics.some(t=>t.topic===d.topic)))&&Number.isSafeInteger(d.limit)&&d.limit>0&&d.limit<=40).slice(0,4);
-  const result: D1McqRow[] = [];
-  const seenIds=new Set<string>(), seenStems=new Set<string>();
-  for(const draw of safeDraws) {
-    // Sequential per source, no burst of many queries to seven databases.
-    const rows = await fetchExact(draw);
-    for(const q of rows.slice(0,draw.limit)) {
-      if(q.university_id!==source.bank.id||q.subject!==draw.subject||(draw.topic&&q.topic!==draw.topic)||
-         !q.id||!q.question?.trim()||!['A','B','C','D'].includes(q.correct_answer)||seenIds.has(q.id)||seenStems.has(stemKey(q))) continue;
-      seenIds.add(q.id);seenStems.add(stemKey(q));result.push(q);
-      if(result.length>=40) return result;
-    }
-  }
-  for(let index=result.length-1;index>0;index--){const other=Math.floor(Math.random()*(index+1));[result[index],result[other]]=[result[other],result[index]];}
-  return result;
+  let remaining = 40;
+  const plan = safeDraws.map(draw => {
+    const limit = Math.min(remaining, draw.limit);
+    remaining -= limit;
+    return {...draw, bankId:source.bank.id, limit};
+  });
+  return executeCombinedPractice(plan, async ({subject, topic, limit}) => {
+    if (!subject) return [];
+    const rows = await fetchExact({subject, topic, limit:Math.min(40, limit)});
+    return rows.filter(q => q.subject === subject && (!topic || q.topic === topic) &&
+      ['A','B','C','D'].includes(q.correct_answer));
+  });
 }
 
 /** Shared subject-rollup projection for the outside bank cards. No question rows

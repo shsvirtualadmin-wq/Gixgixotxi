@@ -12,6 +12,9 @@ import { accessiblePracticeCount } from '@/utils/linkedPracticeBanks';
 import { DashboardIcon } from './DashboardIcons';
 import { BANK_CAROUSEL_TAP_HOLD_MS, advanceBankCarousel } from './bankCarouselRotation';
 
+// Let the browser handle touch scrolling and snapping without a competing frame loop.
+const AUTO_GLIDE_OFF = '(max-width: 1023px), (pointer: coarse), (hover: none), (prefers-reduced-motion: reduce)';
+
 const FALLBACK_COLORS = [
   '#d71921',
   '#8b5cf6',
@@ -272,7 +275,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
   const [hasScrollableSnaps, setHasScrollableSnaps] = useState(false);
   const [tabVisible, setTabVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
   const [reduceMotion, setReduceMotion] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    typeof window !== 'undefined' && window.matchMedia(AUTO_GLIDE_OFF).matches
   );
 
   const setActiveBank = useCallback((index: number) => {
@@ -379,7 +382,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
   }, [hasCards]);
 
   useEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const motion = window.matchMedia(AUTO_GLIDE_OFF);
     const onMotion = () => setReduceMotion(motion.matches);
     const onVisibility = () => setTabVisible(!document.hidden);
     motion.addEventListener('change', onMotion);

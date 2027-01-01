@@ -1,3 +1,4 @@
+import { UNIVERSITY_PAPERS, buildPaperDraws } from '../constants/universityTracks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {D1UniversityRow} from '../constants/d1Universities';
@@ -89,4 +90,21 @@ test('native practice uses reserves without exceeding the configured cap',async(
     Array.from({length:limit},(_,i)=>fixture('ntu',Math.max(0,i-5))));
   assert.equal(rows.length,50);
   assert.equal(new Set(rows.map(r=>r.id)).size,50);
+});
+
+test('every configured paper preserves its own section targets after duplicate rows',async()=>{
+  for (const [bankId,papers] of Object.entries(UNIVERSITY_PAPERS)) {
+    for (const paper of papers) {
+      const inventory=paper.sections.map(section=>s(section.label,500));
+      const plan=buildPaperDraws(paper,inventory).map(draw=>({...draw,bankId}));
+      const rows=await executeCombinedPractice(plan,async ({subject,limit})=>
+        Array.from({length:limit},(_,i)=>({
+          ...fixture(bankId,i),subject:subject!,id:subject+'-'+i,question:subject+' '+Math.max(0,i-1),
+        })),true);
+      for(const draw of plan) {
+        assert.equal(rows.filter(q=>q.subject===draw.subject).length,draw.limit,bankId+' '+paper.id);
+      }
+      assert.equal(new Set(rows.map(q=>q.question)).size,rows.length);
+    }
+  }
 });

@@ -74,3 +74,16 @@ test('outside cards display one combined count without changing native totals',(
  assert.equal(accessiblePracticeCount(ielts),540);
  assert.equal(accessiblePracticeCount({...kiet,accessible_mcq_count:1}),44);
 });
+
+test('linked practice replaces repeats and invalid answers without exceeding 24',async()=>{
+  const source={bank:nat,subjects:[subject('Physics',80)],total:80};
+  const result=await executeLinkedDraws(source,buildLinkedDraws(source),async draw=>
+    Array.from({length:draw.limit},(_,i):D1McqRow=>({
+      id:String(i),university_id:nat.id,subject:'Physics',topic:'Practice',
+      question:'Motion '+Math.max(0,i-4),option_a:'1',option_b:'2',option_c:'3',option_d:'4',
+      correct_answer:i===7?'Z' as never:'A',explanation:'',difficulty:'hard',created_at:''
+    })));
+  assert.equal(result.length,24);
+  assert.equal(new Set(result.map(q=>q.question)).size,24);
+  assert.ok(result.every(q=>q.correct_answer==='A'));
+});

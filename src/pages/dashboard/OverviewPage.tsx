@@ -1056,6 +1056,10 @@ export function OverviewPage() {
     [activeUni, answers, cleanFullName, elapsedSeconds, selectedSubject, testMcqs, testResultSummary, verifiedMap]
   );
 
+  const retryUniversities = useCallback(() => {
+    void loadUniversitiesFromD1(false, true);
+  }, [loadUniversitiesFromD1]);
+
   const liveUniversities = useMemo(
     () =>
       universities.filter(
@@ -1171,7 +1175,7 @@ export function OverviewPage() {
           universities={liveUniversities}
           loading={loadingUniversities}
           error={universitiesError}
-          onRetry={() => void loadUniversitiesFromD1(false, true)}
+          onRetry={retryUniversities}
           onStartTest={handleStartUniversityFromCard}
         />
 

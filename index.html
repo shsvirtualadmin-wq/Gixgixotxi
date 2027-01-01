@@ -381,6 +381,16 @@ html.frost27 #root .study-welcome .db-chs{display:grid!important;grid-template-c
 html.frost27 #root .study-welcome .db-ch{min-width:0!important;width:100%!important;padding:7px!important;font-size:12px!important}
 }
 }
+.frost27 .ny-scene .ny-still{display:block;width:100%;height:auto;aspect-ratio:7/4}
+@media(max-width:1023px),(pointer:coarse){
+  .frost27 .ny-boom,.frost27 .ny-star,html.frost27 #root .db-uc .db-lv *{animation:none!important}
+  html.frost27 #root .study-home .db-uc{content-visibility:auto;contain-intrinsic-block-size:auto 270px;box-shadow:none!important;will-change:auto!important;animation:none!important;transform:none!important;filter:none!important;transition:none!important}
+  html.frost27 #root :is(.sdn-dock,.bah-bar,.dashboard-main-scroll,.db-uc,.db-lv,.nt-header,.nt-footer,.nt-qcard,.nt-option),html.frost27 body #db-arena-floating-alert{
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+  }
+  html.frost27 #root .db-uc .db-lg:after{background:var(--lamps) center top/230px 29px repeat-x,linear-gradient(0deg,#def4ff 3%,transparent 4%)!important}
+  html.frost27 #root .db-uc .db-lg img{box-shadow:0 0 0 4px #ffffff47,0 0 0 6px #fcde9470!important}
+}
 </style>
     <div id="root"></div>
     <script data-cfasync="false">
@@ -495,8 +505,11 @@ html.frost27 #root .study-welcome .db-ch{min-width:0!important;width:100%!import
   const year='<text x="278" y="200" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="1000" letter-spacing="-8" font-size="145" textLength="336" lengthAdjust="spacingAndGlyphs" ';
   const mascot=dot(0,-24,25,'#d7f3ff')+dot(0,-52,18,'#fff')+'<path d="M-21-66H20M-12-67V-82H11V-67" stroke="#192949" fill="#192949" stroke-width="6" stroke-linecap="round"/><path d="M-13-72H12M-16-39Q0-33 16-39L19-21" stroke="#fd485d" fill="none" stroke-width="7"/>'+dot(-6,-55,2,'#092046')+dot(6,-55,2,'#092046')+dot(0,-22,2.5,'#123')+'<path d="M0-52L14-49L0-47Z" fill="#ff8826"/>';
   const artwork=svg(560,320,burst(79,84,.98,'#ffb4cf',1.65)+burst(474,76,1.05,'#ffdc85',3.3)+burst(356,36,.48,'#a4ffff',.9)+'<g class="ny-star">'+[131,40,502,396,163,462,310].map((x,i)=>wrap(x,[33,154,141,92,76,187,12][i],1,sparkle)).join('')+'</g><text x="280" y="78" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="41" fill="white">Happy New Year</text>'+year+'fill="#ac583c" stroke="#72354e" stroke-width="5" transform="translate(0 8)">2027</text>'+year+'fill="#ffce5c" stroke="#ffecaa" stroke-width="3">2027</text>'+wrap(7,197,.57,village)+wrap(93,261,1.23,pine)+wrap(470,262,1.21,pine)+wrap(389,272,1.1,lodge)+wrap(174,274,.86,mascot)+'<path d="M7 272Q147 285 264 269T554 271Q422 307 241 299T7 272" fill="#e4f5ff"/><path fill="#fff" d="M7 267Q161 253 304 272T554 267Q269 322 7 267"/>');
+  const lightWinter=matchMedia('(max-width:1023px), (pointer:coarse), (prefers-reduced-motion:reduce)');
+  // One decoded image instead of hundreds of animated SVG elements on touch devices.
+  const stillArt='<img class="ny-still" width="560" height="320" alt="Happy New Year 2027" decoding="async" src="data:image/svg+xml,'+encodeURIComponent(artwork)+'">';
   const scene=(links)=>{
-    const el=document.createElement('div');el.className='ny-scene';el.dir='ltr';el.setAttribute('role','group');el.setAttribute('aria-label','Happy New Year 2027');el.innerHTML=artwork+links;return el;
+    const el=document.createElement('div');el.className='ny-scene';el.dir='ltr';el.setAttribute('role','group');el.setAttribute('aria-label','Happy New Year 2027');el.innerHTML=(lightWinter.matches?stillArt:artwork)+links;return el;
   };
   const bookLink='<a class="ny-link" href="https://scholario.me/store">10% off all books ↗</a>';
   const planLink='<a class="ny-link" href="https://boardly.cfd/pricing">10% off paid plans ↗</a>';
@@ -505,12 +518,21 @@ html.frost27 #root .study-welcome .db-ch{min-width:0!important;width:100%!import
   const ice27=svg(80,80,wrap(40,40,1,series(6,i=>'<path transform="rotate('+i*60+')" d="M0 0V-35M-10-27L0-18L10-27M-7-15L0-9L7-15" fill="none" stroke="#7abfee" opacity=".48" stroke-width="3.2" stroke-linecap="round"/>')));
   for(const [key,picture] of [['winter-crest',crest27],['winter-crystal',ice27]]) root.style.setProperty('--'+key,'url("data:image/svg+xml,'+encodeURIComponent(picture)+'")');
   const snow=document.createElement('div');snow.id='blizzard27';snow.setAttribute('aria-hidden','true');
-  snow.innerHTML=series(50,i=>'<i style="left:'+((i*47)%101)+'%;width:'+(2+i%4)+'px;height:'+(2+i%4)+'px;animation-duration:'+(9+i%11)+'s;animation-delay:-'+(i*3.7%19)+'s"></i>');
+  const flakes=()=>series(50,i=>'<i style="left:'+((i*47)%101)+'%;width:'+(2+i%4)+'px;height:'+(2+i%4)+'px;animation-duration:'+(9+i%11)+'s;animation-delay:-'+(i*3.7%19)+'s"></i>');
   const toggle=document.createElement('button');toggle.type='button';toggle.id='quiet27';
   function motion(paused){root.classList.toggle('paused27',paused);toggle.textContent=paused?'❄':'Ⅱ';toggle.title=paused?'Resume winter animation':'Pause winter animation';toggle.setAttribute('aria-label',toggle.title)}
   toggle.onclick=()=>{motion(!root.classList.contains('paused27'));try{sessionStorage.setItem('quiet27',String(root.classList.contains('paused27')))}catch{}};
   motion(false);try{motion(sessionStorage.getItem('quiet27')==='true')}catch{}
-  root.classList.add('frost27');document.body.append(snow,toggle);
+  root.classList.add('frost27');
+  function updateEffects(){
+    if(lightWinter.matches){
+      snow.remove();toggle.remove();snow.replaceChildren();
+    }else if(!snow.isConnected){
+      snow.innerHTML=flakes();document.body.append(snow,toggle);
+    }
+  }
+  lightWinter.addEventListener('change',updateEffects);
+  updateEffects();
   const mobile=matchMedia('(max-width:1023px)');
   // Reserve only the space the floating Arena reminder actually uses.
   let reminder;
@@ -558,7 +580,22 @@ html.frost27 #root .study-welcome .db-ch{min-width:0!important;width:100%!import
   }
   let pending=false;
   const request=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;decorate()})}};
-  new MutationObserver(request).observe(document.getElementById('root'),{subtree:true,childList:true});
+  // Ignore timer text, answer changes and unrelated list updates.
+  const anchors='[data-motion-hero],.bl-intro,.bl-sample,.pricing-intro,.ny-public-intro,.ny-billing-intro,.cm-hd,.study-welcome,#db-arena-floating-alert,dialog,[role="dialog"]';
+  function relevant(nodes){
+    for(const node of nodes){
+      if(node.nodeType===1 && (node.matches(anchors)||node.querySelector(anchors)))return true;
+    }
+    return false;
+  }
+  let lastPath=location.pathname;
+  new MutationObserver(records=>{
+    if(pending)return;
+    if(location.pathname!==lastPath||records.some(r=>r.type==='attributes'||relevant(r.addedNodes)||relevant(r.removedNodes))){
+      lastPath=location.pathname;
+      request();
+    }
+  }).observe(document.getElementById('root'),{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-modal']});
   new MutationObserver(request).observe(document.body,{childList:true});
   mobile.addEventListener('change',request);window.addEventListener('popstate',request);request();
 })();
