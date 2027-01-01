@@ -245,6 +245,11 @@
   </head>
   <body style="margin:0;min-height:100dvh;background-color:var(--bg,#f8f9fa);color:var(--text,#19182b);">
     <style id="winter-art">
+@media screen {
+html.frost27 body:has(#db-arena-floating-alert[data-open=true]) #root .study-home>.study-welcome{margin-block-start:var(--arena-room,120px)!important}
+html.frost27 #db-arena-floating-alert{border:1px solid #77bdea;box-shadow:0 8px 22px #17397519,inset 0 3px #95dcff;background-image:var(--winter-crystal);background-position:right 34px top -13px;background-size:55px 55px;background-repeat:no-repeat}
+}
+
 html.frost27{--ice:#68e8fa;--gold:#ffdc86;--night:#100f3e;--glow:#6240a4;--dawn:#115b87;--sky:radial-gradient(ellipse at 75% 35%,#49e9e438 0%,transparent 36%),radial-gradient(ellipse at 18% 88%,var(--glow),transparent 65%),linear-gradient(153deg,var(--night) 12%,#182768 59%,var(--dawn))}
 .frost27 #root .polar27{position:relative;isolation:isolate;background:var(--lamps) center top/460px 58px repeat-x,var(--village) center bottom/auto 146px repeat-x,var(--stars) 0 0/430px 266px repeat,var(--sky)!important;padding-bottom:162px!important;box-shadow:0 20px 48px -32px #2e59b58c}
 .frost27 .ny-scene{display:block;position:relative;width:100%;max-width:560px;margin:0 auto 20px;isolation:isolate;text-align:center;font:700 14px/1.3 system-ui,sans-serif;direction:ltr;min-width:0}
@@ -356,7 +361,7 @@ html.frost27 #root .study-home .db-uc:nth-child(4n+3){--bank-ice:#5c418e}
 html.frost27 #root .study-home .db-uc:nth-child(4n){--bank-ice:#874364}
 html.frost27:not(.winter-study-active) #root .db-uc .db-lg{isolation:isolate;background:var(--stars) center/340px auto,radial-gradient(ellipse at center,#abc9ff66,transparent 67%),var(--bank-ice)!important}
 html.frost27:not(.winter-study-active) #root .db-uc .db-lg img{position:absolute!important;inset:50% auto auto 50%!important;translate:-50% -50%;width:clamp(72px,55%,130px)!important;height:auto!important;aspect-ratio:1;max-height:66%;object-fit:contain!important;padding:8px!important;border-radius:50%;background:white;box-shadow:0 0 0 4px #ffffff47,0 0 0 7px #fcde9470,0 12px 36px #0a123c5e}
-html.frost27:not(.winter-study-active) #root .db-uc .db-lg:after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:var(--lamps) center top/230px 29px repeat-x,var(--village) bottom center/auto 38px repeat-x!important}
+html.frost27:not(.winter-study-active) #root .db-uc .db-lg:after{content:'';position:absolute;inset:0!important;height:100%!important;opacity:1!important;z-index:2;pointer-events:none;background:var(--lamps) center top/230px 29px repeat-x,var(--village) bottom center/auto 38px repeat-x!important}
 html.frost27:not(.winter-study-active) #root .db-uc .db-lv{z-index:4;top:28px!important;right:8px!important;background:#0e1f43e0!important}
 html.frost27:not(.winter-study-active) #root .db-uc .db-ub{background:var(--winter-crystal) top -18px right -12px/76px auto no-repeat}
 html.frost27:not(.winter-study-active) #root .db-uc .db-go{background:#ffffff19!important;border:1px solid #b6e9ff66!important}
@@ -507,7 +512,18 @@ html.frost27 #root .study-welcome .db-ch{min-width:0!important;width:100%!import
   motion(false);try{motion(sessionStorage.getItem('quiet27')==='true')}catch{}
   root.classList.add('frost27');document.body.append(snow,toggle);
   const mobile=matchMedia('(max-width:1023px)');
+  // Reserve only the space the floating Arena reminder actually uses.
+  let reminder;
+  const measureReminder=()=>root.style.setProperty('--arena-room', (reminder ? reminder.offsetHeight+14 : 0)+'px');
+  const observer27=typeof ResizeObserver==='function' ? new ResizeObserver(measureReminder) : null;
   function decorate(){
+    const nextReminder=document.getElementById('db-arena-floating-alert');
+    if(reminder!==nextReminder){
+      observer27?.disconnect();
+      reminder=nextReminder;
+      if(reminder)observer27?.observe(reminder);
+      measureReminder();
+    }
     const $=s=>document.querySelector(s);
     const busy=/\/(admin|exam|test|attempt|quiz|checkout|payment|assessment|live)(\/|$)/i.test(location.pathname)||Array.from(document.querySelectorAll('dialog[open],[role="dialog"][aria-modal=true]')).some(d=>d.offsetHeight>0 && getComputedStyle(d).visibility==='visible');
     toggle.hidden=snow.hidden=busy;
@@ -543,6 +559,7 @@ html.frost27 #root .study-welcome .db-ch{min-width:0!important;width:100%!import
   let pending=false;
   const request=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;decorate()})}};
   new MutationObserver(request).observe(document.getElementById('root'),{subtree:true,childList:true});
+  new MutationObserver(request).observe(document.body,{childList:true});
   mobile.addEventListener('change',request);window.addEventListener('popstate',request);request();
 })();
 </script>
