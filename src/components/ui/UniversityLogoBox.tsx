@@ -255,6 +255,18 @@ export function preloadUniversityLogosInBatches(
 ): () => void {
   if (typeof window === 'undefined') return () => {};
 
+  // These are purely speculative decodes: the visible card/box already
+  // requests its own logo. On mobile and data-saving connections the old
+  // idle callback launched continuous workers over the *entire* catalogue,
+  // competing with the first interaction and native image loading.
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  if (window.matchMedia?.('(max-width: 1023px), (pointer: coarse), (prefers-reduced-motion: reduce)').matches ||
+      connection?.saveData || /^(slow-2g|2g|3g)$/.test(connection?.effectiveType ?? '')) {
+    return () => {};
+  }
+
   const batchSize = Math.max(1, options?.batchSize ?? 3);
   const queue: string[] = [];
   const seen = new Set<string>();

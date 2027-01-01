@@ -42,7 +42,7 @@ export interface ConfigureTestSheetProps {
   onSelectSubject: (subject: string) => void;
   onSelectTopic: (topic: string) => void;
   initialPaperId?: string;
-  onStartTest: (durationMinutes: number, paperId: string, booklet: string) => void;
+  onStartTest: (durationMinutes: number, paperId: string, booklet: string, expectedQuestions: number) => void;
   onClose: () => void;
   loadingMcqs: boolean;
   testError: string | null;
@@ -181,10 +181,11 @@ export function ConfigureTestSheet({
   const initials = useMemo(() => getUniversityInitials(university.name), [university.name]);
 
   const canStart = !loadingTopics && !topicsError && !loadingMcqs && isTimeValid && stats.sessionQuestions > 0;
+  const shouldRefreshCount = Boolean(testError && /^Loaded \d+ of \d+ distinct questions/.test(testError) && onRetryTopics);
 
   const handleStartClick = () => {
     if (!canStart || selectedMinutes === null) return;
-    onStartTest(selectedMinutes, paper?.id ?? paperId, paper && selectedSubject === 'all' ? booklet : '');
+    onStartTest(selectedMinutes, paper?.id ?? paperId, paper && selectedSubject === 'all' ? booklet : '', stats.sessionQuestions);
   };
 
   const formattedMarks = Number.isInteger(stats.sessionMarks)
@@ -645,11 +646,11 @@ export function ConfigureTestSheet({
                 </div>
                 <button
                   type="button"
-                  disabled={!canStart}
-                  onClick={handleStartClick}
+                  disabled={shouldRefreshCount ? loadingTopics : !canStart}
+                  onClick={shouldRefreshCount ? onRetryTopics : handleStartClick}
                   className="inline-flex items-center justify-center min-h-[36px] px-3.5 rounded-full text-xs font-semibold bg-[var(--accent)] text-white hover:opacity-90 cursor-pointer disabled:opacity-55 shrink-0"
                 >
-                  Retry
+                  {shouldRefreshCount ? 'Refresh questions' : 'Retry'}
                 </button>
               </div>
             )}

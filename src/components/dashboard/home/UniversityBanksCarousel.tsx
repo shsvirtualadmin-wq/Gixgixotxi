@@ -127,6 +127,7 @@ interface UniversityBankCardProps {
   index: number;
   isActive: boolean;
   eagerLogo: boolean;
+  deferDistantLogo: boolean;
   onStartTest: (uni: D1UniversityRow) => void;
 }
 
@@ -135,6 +136,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
   index,
   isActive,
   eagerLogo,
+  deferDistantLogo,
   onStartTest,
 }: UniversityBankCardProps) {
   const cleanLogoUrl = normalizeUniversityLogoUrl(uni.logo_url);
@@ -176,7 +178,12 @@ const UniversityBankCard = memo(function UniversityBankCard({
   }, [cleanLogoUrl, retryAttempt]);
 
   const activeSrc = cleanLogoUrl ? appendLogoRetryQuery(cleanLogoUrl, retryAttempt) : '';
-  const shouldAttemptImg = Boolean(activeSrc && !logoFailed);
+  // Native lazy loading may fetch many horizontally offscreen logos at once.
+  // On touch/reduced-motion devices keep the current card and its immediate
+  // neighbours warm, and retain logos already decoded during this session.
+  const shouldAttemptImg = Boolean(activeSrc && !logoFailed && (
+    !deferDistantLogo || eagerLogo || logoLoaded
+  ));
   const mcqCount = accessiblePracticeCount(uni);
   const hasConfirmedCount = Number.isFinite(mcqCount) && mcqCount > 0;
 
@@ -192,7 +199,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
             {uni.slug === 'university-of-lahore' || uni.name === 'University of Lahore' ? 'UOL' : getTwoLetterInitials(uni.name)}
           </b>
         )}
-        {shouldAttemptImg && !logoLoaded && (
+        {cleanLogoUrl && !logoFailed && !logoLoaded && (
           <GraduationCap aria-hidden="true" size={40} style={{ color: 'var(--db-c)', opacity: 0.35 }} />
         )}
         {shouldAttemptImg && (
@@ -555,6 +562,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
                 index={idx}
                 isActive={idx === activeIndex}
                 eagerLogo={idx >= activeIndex - 1 && idx <= activeIndex + 3}
+                deferDistantLogo={reduceMotion}
                 onStartTest={onStartTest}
               />
             ))}
