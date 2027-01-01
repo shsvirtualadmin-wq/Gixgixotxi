@@ -1282,3 +1282,8 @@ export function calculatePlanExpiryPkt(
     daysRemainingAfter,
   };
 }
+
+// Apply only at the sale boundary. Saved plan configuration and wallet balances stay at face value.
+export function newYearPlanPrice(list: number): number {
+  return list > 0 ? Math.max(1, Math.round(list * 0.9)) : 0;
+}

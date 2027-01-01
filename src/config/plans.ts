@@ -4,6 +4,7 @@
  */
 
 import {
+  newYearPlanPrice,
   BOARDLY_PLANS,
   DEFAULT_ANNUAL_DISCOUNT_PERCENT,
   DEFAULT_PLANS_CONFIG,
@@ -174,28 +175,28 @@ function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
 export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): PlansCatalog {
   const cfg = normalizePlansConfig(rawConfig as Record<string, any> | null);
 
-  const proMonthlyPkr = cfg.pro.pricePkrMonthly;
-  const proMonthlyKobans = cfg.pro.priceKobansMonthly;
+  const proMonthlyPkr = newYearPlanPrice(cfg.pro.pricePkrMonthly);
+  const proMonthlyKobans = newYearPlanPrice(cfg.pro.priceKobansMonthly);
   const proAnnualRegularPkr = proMonthlyPkr * 12;
-  const proAnnualPkr = cfg.pro.pricePkrAnnual;
+  const proAnnualPkr = newYearPlanPrice(cfg.pro.pricePkrAnnual);
   const proAnnualRegularKobans = proMonthlyKobans * 12;
-  const proAnnualKobans = cfg.pro.priceKobansAnnual;
+  const proAnnualKobans = newYearPlanPrice(cfg.pro.priceKobansAnnual);
   const proSavings = annualPkrSavingsLabel({ price_pkr: proAnnualPkr, regular_price_pkr: proAnnualRegularPkr });
 
-  const plusMonthlyPkr = cfg.plus.pricePkrMonthly;
-  const plusMonthlyKobans = cfg.plus.priceKobansMonthly;
+  const plusMonthlyPkr = newYearPlanPrice(cfg.plus.pricePkrMonthly);
+  const plusMonthlyKobans = newYearPlanPrice(cfg.plus.priceKobansMonthly);
   const plusAnnualRegularPkr = plusMonthlyPkr * 12;
-  const plusAnnualPkr = cfg.plus.pricePkrAnnual;
+  const plusAnnualPkr = newYearPlanPrice(cfg.plus.pricePkrAnnual);
   const plusAnnualRegularKobans = plusMonthlyKobans * 12;
-  const plusAnnualKobans = cfg.plus.priceKobansAnnual;
+  const plusAnnualKobans = newYearPlanPrice(cfg.plus.priceKobansAnnual);
   const plusSavings = annualPkrSavingsLabel({ price_pkr: plusAnnualPkr, regular_price_pkr: plusAnnualRegularPkr });
 
-  const maxMonthlyPkr = cfg.max.pricePkrMonthly;
-  const maxMonthlyKobans = cfg.max.priceKobansMonthly;
+  const maxMonthlyPkr = newYearPlanPrice(cfg.max.pricePkrMonthly);
+  const maxMonthlyKobans = newYearPlanPrice(cfg.max.priceKobansMonthly);
   const maxAnnualRegularPkr = maxMonthlyPkr * 12;
-  const maxAnnualPkr = cfg.max.pricePkrAnnual;
+  const maxAnnualPkr = newYearPlanPrice(cfg.max.pricePkrAnnual);
   const maxAnnualRegularKobans = maxMonthlyKobans * 12;
-  const maxAnnualKobans = cfg.max.priceKobansAnnual;
+  const maxAnnualKobans = newYearPlanPrice(cfg.max.priceKobansAnnual);
   const maxSavings = annualPkrSavingsLabel({ price_pkr: maxAnnualPkr, regular_price_pkr: maxAnnualRegularPkr });
 
   const freeFeatures = buildTierFeatures('free', cfg.free.aiCreditsPerMonth);

@@ -5,7 +5,7 @@ import { useAuthGate } from '@/contexts/AuthGateContext';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { KobanIcon, KobanAmount } from '@/components/koban/KobanIcon';
 import { PlanSeal } from '@/components/ui/PlanSeal';
-import { BOARDLY_PLANS } from '@/lib/planTier';
+import { BOARDLY_PLANS, newYearPlanPrice } from '@/lib/planTier';
 import { PAYMENT_METHODS, PAYMENT_METHODS_PAIR_LABEL } from '@/constants/branding';
 import {
   ArrowRight,
@@ -65,21 +65,21 @@ export function KobansPage() {
     {
       tier: 'pro' as const,
       name: BOARDLY_PLANS.pro.name,
-      priceKobans: BOARDLY_PLANS.pro.priceKobansMonthly,
+      priceKobans: newYearPlanPrice(BOARDLY_PLANS.pro.priceKobansMonthly),
       description: `${BOARDLY_PLANS.pro.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.pro.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDF downloads/hour.`,
       badgeClass: 'border-[var(--seal-pro-border)] bg-[var(--seal-pro-bg)] text-[var(--seal-pro-text)]',
     },
     {
       tier: 'plus' as const,
       name: BOARDLY_PLANS.plus.name,
-      priceKobans: BOARDLY_PLANS.plus.priceKobansMonthly,
+      priceKobans: newYearPlanPrice(BOARDLY_PLANS.plus.priceKobansMonthly),
       description: `${BOARDLY_PLANS.plus.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.plus.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts/day.`,
       badgeClass: 'border-[var(--seal-plus-border)] bg-[var(--seal-plus-bg)] text-[var(--seal-plus-text)]',
     },
     {
       tier: 'max' as const,
       name: BOARDLY_PLANS.max.name,
-      priceKobans: BOARDLY_PLANS.max.priceKobansMonthly,
+      priceKobans: newYearPlanPrice(BOARDLY_PLANS.max.priceKobansMonthly),
       description: `${BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.max.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} PDF downloads/hour.`,
       badgeClass: 'border-[var(--seal-max-border)] bg-[var(--seal-max-bg)] text-[var(--seal-max-text)]',
     },

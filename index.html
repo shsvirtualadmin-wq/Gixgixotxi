@@ -244,6 +244,45 @@
     </script>
   </head>
   <body style="margin:0;min-height:100dvh;background-color:var(--bg,#f8f9fa);color:var(--text,#19182b);">
+    <div id="winter27" dir="ltr">
+<style>
+#winter27{position:relative;isolation:isolate;background:radial-gradient(ellipse at 68% 140%,#118a91,transparent 58%),linear-gradient(115deg,#041937,#103e73 55%,#051b46);color:white;text-align:center;overflow:clip;font:600 15px/1.35 system-ui,sans-serif}
+#winter27 a{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px 18px;padding:14px 44px;color:white;text-decoration:none;position:relative}
+#winter27 strong{color:#ffe4a0;letter-spacing:.03em;font-weight:800}
+#winter27 button{position:absolute;inset:50% 0 auto auto;transform:translateY(-50%);background:transparent;color:white;border:0;font:24px system-ui;cursor:pointer;width:44px;height:44px}
+#winter27 svg{position:absolute;bottom:0;left:3%;height:100%;max-width:18%;opacity:.95}
+#winter27 svg+svg{left:auto;right:4%;transform:scaleX(-1)}
+#winter27 .snow{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+#winter27 i{position:absolute;top:-24px;color:#7acaff;font:normal 16px/1 system-ui;animation:winterfall 13s linear infinite}
+@keyframes winterfall{from{transform:translateY(0);opacity:.75}to{transform:translate(24px,108vh) rotate(220deg);opacity:.12}}
+@media(max-width:740px){#winter27 a{font-size:13px;flex-direction:column;gap:2px;padding:9px 38px}#winter27 svg{left:0;max-width:11%}#winter27 svg+svg{display:none}}
+@media print{#winter27{display:none}}
+@media(prefers-reduced-motion:reduce){#winter27 .snow{display:none}}
+</style>
+<svg aria-hidden="true" viewBox="0 0 104 52"><path fill="#69bfd7" d="M5 52L26 14l21 38M52 52L68 20l18 32"/><path fill="#dbf7ff" d="M22 52L36 34h-9l12-16h-6L45 1l12 17h-6l12 16h-9l15 18M0 52l12-20 12 20M70 52l14-25 14 25"/><path fill="#ffdf86" d="M79 2l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/></svg>
+<a href="/pricing"><strong>❄ Happy New Year 2027</strong><span>10% off all paid plans →</span></a>
+<button type="button" aria-label="Dismiss New Year offer and snow">×</button><div class="snow" aria-hidden="true"></div>
+</div>
+<script>
+(() => {
+  const bar = document.getElementById('winter27');
+  const key = 'winter27-dismissed';
+  try { if (sessionStorage.getItem(key)) { bar.remove(); return; } } catch {}
+  bar.querySelector('svg').after(bar.querySelector('svg').cloneNode(true));
+  bar.querySelector('button').onclick = () => {
+    bar.remove();
+    try { sessionStorage.setItem(key,'1'); } catch {}
+  };
+  for (let n = 0; n < 20; n++) {
+    const flake = document.createElement('i');
+    flake.textContent = n % 3 ? '•' : '❄';
+    flake.style.left = (n%2 ? 90 : 0) + (n*7.31)%9 + '%';
+    flake.style.animationDuration = (10+n%7)+'s';
+    flake.style.animationDelay = (-n*2.37)+'s';
+    bar.querySelector('.snow').append(flake);
+  }
+})();
+</script>
     <div id="root"></div>
     <script data-cfasync="false">
       (function () {

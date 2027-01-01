@@ -321,6 +321,10 @@ function parsePricingFromPlanTierTs() {
   } catch (err) {
     console.warn('[prerender] Could not parse planTier.ts:', err?.message);
   }
+  for (const tier of ['pro','plus','max']) {
+    fallback[tier].monthlyPkr = Math.round(fallback[tier].monthlyPkr * 0.9);
+    fallback[tier].annualPkr = Math.round(fallback[tier].annualPkr * 0.9);
+  }
   return fallback;
 }
 

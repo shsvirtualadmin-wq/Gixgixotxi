@@ -15,6 +15,7 @@
  */
 
 import {
+  newYearPlanPrice,
   BOARDLY_PLANS,
   DEFAULT_PLANS_CONFIG,
   formatPlanPassLabel,
@@ -270,8 +271,8 @@ export function getPlanEmailStyle(
     downloadableFormulaSheets: spec.limits.downloadableFormulaSheets,
     studyPlanLabel: spec.limits.studyPlanLabel,
     supportLabel: spec.limits.supportLabel,
-    monthlyPricePkr: tierCfg.pricePkrMonthly,
-    annualPricePkr: tierCfg.pricePkrAnnual,
+    monthlyPricePkr: newYearPlanPrice(tierCfg.pricePkrMonthly),
+    annualPricePkr: newYearPlanPrice(tierCfg.pricePkrAnnual),
     includedHighlights,
   };
 
