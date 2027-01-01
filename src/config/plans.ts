@@ -76,6 +76,8 @@ export interface ProPlanConfig {
   price_kobans: number;
   regular_price_pkr?: number;
   regular_price_kobans?: number;
+  sale_original_price_pkr?: number;
+  sale_original_price_kobans?: number;
   ai_credits_per_month: number;
   ai_credits_per_day: number;
   cadenceLabel: string;
@@ -229,6 +231,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 30,
       price_pkr: proMonthlyPkr,
       price_kobans: proMonthlyKobans,
+      sale_original_price_pkr: cfg.pro.pricePkrMonthly,
+      sale_original_price_kobans: cfg.pro.priceKobansMonthly,
       ai_credits_per_month: cfg.pro.aiCreditsPerMonth,
       ai_credits_per_day: cfg.pro.aiCreditsPerDay,
       cadenceLabel: '/ mo',
@@ -244,6 +248,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 365,
       price_pkr: proAnnualPkr,
       price_kobans: proAnnualKobans,
+      sale_original_price_pkr: cfg.pro.pricePkrAnnual,
+      sale_original_price_kobans: cfg.pro.priceKobansAnnual,
       regular_price_pkr: proAnnualRegularPkr,
       regular_price_kobans: proAnnualRegularKobans,
       ai_credits_per_month: cfg.pro.aiCreditsPerMonth,
@@ -262,6 +268,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 30,
       price_pkr: plusMonthlyPkr,
       price_kobans: plusMonthlyKobans,
+      sale_original_price_pkr: cfg.plus.pricePkrMonthly,
+      sale_original_price_kobans: cfg.plus.priceKobansMonthly,
       ai_credits_per_month: cfg.plus.aiCreditsPerMonth,
       ai_credits_per_day: cfg.plus.aiCreditsPerDay,
       cadenceLabel: '/ mo',
@@ -278,6 +286,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 365,
       price_pkr: plusAnnualPkr,
       price_kobans: plusAnnualKobans,
+      sale_original_price_pkr: cfg.plus.pricePkrAnnual,
+      sale_original_price_kobans: cfg.plus.priceKobansAnnual,
       regular_price_pkr: plusAnnualRegularPkr,
       regular_price_kobans: plusAnnualRegularKobans,
       ai_credits_per_month: cfg.plus.aiCreditsPerMonth,
@@ -296,6 +306,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 30,
       price_pkr: maxMonthlyPkr,
       price_kobans: maxMonthlyKobans,
+      sale_original_price_pkr: cfg.max.pricePkrMonthly,
+      sale_original_price_kobans: cfg.max.priceKobansMonthly,
       ai_credits_per_month: cfg.max.aiCreditsPerMonth,
       ai_credits_per_day: cfg.max.aiCreditsPerDay,
       cadenceLabel: '/ mo',
@@ -311,6 +323,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 365,
       price_pkr: maxAnnualPkr,
       price_kobans: maxAnnualKobans,
+      sale_original_price_pkr: cfg.max.pricePkrAnnual,
+      sale_original_price_kobans: cfg.max.priceKobansAnnual,
       regular_price_pkr: maxAnnualRegularPkr,
       regular_price_kobans: maxAnnualRegularKobans,
       ai_credits_per_month: cfg.max.aiCreditsPerMonth,

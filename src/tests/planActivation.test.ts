@@ -256,7 +256,7 @@ test('2) Double-tap replay with same idempotencyKey activates Kobans plan ONLY o
   });
   assert.equal(k1.status, 200);
   assert.equal(k1.json.newExpiryLabel, '24 Dec 2026');
-  assert.equal(k1.json.newBalance, 80000 - 14990);
+  assert.equal(k1.json.newBalance, 80000 - 13491);
 
   const k2 = await callEconomy({
     path: '/api/pro/purchase-kobans',
@@ -271,7 +271,7 @@ test('2) Double-tap replay with same idempotencyKey activates Kobans plan ONLY o
   assert.equal(k2.status, 200);
   assert.equal(k2.json.alreadyProcessed, true);
   assert.equal(k2.json.newExpiryIso, k1.json.newExpiryIso);
-  assert.equal(store.read('wallets/user_002')?.balance, 80000 - 14990);
+  assert.equal(store.read('wallets/user_002')?.balance, 80000 - 13491);
   assert.equal(store.transactionCommits, 1);
 });
 
@@ -342,11 +342,11 @@ test('5) Friendly error mapping never exposes raw Firestore permission-denied me
   );
 });
 
-test('6) Single source of truth for Pro, Plus, and Max full-price catalog', () => {
+test('6) Single source of truth for Pro, Plus, and Max New Year price catalog', () => {
   const catalog = buildPlansCatalog(DEFAULT_PLANS_CONFIG);
-  assert.equal(catalog.pro_annual.price_pkr, DEFAULT_PLANS_CONFIG.pro.pricePkrAnnual);
-  assert.equal(catalog.plus_monthly.price_pkr, DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly);
-  assert.equal(catalog.max_annual.price_pkr, DEFAULT_PLANS_CONFIG.max.pricePkrAnnual);
+  assert.equal(catalog.pro_annual.price_pkr, Math.round(DEFAULT_PLANS_CONFIG.pro.pricePkrAnnual * 0.9));
+  assert.equal(catalog.plus_monthly.price_pkr, Math.round(DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly * 0.9));
+  assert.equal(catalog.max_annual.price_pkr, Math.round(DEFAULT_PLANS_CONFIG.max.pricePkrAnnual * 0.9));
 });
 
 test('7) firestore.rules keep subscription fields, planActivations, and planAuditLogs protected and deny all client access to retired coupon/promo collections', () => {
@@ -672,4 +672,37 @@ test('11) Step 3 Superadmin Audit (read-only) & pkig Repair (24 Nov 2027 PKT + a
   });
   assert.equal(repairReplay.status, 200);
   assert.equal(repairReplay.json.alreadyCorrected, true);
+});
+
+test('Current New Year promotion is exactly 10% on all six plan SKUs; server charges quoted amounts once', async () => {
+  const sale = buildPlansCatalog(DEFAULT_PLANS_CONFIG);
+  assert.equal(sale.free.price_pkr,0);
+  const ids = ['pro_monthly','pro_annual','plus_monthly','plus_annual','max_monthly','max_annual'] as const;
+  for(const id of ids){
+    const offer = sale[id];
+    const tier = DEFAULT_PLANS_CONFIG[offer.tier];
+    const annual = offer.slug === 'annual';
+    const regularPkr = annual ? tier.pricePkrAnnual : tier.pricePkrMonthly;
+    const regularKobans = annual ? tier.priceKobansAnnual : tier.priceKobansMonthly;
+    assert.equal(offer.sale_original_price_pkr,regularPkr);
+    assert.equal(offer.sale_original_price_kobans,regularKobans);
+    assert.equal(offer.price_pkr,Math.round(regularPkr*0.9));
+    assert.equal(offer.price_kobans,Math.round(regularKobans*0.9));
+    const uid = 'sale_'+id;
+    const nowMs = Date.UTC(2027,0,1,0,0,0);
+    const cash = new InMemoryAtomicFirestoreStore();
+    cash.seed('users/'+uid,{uid,plan:'free'});
+    const paid = await callEconomy({path:'/api/pro/submit-payment',store:cash,uid,nowMs,body:{planId:id,method:'jazzcash',tid:'NY27_'+id,amountPkr:1,couponCode:'WINTER27'}});
+    assert.equal(paid.status,200);
+    assert.equal(paid.json.amountPkr,offer.price_pkr);
+    assert.equal(paid.json.couponCode,null);
+    const wallet = new InMemoryAtomicFirestoreStore();
+    wallet.seed('users/'+uid,{uid,plan:'free',kobans:500000});
+    wallet.seed('wallets/'+uid,{balance:500000});
+    const req={path:'/api/pro/purchase-kobans',store:wallet,uid,nowMs,body:{planId:id,idempotencyKey:'winter_'+id,couponCode:'WINTER27'}};
+    const redeemed=await callEconomy(req);
+    assert.equal(redeemed.status,200);
+    assert.equal(redeemed.json.kobansSpent,offer.price_kobans);
+    assert.equal(wallet.read('wallets/'+uid)?.balance,500000-offer.price_kobans);
+  }
 });

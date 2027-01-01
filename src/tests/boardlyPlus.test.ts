@@ -196,14 +196,14 @@ test('4. Pricing (999/1499/1999), annual Save 2 months (9999/14999/19999), legac
   assert.equal(computeAnnualPrice(19990, 17), 199990);
 
   const catalog = buildPlansCatalog(DEFAULT_PLANS_CONFIG);
-  assert.equal(catalog.pro_monthly.price_pkr, 999);
-  assert.equal(catalog.pro_annual.price_pkr, 9999);
-  assert.equal(catalog.plus_monthly.price_pkr, 1499);
-  assert.equal(catalog.plus_annual.price_pkr, 14999);
-  assert.equal(catalog.plus_annual.price_kobans, 149990);
-  assert.equal(catalog.max_monthly.price_pkr, 1999);
-  assert.equal(catalog.max_annual.price_pkr, 19999);
-  assert.equal(catalog.max_annual.price_kobans, 199990);
+  assert.equal(catalog.pro_monthly.price_pkr, 899);
+  assert.equal(catalog.pro_annual.price_pkr, 8999);
+  assert.equal(catalog.plus_monthly.price_pkr, 1349);
+  assert.equal(catalog.plus_annual.price_pkr, 13499);
+  assert.equal(catalog.plus_annual.price_kobans, 134991);
+  assert.equal(catalog.max_monthly.price_pkr, 1799);
+  assert.equal(catalog.max_annual.price_pkr, 17999);
+  assert.equal(catalog.max_annual.price_kobans, 179991);
 
   // Untouched legacy v1 Firestore doc automatically upgrades to v2 pricing
   const upgradedFromLegacy = normalizePlansConfig({
@@ -223,8 +223,8 @@ test('4. Pricing (999/1499/1999), annual Save 2 months (9999/14999/19999), legac
     plus: { pricePkrMonthly: 1599, priceKobansMonthly: 15990, aiCreditsPerMonth: 900 },
     annualDiscountPercent: 20,
   });
-  assert.equal(getPlanById('plus_monthly', customCfg).price_pkr, 1599);
-  assert.equal(getPlanById('plus_annual', customCfg).price_pkr, Math.round(1599 * 12 * 0.8));
+  assert.equal(getPlanById('plus_monthly', customCfg).price_pkr, Math.round(1599 * 0.9));
+  assert.equal(getPlanById('plus_annual', customCfg).price_pkr, Math.round(Math.round(1599 * 12 * 0.8) * 0.9));
 
   // Pro -> Plus credit day conversion: Math.floor(remainingProDays * proPrice / plusPrice)
   assert.equal(computeProToPlusCreditDays(15, 999, 1499), Math.floor((15 * 999) / 1499));
@@ -408,8 +408,8 @@ test('7. Server /api/pro/purchase-kobans: blocks Plus->Pro with exact message, u
   assert.equal(upgJson.upgradedFromPro, true);
   assert.equal(upgJson.proCreditDays, 0);
   assert.equal(upgJson.durationDays, 30);
-  assert.equal(upgJson.kobansSpent, 14990);
-  assert.equal(upgJson.newBalance, 5010);
+  assert.equal(upgJson.kobansSpent, 13491);
+  assert.equal(upgJson.newBalance, 6509);
 
   const updatedUser = docs.get(`users/${uidPro}`);
   assert.equal(updatedUser?.plan, 'plus');

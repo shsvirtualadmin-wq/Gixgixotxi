@@ -608,6 +608,7 @@ export function ProCheckoutSheet({
                   aria-pressed={selectedPlanId === pid} onClick={() => handleSelectPlan(pid)}>
                   <span>{annual ? 'Yearly' : t('plans.monthly')}</span>
                   <strong>{formatPKR(option.price_pkr)}</strong>
+                  <del className="ny-list-price">{formatPKR(option.sale_original_price_pkr ?? option.price_pkr)}</del>
                   {savings && <small>{savings}</small>}
                 </button>
               );
@@ -615,6 +616,12 @@ export function ProCheckoutSheet({
           </div>
 
           <div className="checkout-receipt" aria-live="polite">
+            <div className="ny-checkout-saving">
+              <span>New Year 2027 · 10% off</span>
+              <del>{paymentOption === 'kobans'
+                ? `${formatNumber(plan.sale_original_price_kobans ?? effectiveKobans)} Kobans`
+                : formatPKR(plan.sale_original_price_pkr ?? effectivePkr)}</del>
+            </div>
             <div className="checkout-total">
               <span>{t('plans.exactAmount')}</span>
               <strong key={selectedPlanId + paymentOption}>

@@ -388,6 +388,7 @@ export function PricingPage() {
                         {activeOption.price_pkr.toLocaleString()}
                       </strong>
                       <span>{billingCycle === 'annual' ? '/yr' : '/mo'}</span>
+                      <del className="ny-list-price" aria-label="Regular price">PKR {activeOption.sale_original_price_pkr?.toLocaleString()}</del>
                     </div>
                     <div className="mt-0.5 mb-4 text-[12.5px] sm:text-[13px] text-[var(--muted)] tabular-nums">
                       {billingCycle === 'annual'
