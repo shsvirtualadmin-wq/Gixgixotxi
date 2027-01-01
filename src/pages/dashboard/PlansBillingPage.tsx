@@ -855,7 +855,7 @@ export function PlansBillingPage() {
 
       {/* 3. CHOOSE YOUR PLAN — hidden until plan is resolved so paid users never see Get Pro while loading */}
       {showPlans && (
-        <section className="pricing-page mb-8 space-y-5" id="billing-plan-options" data-testid="choose-your-plan-section">
+        <section className="pricing-page mb-8 space-y-5 ny-billing-intro" id="billing-plan-options" data-testid="choose-your-plan-section">
           <div className="text-center space-y-1 pt-1">
             <h2 className="text-[22px] font-bold tracking-tight" style={{ color: 'var(--text)' }}>
               Choose your plan
@@ -1084,6 +1084,7 @@ export function PlansBillingPage() {
                       )}
                     </strong>
                     <span>{billingCycle === 'annual' ? '/yr' : '/mo'}</span>
+                    <del className="ny-list-price" aria-label="Regular price">PKR {formatNumber((billingCycle === 'annual' ? annualOption : monthlyOption).sale_original_price_pkr ?? 0)}</del>
                   </div>
 
                   <div

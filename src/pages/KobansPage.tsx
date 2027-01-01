@@ -97,7 +97,7 @@ export function KobansPage() {
       <section className="relative pt-6 sm:pt-12 pb-12 sm:pb-16 overflow-hidden">
         <div className="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[480px] bg-gradient-to-tr from-[#D71920]/10 via-[#E8A317]/10 to-transparent blur-3xl pointer-events-none rounded-full" />
 
-        <div className="boardly-container max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6 relative z-10">
+        <div className="boardly-container max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-6 relative z-10 ny-public-intro">
           <div className="inline-flex items-center justify-center mb-2">
             <div className="relative border bg-[var(--surface)] p-3 rounded-[28px] border-[#E8A317]/40 shadow-none">
               <KobanIcon size={80} animated={true} />

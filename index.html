@@ -293,6 +293,39 @@ html.frost27{--night:#141342;--glow:#4b2ca6;--dawn:#1b6cb2}
 .frost27 #root .study-home .db-h1:after{content:' ✦';color:#e69d39}
 .frost27 #root .bah-bar{box-shadow:0 4px 24px #2a54b214}
 @media(max-width:760px){.frost27 #root .pricing-intro.polar27{display:flex;flex-direction:column;padding:40px 10px 74px!important;background-size:320px 40px,auto 56px,340px auto,cover,cover,cover!important}.frost27 #root .pricing-intro.polar27>.ny-scene{order:-1;max-width:230px}.frost27 #root .pricing-intro.polar27>h1{align-self:center}.frost27 #root .ny-hub{margin:6px 0 12px;padding:26px 6px 36px;background-size:240px 30px,auto 34px,280px auto,cover,cover,cover}.frost27 #root .ny-hub .ny-promo a{font-size:12px}}
+/* Midnight winter '87: festive surfaces, neon ice/gold accents and vintage illuminated trim.
+   Do not override controls, their sizes, text colors, modal focus or assessment content. */
+html.frost27{--winter-pink:#ff779e;--winter-cyan:#7ce5f7;--winter-gold:#ffdc86;--winter-violet:#927cf5;--winter-wash:linear-gradient(155deg,color-mix(in srgb,var(--bg) 82%,#adc9ff),var(--bg) 38%,color-mix(in srgb,var(--bg) 91%,#b993e9) 100%);--winter-card:linear-gradient(145deg,color-mix(in srgb,var(--card) 88%,#d4edff),var(--card) 52%,color-mix(in srgb,var(--card) 92%,#be9cf8))}
+html.frost27[data-theme="dark"],html.frost27.dark{--winter-wash:linear-gradient(155deg,#171933,var(--bg) 42%,#201832);--winter-card:linear-gradient(145deg,#242442,var(--card) 60%,#28213d)}
+.frost27:not(.winter-study-active) #root :is(.dashboard-main-scroll,.bah-standalone){background-image:radial-gradient(ellipse at 100% 0%,#8c6ee91b,transparent 48%),radial-gradient(ellipse at 0 30%,#8ee8f530,transparent 35%),var(--winter-wash);background-size:cover,cover,cover;background-position:center top;background-repeat:no-repeat;background-attachment:local}
+.frost27:not(.winter-study-active) #root .bah-bar{background-image:linear-gradient(90deg,var(--winter-cyan),var(--winter-violet),var(--winter-pink),var(--winter-gold),var(--winter-cyan)),radial-gradient(var(--bah-dot) 1.2px,transparent 1.4px),var(--winter-wash);background-position:0 100%,0 0,0 0;background-size:100% 3px,16px 16px,cover;background-repeat:no-repeat,repeat,no-repeat}
+.frost27:not(.winter-study-active) #root .bds-sidebar{background-image:var(--lamps),var(--winter-wash);background-repeat:repeat-x,no-repeat;background-size:196px 25px,cover;background-position:top center,center;box-shadow:4px 0 28px #8170ba17}
+.frost27:not(.winter-study-active) #root .bds-brand-row{padding-top:13px}
+.frost27:not(.winter-study-active) #root .bds-nav-item.is-active{box-shadow:inset 3px 0 #9e84f7,0 4px 14px #927cf52b}
+.frost27:not(.winter-study-active) #root .sdn-dock{box-shadow:0 1px 0 #b9ebffb0 inset,0 0 0 1px #bfaef1b0,0 7px 30px #8a7ace45}
+.frost27:not(.winter-study-active) #root :is(.db-ch,.db-c,.cm-c,.glass-card,.pricing-deck .price-card){background-image:var(--winter-card);box-shadow:0 8px 26px #685bb21b,inset 0 2px #7ed9ff88}
+.frost27:not(.winter-study-active) #root .ny-hub{border:1px solid #a5dffb80;box-shadow:0 15px 36px #5e4bad25,inset 0 -2px #d4eaff80}
+.frost27:not(.winter-study-active) #root .study-home>.study-welcome{background-image:var(--winter-card);border:1px solid #a3cefa80;border-radius:24px;padding:16px 18px;box-shadow:0 8px 24px #5c4db217}
+.frost27:not(.winter-study-active) #root .price-card:not(:first-child){border-top-color:#7ce5f7}
+@media(prefers-reduced-motion:reduce){.frost27 #root :is(.ny-hub,.polar27,.ny-list-price){transition:none!important}}
+@media print{html.frost27 #root :is(.dashboard-main-scroll,.bah-standalone,.bah-bar,.bds-sidebar,.db-ch,.db-c,.cm-c,.glass-card,.price-card){background:white!important;box-shadow:none!important}}
+/* Admin workspace: static winter lighting, never snowfall behind operational controls. */
+.frost27 #root [data-admin-shell="true"] .sa-app{background-image:radial-gradient(ellipse at 100% 0%,#9a8aff24,transparent 48%),radial-gradient(ellipse at 10% 30%,#8ee8f530,transparent 36%)}
+.frost27 #root [data-admin-shell="true"] .sa-nav{background-image:linear-gradient(90deg,#7ce5f7,#927cf5,#ff779e,#ffdc86);background-size:100% 3px;background-repeat:no-repeat;background-position:bottom;box-shadow:0 8px 28px #8976ca22}
+.frost27 #root [data-admin-shell="true"] .sa-cd{border-color:color-mix(in srgb,currentColor 12%,#9ad9fb 30%);box-shadow:0 8px 24px #8174bd18,inset 0 2px #9ad9fb70}
+.frost27 #root [data-admin-shell="true"] .sa-main::before{content:'✦  HAPPY NEW YEAR 2027';display:block;margin:0 0 14px;border:1px solid #b2d6f280;padding:12px 16px;border-radius:14px;color:#fff;background:var(--stars) center/280px auto,var(--sky);font:800 11px/1.4 system-ui;letter-spacing:.13em}
+.frost27:not(.winter-study-active) #root :is(.ncd-card,.examiner-studio-panel){box-shadow:0 8px 24px #8371ce1a,inset 0 2px #a0dbfb80}
+@media print{.frost27 #root [data-admin-shell="true"] .sa-main::before{display:none}}
+/* Extend the existing 2027 winter artwork without tinting study content or changing navigation. */
+.frost27 #root .ny-public-intro.polar27{max-width:1100px;border-radius:28px;padding:48px 5% 104px!important;background-size:360px 46px,auto 84px,340px auto,cover,cover,cover!important}
+.frost27 #root .ny-public-intro.polar27 h1,.frost27 #root .ny-public-intro.polar27 p{color:#f1f7ff!important}
+.frost27 #root .ny-public-intro.polar27>.ny-scene{max-width:300px;margin:0 auto}
+.frost27 #root .ny-public-intro.polar27 .section-chip,.frost27 #root .ny-public-intro.polar27 .section-chip-red{background:#fff;color:#24315e;border-color:#b5dfff}
+.frost27 #root .ny-billing-intro>.ny-hub{margin-bottom:18px}
+.frost27 #root .ny-list-price{font-size:12px;line-height:1.4;color:var(--muted);font-weight:600;white-space:nowrap}
+.frost27 #root .ny-checkout-saving{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;background:#e9edff;color:#322360;font:700 12px/1.5 system-ui;border-radius:12px 12px 0 0}
+.frost27 #root .ny-checkout-saving del{font-weight:600}
+@media(max-width:500px){.frost27 #root .ny-public-intro.polar27{padding:35px 4% 76px!important;background-size:280px 36px,auto 56px,300px auto,cover,cover,cover!important}}
 </style>
     <div id="root"></div>
     <script data-cfasync="false">
@@ -424,6 +457,7 @@ html.frost27{--night:#141342;--glow:#4b2ca6;--dawn:#1b6cb2}
     const $=s=>document.querySelector(s);
     const busy=/\/(admin|exam|test|attempt|quiz|checkout|payment|assessment|live)(\/|$)/i.test(location.pathname)||Array.from(document.querySelectorAll('dialog[open],[role="dialog"][aria-modal=true]')).some(d=>d.offsetHeight>0 && getComputedStyle(d).visibility==='visible');
     toggle.hidden=snow.hidden=busy;
+    root.classList.toggle('winter-study-active',busy||/\/(exams|tests|attempts|quizzes|payments|practice)(\/|$)/i.test(location.pathname));
     const hero=$('[data-motion-hero]:has(.bl-intro)');
     if(hero){
       const target=hero.querySelector(mobile.matches?'.bl-intro':'.bl-sample');
@@ -435,6 +469,14 @@ html.frost27{--night:#141342;--glow:#4b2ca6;--dawn:#1b6cb2}
     }
     const pricing=$('.pricing-intro');
     if(pricing&&!pricing.querySelector('.ny-scene')){pricing.classList.add('polar27');pricing.append(scene(''))}
+    const publicIntro=$('.ny-public-intro');
+    if(publicIntro&&!publicIntro.querySelector('.ny-scene')){publicIntro.classList.add('polar27');publicIntro.prepend(scene(''))}
+    const billing=$('.ny-billing-intro');
+    if(billing&&!billing.querySelector('.ny-hub')){
+      const hub=document.createElement('aside');hub.className='ny-hub';hub.append(scene(''));
+      const offer=document.createElement('div');offer.className='ny-promo';offer.innerHTML='<b>10% off</b><span style="color:white;font:600 13px/1.6 system-ui">Every monthly and yearly paid plan</span>';
+      hub.append(offer);billing.prepend(hub);
+    }
     const heading=$('.cm-wrap>.cm-hd,.study-home>.study-welcome');
     if(heading&&!heading.parentElement.querySelector('.ny-hub')){
       const hub=document.createElement('aside');hub.className='ny-hub';

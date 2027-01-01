@@ -102,7 +102,7 @@ export function FeaturesPage() {
 
       <div className="pt-4 sm:pt-6 pb-20 boardly-container page-enter space-y-16 sm:space-y-24">
         {/* Header */}
-        <div className="max-w-3xl mx-auto text-center space-y-4">
+        <div className="max-w-3xl mx-auto text-center space-y-4 ny-public-intro">
           <div className="flex justify-center">
             <span className="section-chip-red">
               Platform Capabilities
