@@ -55,3 +55,38 @@ test('linked resume keeps actual source ownership; official/native resume still 
   writeUniversityResume(storage,{...state,linkedSourceIds:[]});assert.equal(readUniversityResume(storage,'synthetic',2000),null);
   writeUniversityResume(storage,{...state,paperId:'official'});assert.equal(readUniversityResume(storage,'synthetic',2000),null);
 });
+
+const fixture = (bankId:string, i:number) => ({
+  id:bankId+i, university_id:bankId, subject:'Physics', topic:'Motion', question:'Stem '+i,
+});
+for (const overlap of [3,14]) {
+  test('refills a '+(100-overlap)+' question draw after cross-bank duplicates',async()=>{
+    const calls = new Map<string,number>();
+    const draws = ['ntu','linked'].map(bankId=>({bankId,limit:50}));
+    const rows = await executeCombinedPractice(draws,async ({bankId})=>{
+      const round = calls.get(bankId) ?? 0;
+      calls.set(bankId,round+1);
+      return Array.from({length:50},(_,i)=>fixture(bankId,round*100+(bankId==='ntu'?0:50-overlap)+i));
+    });
+    assert.equal(rows.length,100);
+    assert.equal(new Set(rows.map(r=>r.question)).size,100);
+    assert.ok(rows.some(r=>r.university_id==='linked'));
+  });
+}
+test('section shortfall never borrows from a different section or loops indefinitely',async()=>{
+  let calls=0;
+  const rows=await executeCombinedPractice(['Physics','English'].map(subject=>({bankId:'u',subject,limit:50})),
+    async ({subject,limit})=>{
+      calls++;
+      if(subject==='Physics')return [fixture('u',0)];
+      return Array.from({length:limit},(_,i)=>({...fixture('u',i+1),subject:'English'}));
+    },true);
+  assert.equal(rows.length,51);
+  assert.equal(calls,4);
+});
+test('native practice uses reserves without exceeding the configured cap',async()=>{
+  const rows=await executeCombinedPractice([{bankId:'ntu',limit:50}],async ({limit})=>
+    Array.from({length:limit},(_,i)=>fixture('ntu',Math.max(0,i-5))));
+  assert.equal(rows.length,50);
+  assert.equal(new Set(rows.map(r=>r.id)).size,50);
+});

@@ -1,4 +1,5 @@
-import { buildPaperDraws, executePaperDraws, nativeMixedPracticeCount, executeNativeMixedPractice, namedPaperFilter, type UniversityPaper } from '@/constants/universityTracks';
+import { buildPaperDraws, nativeMixedPracticeCount, namedPaperFilter, type UniversityPaper } from '@/constants/universityTracks';
+import { executeCombinedPractice } from '../utils/combinedPractice';
 import { fetchMcqs, fetchUniversityTopics } from '@/services/universityMcqService';
 
 export async function drawUniversityPaper(
@@ -9,22 +10,16 @@ export async function drawUniversityPaper(
   const snapshot = await fetchUniversityTopics(universityId);
   if (snapshot.storageComplete === false) throw new Error('A question store is unavailable. Please try again.');
   const inventory = snapshot.subjects;
-  if (filters.allowNativeMixed && !paper && !namedPaperFilter(filters.subject) && !namedPaperFilter(filters.topic)) {
-    return executeNativeMixedPractice(universityId, nativeMixedPracticeCount(inventory, filters.cap), async limit => {
-      const result = await fetchMcqs({ university_id: universityId, limit, sampling: 'fresh', include_answers: filters.includeAnswers });
-      if (result.storageComplete === false) throw new Error('A question store is unavailable. Please try again.');
-      return result.mcqs;
+  const mixed = filters.allowNativeMixed && !paper && !namedPaperFilter(filters.subject) && !namedPaperFilter(filters.topic);
+  const draws = mixed
+    ? [{ bankId: universityId, limit: nativeMixedPracticeCount(inventory, filters.cap) }]
+    : buildPaperDraws(paper, inventory, filters).map(d => ({ ...d, bankId: universityId }));
+  return executeCombinedPractice(draws, async ({ subject, topic, limit }) => {
+    const result = await fetchMcqs({
+      university_id: universityId, subject, topic, limit,
+      sampling: 'fresh', include_answers: filters.includeAnswers,
     });
-  }
-  const draws = buildPaperDraws(paper, inventory, filters);
-  return executePaperDraws(universityId, draws, async ({ subject, topic, limit }) =>
-    (await fetchMcqs({
-      university_id: universityId,
-      subject,
-      topic,
-      limit,
-      sampling: 'fresh',
-      include_answers: filters.includeAnswers,
-    })).mcqs
-  );
+    if (result.storageComplete === false) throw new Error('A question store is unavailable. Please try again.');
+    return result.mcqs;
+  }, true);
 }

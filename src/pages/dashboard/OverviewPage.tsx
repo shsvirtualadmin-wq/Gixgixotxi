@@ -1,6 +1,6 @@
 import { usePKTDate, getPKTDateKey } from '@/hooks/usePKTDate';
 import { fetchCombinedPracticePool, drawCombinedPractice } from '@/services/combinedPracticeDraw';
-import type { PracticeSource } from '@/utils/combinedPractice';
+import { planCombinedPractice, type PracticeSource } from '@/utils/combinedPractice';
 import greetingOwl from './greeting-owl.png?inline';
 import { AnswerSplit } from '@/components/test/AnswerSplit';
 import { KobanIcon } from '@/components/koban/KobanIcon';
@@ -775,7 +775,8 @@ export function OverviewPage() {
         const expected = paper?.sections.reduce((sum, item) => sum + (item.count ?? 0), 0) ?? 0;
         setSessionPaper(paper);
         setSessionSourceIds(useCombined ? practicePool.slice(1).map(source=>source.bank.id) : []);
-        setSessionNotice(useCombined ? 'Combined practice from compatible linked banks. Not an official university mock paper.' : !namedPaperFilter(subjectFilter) && expected > list.length
+        const planned = useCombined ? planCombinedPractice(practicePool, {subject: subjectFilter, topic: topicFilter}).reduce((n,d) => n + d.limit, 0) : allowNativeMixed ? 100 : 0;
+        setSessionNotice(planned > list.length ? `${useCombined ? 'Linked practice' : 'Practice'} · Loaded ${list.length} distinct questions out of ${planned} requested.` : useCombined ? 'Combined practice from compatible linked banks. Not an official university mock paper.' : !namedPaperFilter(subjectFilter) && expected > list.length
           ? `Shortened practice: the ${paper?.label ?? 'selected'} bank supplied ${list.length} of ${expected} pattern questions. No other subjects were added.`
           : null);
         setTestMcqs(list.map(universityQuestionForRunner));
@@ -1461,8 +1462,7 @@ export function OverviewPage() {
                   >
                     <div className="nt-progress">
                       <div className="nt-progress-row">
-                        <div className="h-7 w-28 rounded-lg skeleton-shimmer" />
-                        <div className="h-4 w-24 rounded-md skeleton-shimmer" />
+                        <span role="status" className="text-sm font-semibold">Loading questions… Your timer starts when the first question appears.</span>
                       </div>
                       <div className="h-3 w-full rounded-full skeleton-shimmer" />
                     </div>
