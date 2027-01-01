@@ -112,7 +112,12 @@ function installTouchMotion() {
   }
   function scan(node: Node) {
     if (!(node instanceof HTMLElement)) return;
+    // visit() never animates a nested card. Do not rescan whole subtrees
+    // whenever React updates an existing outer card (feed, test result,
+    // dashboard widget). This also keeps the original touch reveal behaviour.
+    if (node.parentElement?.closest(selector)) return;
     visit(node);
+    if (node.matches(selector)) return;
     node.querySelectorAll<HTMLElement>(selector).forEach(visit);
   }
   scan(document.body);

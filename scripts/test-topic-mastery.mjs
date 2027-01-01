@@ -87,6 +87,15 @@ test('real worker routes gate topics, chapter pages and quota-charged practice; 
   }
   const regular=await call('/api/mcqs?university_id=uni_nust_net&subject=Math&topic=General&sampling=fresh&practice_exact=1&limit=24');
   assert.equal(regular.status,200);assert.equal(regular.data.mcqs.length,1);assert.equal(regular.data.mcqs[0].id,'extra');
+  // Regular exact-topic practice must not inherit Topic Mastery's 24-card page cap.
+  for(let i=0;i<129;i++)insert.run('general-'+i,'uni_nust_net','Math','General','General question '+i);
+  const fullRegular=await call('/api/mcqs?university_id=uni_nust_net&subject=Math&topic=General&sampling=fresh&practice_exact=1&limit=100');
+  assert.equal(fullRegular.status,200,JSON.stringify(fullRegular.data));
+  assert.equal(fullRegular.data.total,130);
+  assert.equal(fullRegular.data.mcqs.length,100);
+  assert.equal(new Set(fullRegular.data.mcqs.map(q=>q.id)).size,100);
+  assert.ok(fullRegular.data.mcqs.every(q=>q.university_id==='uni_nust_net'&&q.subject==='Math'&&q.topic==='General'&&!q.correct_answer&&!q.explanation));
+  assert.equal((await call('/api/mcqs?university_id=uni_nust_net&subject=Math&topic=General&chapter_browse=1&limit=100','plus')).data.mcqs.length,24);
   db.close();
 });
 

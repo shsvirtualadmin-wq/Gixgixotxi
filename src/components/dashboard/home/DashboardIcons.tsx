@@ -65,7 +65,7 @@ export const DashboardIcon = memo(function DashboardIcon({
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return window.matchMedia('(prefers-reduced-motion: reduce), (max-width: 1023px) and (pointer: coarse)').matches;
 }
 
 export const CountUpNumber = memo(function CountUpNumber({

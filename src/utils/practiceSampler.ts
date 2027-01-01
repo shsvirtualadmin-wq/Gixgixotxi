@@ -2,6 +2,17 @@ import { paperKey } from '../constants/universityTracks.ts';
 
 export interface PracticeDraw { bankId: string; subject?: string; topic?: string; limit: number }
 
+/** The setup count is a promise, not a maximum to silently fall below after
+ * deduplication. A genuinely smaller inventory is already planned as smaller.
+ * Do this before reserving any daily test usage or caching a new booklet. */
+export function requireCompletePractice<T>(rows: T[], expected: number): T[] {
+  if (expected > 0 && rows.length !== expected) {
+    throw new Error(`Loaded ${rows.length} of ${expected} distinct questions. No test was started. Refresh the question setup or try again.`);
+  }
+  return rows;
+}
+
+
 export async function executeCombinedPractice<T extends {id:string;university_id:string;subject:string;topic:string;question:string}>(draws: readonly PracticeDraw[], fetchExact:(draw:PracticeDraw)=>Promise<readonly T[]>, strictSections = false): Promise<T[]> {
   const plan = draws.filter(d => d.bankId && Number.isInteger(d.limit) && d.limit > 0 && d.limit <= 200);
   const planned = plan.reduce((n, d) => n + d.limit, 0);
@@ -47,12 +58,16 @@ export async function executeCombinedPractice<T extends {id:string;university_id
   if (!strictSections && result.length < target) {
     plan.forEach((d, i) => take(d, pages[i], target - result.length));
   }
-  for (let round = 0; round < 2 && result.length < target; round++) {
-    const candidates = plan.map((d, i) => ({d, i})).filter(({i}) => !strictSections || missing[i]);
-    // Rotate through eligible sources instead of retrying the same largest three twice.
-    const ranked = candidates.sort((a,b) => b.d.limit - a.d.limit);
-    const start = round === 0 ? 0 : Math.min(3, Math.max(0, ranked.length - 3));
-    const retry = strictSections ? candidates : ranked.slice(start, start + 3);
+  // Mixed plans have up to nine approved draws. Give every planned source
+  // one reserve refill before declaring a shortfall; do not repeatedly hit
+  // only the largest sources, which may share the same duplicate stems.
+  const ranked = plan.map((d, i) => ({d, i})).sort((a,b) => b.d.limit - a.d.limit);
+  const rounds = strictSections ? 2 : Math.max(2, Math.min(3, Math.ceil(ranked.length / 3)));
+  for (let round = 0; round < rounds && result.length < target; round++) {
+    const retry = strictSections
+      ? ranked.filter(({i}) => missing[i])
+      : ranked.slice(ranked.length <= 3 ? 0 : round * 3, ranked.length <= 3 ? 3 : (round + 1) * 3);
+    if (retry.length === 0) break;
     const extra = await sample(retry.map(({d, i}) => ({
       ...d, limit: Math.min(200, Math.max(d.limit, 16, 2 * (strictSections ? missing[i] : target - result.length))),
     })));

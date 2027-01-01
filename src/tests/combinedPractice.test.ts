@@ -1,3 +1,4 @@
+import { requireCompletePractice } from '../utils/practiceSampler';
 import { UNIVERSITY_PAPERS, buildPaperDraws } from '../constants/universityTracks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -107,4 +108,101 @@ test('every configured paper preserves its own section targets after duplicate r
       assert.equal(new Set(rows.map(q=>q.question)).size,rows.length);
     }
   }
+});
+
+test('mixed practice retries every eligible draw rather than abandoning low-allocation sources',async()=>{
+  const counts=[12,12,12,12,11,11,11,11,8];
+  const draws=counts.map((limit,i)=>({bankId:'bank'+i,limit}));
+  const calls=new Map<string,number>();
+  const rows=await executeCombinedPractice(draws,async ({bankId,limit})=>{
+    const prior=calls.get(bankId)??0;calls.set(bankId,prior+1);
+    // Only a lower-ranked donor's next sample has fresh stems; all others
+    // repeatedly return the same near-duplicate sample.
+    if (bankId==='bank8' && prior>0) return Array.from({length:limit},(_,i)=>fixture(bankId,200+i));
+    return Array.from({length:limit},(_,i)=>fixture(bankId,i%14));
+  });
+  assert.equal(rows.length,100);
+  assert.equal(new Set(rows.map(q=>q.question)).size,100);
+  assert.equal(calls.get('bank8'),2);
+  assert.ok([...calls.values()].every(n=>n<=2));
+});
+
+
+// Public directory snapshot, Jan 1. Questions below are fully synthetic;
+// this exercises the shared code path for every current bank, not live attempts.
+const directorySlugs = [
+  "fast-nuces",
+  "nust-net",
+  "giki",
+  "comsats",
+  "lums-lcat",
+  "iba-karachi",
+  "uet-ecat",
+  "pieas",
+  "air-university",
+  "bahria-university",
+  "ned-university",
+  "tcat",
+  "mdcat",
+  "nums",
+  "etea",
+  "nts-nat",
+  "usat-hec",
+  "aku",
+  "acca",
+  "ca",
+  "ielts",
+  "sat",
+  "university-of-turbat",
+  "bahauddin-zakariya-university",
+  "university-of-management-and-technology",
+  "sir-syed-university",
+  "university-of-karachi",
+  "habib-university",
+  "university-of-the-punjab",
+  "sukkur-iba",
+  "muet",
+  "kiet",
+  "university-of-lahore",
+  "iqra-university",
+  "bnu",
+  "szabist",
+  "act",
+  "ntu",
+  "sabs-university",
+  "aror-university",
+  "gu-tech",
+  "university-of-sindh",
+  "uajk",
+  "sir-syed-case",
+  "ksbl",
+  "iobm",
+  "itu",
+  "cust",
+  "numl"
+];
+test('all 49 current bank IDs fill a 100-question plan from only compatible sources',async()=>{
+  const banks=directorySlugs.map(slug=>bank(slug,980));
+  assert.equal(new Set(banks.map(b=>b.id)).size,49);
+  const inventory=[s('Mathematics',200),s('English',200),s('Reasoning',160),
+    s('Physics',110),s('Chemistry',110),s('Biology',100),s('Computer Science',100)];
+  for (const target of banks) {
+    const pool=await loadPracticePool(target,inventory,banks,async()=>({subjects:inventory}));
+    const draws=planCombinedPractice(pool);
+    assert.equal(draws.reduce((n,d)=>n+d.limit,0),100,target.slug);
+    const validIds=new Set(pool.map(p=>p.bank.id));
+    const rows=await executeCombinedPractice(draws,async ({bankId,subject,topic,limit})=>
+      Array.from({length:limit},(_,i)=>({
+        id:bankId+'-'+(subject??'native')+'-'+i,university_id:bankId,
+        subject:subject??'Physics',topic:topic??'Practice',
+        question:bankId+' '+(subject??'native')+' '+i,
+      })));
+    assert.equal(requireCompletePractice(rows,100).length,100,target.slug);
+    assert.ok(rows.every(q=>validIds.has(q.university_id)),target.slug);
+  }
+});
+test('partial draws cannot pass the launch count check; truly smaller plans remain usable',()=>{
+  assert.throws(()=>requireCompletePractice(Array.from({length:86},(_,i)=>i),100),/Loaded 86 of 100.*No test was started/);
+  assert.throws(()=>requireCompletePractice(Array.from({length:97},(_,i)=>i),100),/Loaded 97 of 100/);
+  assert.equal(requireCompletePractice([1,2,3],3).length,3);
 });

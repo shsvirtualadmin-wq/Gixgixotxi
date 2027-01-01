@@ -52,3 +52,12 @@ test('touch devices receive lightweight, consistent scroll reveals', () => {
   assert.match(touch, /observer\.unobserve\(el\)/);
   assert.match(touch, /observer\.disconnect\(\)/);
 });
+
+
+test('touch mutations inside an outer card do not trigger redundant nested-card scans', () => {
+  const touch = hook.slice(hook.indexOf('function installTouchMotion()'), hook.indexOf('function installMotion()'));
+  const scan = touch.slice(touch.indexOf('function scan(node: Node)'), touch.indexOf('scan(document.body)'));
+  assert.match(scan, /if \(node\.parentElement\?\.closest\(selector\)\) return/);
+  assert.match(scan, /if \(node\.matches\(selector\)\) return/);
+  assert.match(scan, /node\.querySelectorAll<HTMLElement>\(selector\)\.forEach\(visit\)/);
+});

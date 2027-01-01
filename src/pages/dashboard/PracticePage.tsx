@@ -379,7 +379,7 @@ export function PracticePage() {
       const list = practicePool?.length
         ? await drawCombinedPractice(practicePool, filters)
         : await drawUniversityPaper(activeD1Uni.id, opts.subject ? null : selectedPaper, {
-            ...filters, allowNativeMixed: bankPapers.length === 0,
+            ...filters, allowNativeMixed: bankPapers.length === 0, inventory: d1SubjectsTree,
           });
       if (list.length === 0) {
         setLaunchError(t('dashboard.noMcqsForFilter'));
@@ -390,8 +390,11 @@ export function PracticePage() {
       setD1PracticeIndex(0);
       setD1SelectedAnswers({});
       setD1PracticeOpen(true);
-    } catch {
-      setLaunchError(t('common.somethingWrong'));
+    } catch (err) {
+      // A distinct-question shortfall is actionable; don't hide it behind
+      // a generic error or open a smaller session than the selected plan.
+      setLaunchError(err instanceof Error && /^Loaded \d+ of \d+ distinct questions/.test(err.message)
+        ? err.message : t('common.somethingWrong'));
     } finally {
       setD1LoadingPractice(false);
     }

@@ -6823,7 +6823,8 @@ ${[...urls]
             url.searchParams.get('random') === '1' ||
             url.searchParams.get('random') === 'true';
           const limit = Math.min(
-            exactChapter ? MASTERY_PAGE_SIZE : 200,
+            // Exact filters do not make a regular practice draw a Mastery page.
+            chapterBrowse || masteryPractice ? MASTERY_PAGE_SIZE : 200,
             Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10) || 50)
           );
           const offset = isRandom

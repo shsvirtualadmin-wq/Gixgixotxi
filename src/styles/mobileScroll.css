@@ -255,3 +255,43 @@ html:root[data-chrome-hidden="true"] body header.bah-bar[data-follow-scroll]:not
     -webkit-backdrop-filter: none !important;
   }
 }
+
+/* Mobile scroll paint budget: maintain the same visual shapes, opaque themed
+   surfaces and finite tap/sheet transitions, but do not continuously sample
+   moving content through glass or spin purely decorative brand elements. */
+@media (max-width: 1023px), (pointer: coarse) {
+  html:root,
+  html:root:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]) {
+    --nav-frost: none;
+    --nav-menu-frost: none;
+    --nav-top-tint: var(--nav-top-solid);
+    --nav-glass: var(--nav-solid);
+  }
+  html:root body :is(header.bah-bar[data-app-header], nav.sdn-dock[data-bottom-nav-container]),
+  html:root body header.boardly-top-nav-pill.public-header-glass-bar {
+    --nav-frost: none;
+    --nav-glass: var(--nav-solid);
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  /* Keep modal scrims and their slide/open transitions; remove only filtering. */
+  html:root body dialog.bah-menu::backdrop,
+  html:root body :is(.boardly-menu-backdrop, .overlay-blur) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  /* Plan badges still display their full original colours, shapes and labels. */
+  html body .boardly-seal,
+  html body .boardly-seal::before,
+  html body .boardly-seal *,
+  html body .boardly-seal *::before,
+  html body .boardly-seal *::after,
+  html[data-bm-enabled] [data-preview] > :first-child,
+  html[data-bm-enabled] [data-motion-hero] > .absolute,
+  html[data-bm-enabled] :is(.decorative-shape, [data-float]),
+  html body .db-uc .db-lv::before,
+  html body .db-uc .db-go span svg,
+  html body :is(.db-bdg i, .db-bot i.db-e, .db-bot i.db-m, .db-bell-ring, .bah-bell-ring) {
+    animation: none !important;
+  }
+}
